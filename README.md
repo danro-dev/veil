@@ -32,4 +32,4 @@ Si están instaladas las herramientas MSVC pero faltan las bibliotecas del SDK, 
 
 `--preview` genera `rust.preview.png` y `panel.preview.png` sin mostrar las ventanas. Las capturas incluyen iconos locales y están excluidas de Git.
 
-[Especificación](docs/SPEC.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md)
+[Especificación actual](docs/SPEC.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Referencias visuales](docs/REFERENCIAS.md) · [72 tareas y pruebas](docs/BACKLOG.md) · [Roadmap](docs/ROADMAP.md)

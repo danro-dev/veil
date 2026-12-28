@@ -1,19 +1,59 @@
-# Entregas
+# VEIL · De dock a escritorio
 
-## 0.2 · Implementado
+**Objetivo de la próxima demo:** desde el editor, abrir una vista de las ventanas con un atajo, escribir «Chrome», reconocer dos ventanas distintas, elegir la correcta y regresar al editor al cancelar. El mismo recorrido tiene que funcionar con el dock oculto.
 
-- [x] Migración a Rust, render nativo, escala progresiva y tres estilos.
-- [x] Anclados de Windows, ajustes locales, arrastre, agrupación y selección de ventanas.
-- [x] Panel persistente, buscador, vista de ventanas, controles multimedia y accesos.
-- [x] Barra superior opcional, selección de monitor y autoocultamiento al maximizar.
+[Versión actual](SPEC.md) · [Galería y fuentes](REFERENCIAS.md) · [72 tareas con criterios de aceptación](BACKLOG.md)
 
-## 0.3 · Calidad e integración
+## Qué tenemos y qué cambia
 
-- [ ] Medir durante cinco minutos el reposo y la latencia de 30 interacciones. Comparar captura de eventos WinEvent con el sondeo. Revisar la carga de iconos fuera del hilo de interfaz.
-- [ ] Validar el foco y los perfiles de navegador. Añadir miniaturas DWM y controlar escritorios virtuales con APIs compatibles.
-- [ ] Diseñar superficies con desenfoque real, packs de iconos, exportación de temas y una vista previa del arrastre.
-- [ ] Completar navegación por teclado, UI Automation, DPI del panel y varias barras simultáneas.
+La 0.2 ofrece un dock, una barra opcional y cinco pestañas en una ventana. La búsqueda, las acciones multimedia y el control del hardware tienen alcances distintos. La vista actual de ventanas es una lista. Todavía no hay un gestor de mosaico integrado, una vista espacial ni una relación entre espacios y barra.
 
-## Posterior
+La referencia de interacción principal es end-4. Hyprland guía la gestión de ventanas y macOS el comportamiento del dock. Mantener Rust y Windows 11. **Propuesta:** que VEIL funcione por sí mismo y que un gestor opcional pueda aportar funciones adicionales de espacios y mosaico. Evaluar GlazeWM antes de decidir. No modificar los anclados de Explorer ni exigir retirar RustyFiles.
 
-Centro de notificaciones propio, panel lateral con notas y herramientas, proveedor de IA opcional, widgets extensibles y selector de fondos. Antes de distribuir: instalador firmado, licencias, migración de preferencias, rutas de usuario y pruebas de recuperación.
+## Secuencia de trabajo
+
+Las 25 tareas P0 se dividen en cuatro entregas comprobables. Las tareas de investigación se cierran con evidencia de viabilidad o una alternativa explícita. Las fechas y la elección de un gestor quedan abiertas.
+
+| Entrega propuesta | Tareas de [la lista](BACKLOG.md) | Demostración para avanzar |
+|---|---|---|
+| **1 · Una entrada, una búsqueda** | A01, B01, B02, B03, G01, G02 | Atajo configurable → consulta → dos ventanas y una acción «Abrir» claramente distintas. Esc restaura el foco. Si se cierra una ventana, la selección no salta a otra. |
+| **2 · Reconocer dónde estás** | B04, C01, C02, C03, E02, J01, J02 | Abrir en la pantalla correcta, ver las posiciones, escribir sin cambiar de pestaña y volver al mapa. Usar miniaturas si la prueba DWM funciona; alternativa de título e icono. Foco visible en claro y oscuro. |
+| **3 · Probar espacios y convivencia** | C04, D01, E01, L01, L02 | Comparar modo independiente y con gestor. Detectar espacios soportados, perder la conexión sin perder el dock y recuperar el área útil al salir. Documentar qué acciones están disponibles en cada caso. |
+| **4 · Validar el uso diario** | A02, A03, A04, A05, A06, F01, F02 | Probar 25 anclados, perfiles y web apps; reiniciar Explorer; medir reposo, foco y hover. Probar maximizar, solapamiento parcial, F11 y retorno desde un juego. |
+
+### Primera entrega: diseño de la interacción
+
+```text
+Editor con foco
+  └─ Atajo elegido → Vista general del monitor de origen
+        ├─ Escribir → Ventanas abiertas · Aplicaciones · Acciones
+        │    ├─ Enter sobre una ventana → enfocar esa ventana
+        │    ├─ Enter sobre «Abrir» → iniciar una instancia
+        │    └─ Borrar la consulta → recuperar selección y posición
+        └─ Esc → cerrar y devolver el foco al editor
+```
+
+Usar primero la lista actual para demostrar el circuito de teclado. La segunda entrega cambia la presentación a un mapa de ventanas sin volver a implementar búsqueda, foco ni acciones. No registrar una combinación reservada ni enviar texto a la ventana anterior al abrir.
+
+### Decisión técnica que condiciona el mosaico
+
+| Resultado de la prueba | Comportamiento de VEIL |
+|---|---|
+| Windows aporta solo contexto del escritorio actual | Agrupar por monitor. Mantener búsqueda, foco y acciones locales. No dibujar espacios ficticios. |
+| El gestor expone estado y eventos, pero no permite determinada operación | Mostrar solo operaciones verificadas. Identificar la función que requiere el gestor. |
+| El gestor permite foco, movimiento y confirmación | Habilitar indicadores interactivos y arrastre. Pasar después a reglas y disposición principal + pila. |
+| El gestor desaparece o su versión no es compatible | Deshabilitar sus acciones, descartar destinos obsoletos y volver al modo independiente. |
+
+## Después de las cuatro entregas
+
+1. **Mosaico y barra:** C05–C06, D02–D05 y E03–E05. Mover una terminal entre espacios desde la vista general y verificar el indicador en cada monitor.
+2. **Dock y tareas rápidas:** F03–F06, G03–G05, H01–H06 e I01–I04. Elegir una miniatura y cambiar el volumen sin abrir Configuración ni perder la tarea activa.
+3. **Personalización y accesibilidad:** B05–B06, J03–J06, K01–K04 y L03–L05. Comparar los tres perfiles con el mismo escritorio y validar teclado, lector de pantalla, contraste y reversión.
+4. **Opcionales:** D06, E06, G06, I05–I06, K05–K06 y L06. Evaluar por separado privacidad, permisos, compatibilidad y mantenimiento.
+
+## Cómo evaluar el progreso
+
+- **Interacción:** contar pasos, selecciones incorrectas, pérdida de foco y ventanas duplicadas. En 30 repeticiones de la demo, objetivo de cero activaciones incorrectas.
+- **Rendimiento:** conservar como objetivos iniciales menos de 60 MiB RSS y 0,5 % de CPU global en reposo durante cinco minutos. Publicar equipo, monitores, ventanas, configuración y p95 de latencia. Las muestras de 15 segundos anteriores no son una validación.
+- **Calidad visual:** registrar las ocho situaciones de la [galería](REFERENCIAS.md) y probar interrupción de animaciones con teclado y puntero. Evaluar con luz, oscuridad, fondos saturados y movimiento reducido.
+- **Recuperación:** cerrar VEIL y verificar que Windows conserva el área útil, los anclados y los atajos originales. Ejecutar la misma prueba sin el gestor opcional.
