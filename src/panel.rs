@@ -1,27 +1,26 @@
 use crate::{
     dock::time,
-    draw::{Cache, Canvas},
-    shell::{self, Entry},
+    draw::Canvas,
+    shell::{Entry, WindowId},
     theme::{Config, Theme},
 };
-use std::path::PathBuf;
 use windows_sys::Win32::System::{Power::*, SystemInformation::*};
 
-#[derive(PartialEq, Clone, Copy, Default)]
+#[derive(Debug, PartialEq, Clone, Copy, Default)]
 pub enum Page {
     #[default]
     Settings,
     Apps,
-    Windows,
+    Overview,
     Controls,
     Sidebar,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    Page(usize),
+    Page(Page),
     Set(&'static str),
     Launch(String),
-    Focus(isize),
+    Focus(WindowId),
     Media(u8),
     Edit,
     Exit,
@@ -30,12 +29,8 @@ pub enum Action {
 #[derive(Default)]
 pub struct Panel {
     pub page: Page,
-    pub query: String,
-    pub offset: usize,
-    pub selected: usize,
-    pub links: Vec<(String, String)>,
     pub hits: Vec<([i32; 4], Action)>,
-    pub results: Vec<Action>,
+    pub binding: String,
     pub status: String,
 }
 pub fn stats() -> String {
@@ -57,12 +52,12 @@ pub fn stats() -> String {
 pub fn bar(b: &Canvas, t: &Theme, apps: &[Entry], active: isize) {
     let title = apps
         .iter()
-        .find(|a| a.windows.iter().any(|v| v.0 == active))
+        .find(|a| a.windows.iter().any(|v| v.id.hwnd == active))
         .map_or("Escritorio", |a| &a.name);
     b.clear();
     b.rect(0, 0, b.w, b.h, b.h / 2, t.bg);
     b.text(
-        "VEIL    /    Apps",
+        "VEIL    /    Buscar",
         [10, 0, 132, b.h],
         14,
         t.accent,
@@ -92,30 +87,7 @@ pub fn bar(b: &Canvas, t: &Theme, apps: &[Entry], active: isize) {
 impl Panel {
     pub fn open(&mut self, page: Page) {
         self.page = page;
-        self.offset = 0;
-        self.selected = 0;
-        self.query.clear();
         self.status.clear();
-        if page == Page::Apps && self.links.is_empty() {
-            let mut paths = vec![];
-            for root in ["APPDATA", "ProgramData"] {
-                if let Some(dir) = std::env::var_os(root) {
-                    shell::links(
-                        &PathBuf::from(dir).join(r"Microsoft\Windows\Start Menu\Programs"),
-                        4,
-                        &mut paths,
-                    );
-                }
-            }
-            self.links = paths
-                .into_iter()
-                .map(|p| {
-                    let path = p.to_string_lossy().into_owned();
-                    (shell::stem(&path), path)
-                })
-                .collect();
-            self.links.sort_by_key(|a| a.0.to_lowercase());
-        }
     }
     pub fn hit(&self, x: i32, y: i32) -> Option<Action> {
         self.hits
@@ -124,21 +96,13 @@ impl Panel {
             .find(|([l, t, w, h], _)| (*l..l + w).contains(&x) && (*t..t + h).contains(&y))
             .map(|a| a.1.clone())
     }
-    pub fn scroll(&mut self, delta: i32) {
-        self.selected = (self.selected as i32 + delta)
-            .clamp(0, self.results.len().saturating_sub(1) as i32) as usize;
-        self.offset = self
-            .offset
-            .min(self.selected)
-            .max(self.selected.saturating_sub(6));
-    }
-    pub fn paint(&mut self, b: &Canvas, cache: &mut Cache, t: &Theme, c: &Config, apps: &[Entry]) {
+    pub fn paint(&mut self, b: &Canvas, t: &Theme, c: &Config) {
         b.clear();
         self.hits.clear();
-        self.results.clear();
         b.rect(0, 0, b.w, b.h, 26, t.edge);
         b.rect(1, 1, b.w - 2, b.h - 2, 25, t.bg);
         b.text("VEIL", [22, 12, 90, 32], 18, t.accent, true, false);
+        b.text(&self.binding, [96, 12, 344, 32], 13, t.muted, false, true);
         b.text(&time(), [b.w - 144, 12, 76, 32], 15, t.muted, false, true);
         let mut button = |area: [i32; 4], label: &str, action: Action, on: bool| {
             let [x, y, w, h] = area;
@@ -147,12 +111,12 @@ impl Panel {
             self.hits.push((area, action));
         };
         button([b.w - 53, 12, 32, 32], "×", Action::Close, false);
-        for (i, name) in [
-            "Ajustes",
-            "Aplicaciones",
-            "Ventanas",
-            "Controles",
-            "Accesos",
+        for (i, (name, page)) in [
+            ("Ajustes", Page::Settings),
+            ("Aplicaciones", Page::Apps),
+            ("Vista general", Page::Overview),
+            ("Controles", Page::Controls),
+            ("Accesos", Page::Sidebar),
         ]
         .iter()
         .enumerate()
@@ -160,8 +124,8 @@ impl Panel {
             button(
                 [20 + i as i32 * 113, 57, 108, 38],
                 name,
-                Action::Page(i),
-                i == self.page as usize,
+                Action::Page(*page),
+                *page == self.page,
             );
         }
         match self.page {
@@ -261,70 +225,8 @@ impl Panel {
                     self.hits.push(([x, 514, 275, 44], action));
                 }
             }
-            Page::Apps | Page::Windows => {
-                let mut rows = vec![];
-                if self.page == Page::Apps {
-                    let mut list: Vec<_> = apps
-                        .iter()
-                        .filter(|a| a.pinned)
-                        .map(|a| (a.name.clone(), a.path.clone()))
-                        .collect();
-                    list.extend(self.links.iter().cloned());
-                    list.sort_by_key(|a| a.0.to_lowercase());
-                    list.dedup_by(|a, b| a.0 == b.0);
-                    for (name, path) in list {
-                        rows.push((name, path.clone(), Action::Launch(path)))
-                    }
-                } else {
-                    for app in apps {
-                        for (id, title) in &app.windows {
-                            rows.push((
-                                format!("{}  ·  {}", app.name, title),
-                                app.path.clone(),
-                                Action::Focus(*id),
-                            ));
-                        }
-                    }
-                }
-                let query = self.query.to_lowercase();
-                rows.retain(|r| r.0.to_lowercase().contains(&query));
-                self.results = rows.iter().map(|r| r.2.clone()).collect();
-                self.scroll(0);
-                b.rect(20, 113, 560, 48, 18, t.tile);
-                b.text(
-                    if query.is_empty() {
-                        "Escribí para buscar…"
-                    } else {
-                        &self.query
-                    },
-                    [35, 113, 525, 48],
-                    17,
-                    t.fg,
-                    false,
-                    false,
-                );
-                for (i, (label, path, action)) in rows.iter().enumerate().skip(self.offset).take(7)
-                {
-                    let y = 173 + (i - self.offset) as i32 * 51;
-                    let area = [20, y, 560, 48];
-                    if i == self.selected {
-                        b.rect(20, y, 560, 48, 14, t.tile);
-                    }
-                    b.icon(cache, path, label, 32, y + 7, 34);
-                    b.text(label, [80, y, 478, 48], 15, t.fg, false, false);
-                    self.hits.push((area, action.clone()));
-                }
-                b.text(
-                    &format!(
-                        "{} resultados     ↑ ↓  Elegir      Enter  Abrir      Esc  Cerrar",
-                        rows.len()
-                    ),
-                    [22, 534, 555, 32],
-                    13,
-                    t.muted,
-                    false,
-                    false,
-                );
+            Page::Apps | Page::Overview => {
+                unreachable!("La vista general tiene su propia superficie")
             }
             Page::Controls | Page::Sidebar => {
                 b.text(&stats(), [22, 117, 550, 42], 19, t.fg, true, false);

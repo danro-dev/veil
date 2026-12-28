@@ -1,13 +1,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(debug_assertions)]
+mod check;
 mod dock;
 mod draw;
+mod hotkey;
+mod overview;
 mod panel;
+mod search;
 mod shell;
 mod theme;
 use dock::{Hit, Layout, Motion};
 use draw::{Cache, Canvas};
+use overview::{Overview, Target};
 use panel::{Action, Page, Panel};
-use shell::{wide, Entry};
+use search::{Scope, SCOPES};
+use shell::{wide, Entry, WindowId};
 use std::{
     ptr::{null, null_mut},
     time::Instant,
@@ -24,6 +31,7 @@ use windows_sys::Win32::{
 
 #[derive(Clone, Copy)]
 struct Display {
+    id: isize,
     work: RECT,
     bounds: RECT,
     scale: f32,
@@ -39,6 +47,7 @@ fn displays() -> Vec<Display> {
             let mut y = 96;
             GetDpiForMonitor(h, MDT_EFFECTIVE_DPI, &mut dpi, &mut y);
             let monitor = Display {
+                id: h as isize,
                 work: info.rcWork,
                 bounds: info.rcMonitor,
                 scale: dpi as f32 / 96.,
@@ -67,6 +76,7 @@ fn displays() -> Vec<Display> {
             SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut work as *mut RECT).cast(), 0);
         }
         list.push(Display {
+            id: 0,
             work,
             bounds: work,
             scale: 1.,
@@ -88,9 +98,9 @@ fn cursor() -> POINT {
 fn active() -> isize {
     unsafe { GetForegroundWindow() as isize }
 }
-fn window(title: &str, interactive: bool) -> HWND {
+fn window(title: &str, interactive: bool, layered: bool) -> HWND {
     unsafe {
-        let flags = WS_EX_LAYERED
+        let flags = (if layered { WS_EX_LAYERED } else { 0 })
             | WS_EX_TOOLWINDOW
             | WS_EX_TOPMOST
             | if interactive { 0 } else { WS_EX_NOACTIVATE };
@@ -141,6 +151,10 @@ struct Ui {
     dock: HWND,
     top: HWND,
     popup: HWND,
+    view: Overview,
+    binding: hotkey::Binding,
+    origin: Option<WindowId>,
+    catalog: Option<std::sync::mpsc::Receiver<Vec<(String, String)>>>,
     c: Config,
     t: Theme,
     wall: String,
@@ -155,7 +169,7 @@ struct Ui {
     bar: Canvas,
     card: Canvas,
     panel: Panel,
-    origin: POINT,
+    dock_origin: POINT,
     pos: POINT,
     work: RECT,
     scale: f32,
@@ -180,9 +194,13 @@ impl Ui {
         let canvas = Canvas::new(l.width, l.height);
         let bar = Canvas::new(work.right - work.left - 28, 38);
         let mut ui = Self {
-            dock: window("VEIL", false),
-            top: window("VEIL · Barra", false),
-            popup: window("VEIL · Panel", true),
+            dock: window("VEIL", false, true),
+            top: window("VEIL · Barra", false, true),
+            popup: window("VEIL · Panel", true, true),
+            view: Overview::new(window("VEIL · Vista general", true, false)),
+            binding: hotkey::Binding::default(),
+            origin: None,
+            catalog: None,
             c,
             t,
             wall,
@@ -197,7 +215,7 @@ impl Ui {
             bar,
             card: Canvas::new(600, 580),
             panel: Panel::default(),
-            origin: POINT::default(),
+            dock_origin: POINT::default(),
             pos: POINT::default(),
             work,
             scale,
@@ -225,7 +243,7 @@ impl Ui {
         if self.bar.w != a.right - a.left - 28 {
             self.bar = Canvas::new(a.right - a.left - 28, 38)
         }
-        self.origin = POINT {
+        self.dock_origin = POINT {
             x: (a.left + a.right - l.width) / 2,
             y: a.bottom - l.height - (self.c.margin as f32 * self.scale) as i32,
         };
@@ -247,7 +265,8 @@ impl Ui {
             self.active,
             self.invalid,
         );
-        self.canvas.display(self.dock, self.origin.x, self.origin.y);
+        self.canvas
+            .display(self.dock, self.dock_origin.x, self.dock_origin.y);
     }
     fn topbar(&self) {
         if self.c.bar {
@@ -257,25 +276,98 @@ impl Ui {
         }
     }
     fn opened(&self) -> bool {
-        unsafe { IsWindowVisible(self.popup) != 0 }
+        self.in_view() || unsafe { IsWindowVisible(self.popup) != 0 }
+    }
+    fn in_view(&self) -> bool {
+        unsafe { IsWindowVisible(self.view.hwnd) != 0 }
+    }
+    fn bind(&mut self) {
+        self.binding.update(self.dock, &self.c.overview_hotkey);
+        self.panel.binding = self.binding.label();
+    }
+    fn load_links(&mut self) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.catalog = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(search::catalog());
+        });
+    }
+    fn place_view(&mut self) {
+        let monitors = displays();
+        let id = self.origin.map(WindowId::monitor);
+        let screen = monitors
+            .iter()
+            .find(|d| Some(d.id) == id)
+            .unwrap_or(&monitors[0]);
+        self.view.layout(screen.work, screen.scale);
+        self.view.search.monitors = monitors.iter().map(|d| d.id).collect();
+    }
+    fn draw_view(&mut self) {
+        self.view
+            .render(&mut self.cache, &self.t, self.c.live_previews);
+    }
+    fn dismiss(&mut self, restore: bool) {
+        let origin = self.origin.take();
+        let had_focus = [self.popup as isize, self.view.hwnd as isize].contains(&active());
+        visible(self.popup, false);
+        self.view.close();
+        if restore && had_focus {
+            if let Some(id) = origin {
+                if active() != id.hwnd {
+                    shell::focus(id, false);
+                }
+            }
+        }
     }
     fn panel(&mut self) {
-        self.panel
-            .paint(&self.card, &mut self.cache, &self.t, &self.c, &self.apps);
+        if self.in_view() {
+            self.view.search.rebuild(&self.apps, false);
+            self.draw_view();
+            return;
+        }
+        self.panel.paint(&self.card, &self.t, &self.c);
         self.card.display(self.popup, self.pos.x, self.pos.y);
     }
     fn open(&mut self, page: Page) {
+        let fg = active();
+        if fg != self.popup as isize && fg != self.view.hwnd as isize {
+            self.origin = WindowId::get(fg);
+            self.active = fg;
+        }
+        self.hover(None);
+        if matches!(page, Page::Overview | Page::Apps) {
+            self.place_view();
+            self.view.search.open(
+                self.origin,
+                &self.apps,
+                if page == Page::Overview {
+                    Scope::All
+                } else {
+                    Scope::Apps
+                },
+            );
+            visible(self.view.hwnd, true);
+            unsafe {
+                SetForegroundWindow(self.view.hwnd);
+                SetFocus(self.view.hwnd);
+            }
+            visible(self.popup, false);
+            self.view.pending_focus = (active() != self.view.hwnd as isize).then(Instant::now);
+            self.draw_view();
+            return;
+        }
         self.panel.open(page);
         if self.invalid {
             self.panel.status = "Configuración inválida: revisá config.toml".into()
         }
-        self.panel();
+        self.panel.paint(&self.card, &self.t, &self.c);
+        self.card.display(self.popup, self.pos.x, self.pos.y);
         visible(self.popup, true);
         unsafe {
             SetForegroundWindow(self.popup);
             SetFocus(self.popup);
         }
-        self.hover(None);
+        self.view.close();
     }
     fn hover(&mut self, v: Option<f32>) {
         if self.m.hover != v {
@@ -289,7 +381,7 @@ impl Ui {
     fn pointer(&self) -> (Hit, Option<f32>) {
         let p = cursor();
         self.l
-            .hit(&self.m, p.x - self.origin.x, p.y - self.origin.y)
+            .hit(&self.m, p.x - self.dock_origin.x, p.y - self.dock_origin.y)
     }
     fn frame(&mut self) {
         let dt = self.last.elapsed().as_secs_f32().clamp(0.001, 0.05);
@@ -317,6 +409,7 @@ impl Ui {
         }
     }
     fn apply(&mut self, c: Config) {
+        let rebind = self.c.overview_hotkey != c.overview_hotkey;
         if self.c.wallpaper != c.wallpaper
             || self.c.dark != c.dark
             || self.c.style != c.style
@@ -325,6 +418,9 @@ impl Ui {
             self.t = Theme::new(&c, &self.wall);
         }
         self.c = c;
+        if rebind {
+            self.bind()
+        }
         self.pins = pins(&self.c, &self.data);
         self.apps = shell::running(&self.pins);
         self.m = Motion::default();
@@ -371,23 +467,22 @@ impl Ui {
     }
     fn action(&mut self, act: Action) {
         match act {
-            Action::Page(i) => self.open(
-                [
-                    Page::Settings,
-                    Page::Apps,
-                    Page::Windows,
-                    Page::Controls,
-                    Page::Sidebar,
-                ][i],
-            ),
+            Action::Page(page) => self.open(page),
             Action::Set(key) => self.set(key),
             Action::Media(k) => unsafe {
                 keybd_event(k, 0, 0, 0);
                 keybd_event(k, 0, KEYEVENTF_KEYUP, 0);
             },
             Action::Exit => unsafe { PostQuitMessage(0) },
+            Action::Close => self.dismiss(true),
+            Action::Focus(id) if !id.valid() => {
+                self.apps = shell::running(&self.pins);
+                self.layout();
+                self.render();
+                self.panel();
+            }
             a => {
-                visible(self.popup, false);
+                self.dismiss(false);
                 match a {
                     Action::Launch(path) => shell::launch(&path),
                     Action::Focus(id) => shell::focus(id, false),
@@ -403,15 +498,19 @@ impl Ui {
     }
     fn click(&mut self, hit: Hit, right: bool) {
         match hit {
-            Hit::Logo => self.open(if right { Page::Apps } else { Page::Settings }),
+            Hit::Logo => self.open(if right {
+                Page::Overview
+            } else {
+                Page::Settings
+            }),
             Hit::Clock => self.open(Page::Controls),
             Hit::App(i) => {
                 let Some(app) = self.apps.get(i).cloned() else {
                     return;
                 };
                 if !right && app.windows.len() <= 1 {
-                    if let Some((id, _)) = app.windows.first() {
-                        shell::focus(*id, true)
+                    if let Some(win) = app.windows.first() {
+                        shell::focus(win.id, true)
                     } else {
                         shell::launch(&app.path)
                     }
@@ -421,12 +520,12 @@ impl Ui {
                 let p = cursor();
                 let cmd = unsafe {
                     let menu = CreatePopupMenu();
-                    for (j, (_, title)) in app.windows.iter().enumerate() {
+                    for (j, win) in app.windows.iter().enumerate() {
                         AppendMenuW(
                             menu,
                             MF_STRING,
                             j + 10,
-                            wide(&title.replace('&', "&&")).as_ptr(),
+                            wide(&win.title.replace('&', "&&")).as_ptr(),
                         );
                     }
                     if !app.windows.is_empty() {
@@ -488,7 +587,7 @@ impl Ui {
                         self.save(c);
                     }
                     4 => self.open(Page::Settings),
-                    n if n >= 10 => shell::focus(app.windows[n as usize - 10].0, false),
+                    n if n >= 10 => shell::focus(app.windows[n as usize - 10].id, false),
                     _ => {}
                 }
             }
@@ -498,6 +597,11 @@ impl Ui {
     fn refresh(&mut self) {
         self.ticks = self.ticks.wrapping_add(1);
         let mut dirty = false;
+        if let Some(links) = self.catalog.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.view.search.set_links(links);
+            self.catalog = None;
+            dirty = true;
+        }
         let monitor = display(self.c.monitor);
         let a = monitor.work;
         if monitor.scale != self.scale
@@ -510,6 +614,9 @@ impl Ui {
                 )
         {
             self.layout();
+            if self.in_view() {
+                self.place_view()
+            }
             dirty = true;
         }
         if self.ticks.is_multiple_of(4) {
@@ -542,8 +649,21 @@ impl Ui {
             }
         }
         let fg = active();
-        if self.opened() && fg != self.popup as isize && fg != 0 {
-            visible(self.popup, false)
+        if fg == self.view.hwnd as isize && self.view.pending_focus.take().is_some() {
+            dirty = true
+        }
+        let waiting = self
+            .view
+            .pending_focus
+            .is_some_and(|start| start.elapsed().as_secs() < 6)
+            && self.origin.is_some_and(|id| id.hwnd == fg);
+        if !waiting
+            && self.opened()
+            && fg != self.popup as isize
+            && fg != self.view.hwnd as isize
+            && fg != 0
+        {
+            self.dismiss(false)
         }
         let now = dock::time();
         if now != self.clock {
@@ -570,7 +690,7 @@ impl Ui {
                 && self
                     .apps
                     .iter()
-                    .any(|a| a.windows.iter().any(|win| win.0 == fg));
+                    .any(|a| a.windows.iter().any(|win| win.id.hwnd == fg));
             let b = monitor.bounds;
             (
                 ok && (r.left, r.top, r.right, r.bottom) == (b.left, b.top, b.right, b.bottom),
@@ -603,10 +723,112 @@ impl Ui {
             }
         }
     }
+    fn filter(&mut self, scope: Scope) {
+        self.view.search.filter(scope, &self.apps);
+        self.draw_view();
+    }
+    fn view_input(&mut self, msg: &MSG) -> bool {
+        if msg.message == WM_PAINT {
+            self.view.canvas.paint_window(self.view.hwnd);
+            return true;
+        }
+        if !self.in_view() {
+            return false;
+        }
+        match msg.message {
+            WM_LBUTTONDOWN => {
+                self.view.pressed = self.view.hit(msg.lParam);
+                if self.view.pending_focus.take().is_some() {
+                    self.draw_view()
+                }
+            }
+            WM_LBUTTONUP => {
+                let hit = self.view.hit(msg.lParam);
+                if hit == self.view.pressed.take() {
+                    match hit {
+                        Some(Target::Filter(scope)) => self.filter(scope),
+                        Some(Target::Run(a)) => self.action(a),
+                        None => {}
+                    }
+                }
+            }
+            WM_MOUSEWHEEL => {
+                let step = if self.view.search.grid() { 6 } else { 1 };
+                self.view.search.step(if (msg.wParam >> 16) as i16 > 0 {
+                    -step
+                } else {
+                    step
+                });
+                self.draw_view();
+            }
+            WM_KEYDOWN => {
+                let key = msg.wParam as u16;
+                match key {
+                    VK_ESCAPE => self.dismiss(true),
+                    VK_RETURN => {
+                        if msg.lParam & (1 << 30) == 0 {
+                            if let Some(action) = self.view.search.current() {
+                                self.action(action)
+                            }
+                        }
+                    }
+                    VK_TAB => {
+                        let i = SCOPES
+                            .iter()
+                            .position(|v| v.0 == self.view.search.scope)
+                            .unwrap_or(0);
+                        let add = if unsafe { GetKeyState(VK_SHIFT as i32) } < 0 {
+                            SCOPES.len() - 1
+                        } else {
+                            1
+                        };
+                        self.filter(SCOPES[(i + add) % SCOPES.len()].0);
+                    }
+                    VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_PRIOR | VK_NEXT => {
+                        let count = if self.view.search.grid() { 3 } else { 1 };
+                        let delta = match key {
+                            VK_UP => -count,
+                            VK_DOWN => count,
+                            VK_LEFT => -1,
+                            VK_RIGHT => 1,
+                            VK_PRIOR => -6,
+                            _ => 6,
+                        };
+                        self.view.search.step(delta);
+                        self.draw_view();
+                    }
+                    _ => return false,
+                }
+            }
+            WM_CHAR => {
+                if let Some(ch) = char::from_u32(msg.wParam as u32) {
+                    self.view.search.edit(ch, &self.apps);
+                    self.draw_view();
+                }
+            }
+            WM_CLOSE => self.dismiss(true),
+            _ => return false,
+        }
+        true
+    }
     fn handle(&mut self, msg: &MSG) -> bool {
+        if msg.message == WM_APP + 1 {
+            self.dismiss(true);
+            return true;
+        }
+        if msg.hwnd == self.view.hwnd {
+            return self.view_input(msg);
+        }
         let p = cursor();
         let panel = msg.hwnd == self.popup;
         match msg.message {
+            WM_HOTKEY if self.binding.matches(msg.wParam) => {
+                if self.in_view() {
+                    self.dismiss(true)
+                } else {
+                    self.open(Page::Overview)
+                }
+            }
             WM_TIMER if msg.wParam == 2 => self.frame(),
             WM_TIMER if msg.wParam == 1 => self.refresh(),
             WM_MOUSEMOVE if msg.hwnd == self.dock => {
@@ -650,12 +872,10 @@ impl Ui {
             WM_RBUTTONUP if msg.hwnd == self.dock => self.click(self.pointer().0, true),
             WM_LBUTTONUP if msg.hwnd == self.top => {
                 let x = p.x - self.work.left - 14;
-                self.open(if x < 145 {
-                    Page::Apps
-                } else if x > self.bar.w - 370 {
+                self.open(if x > self.bar.w - 370 {
                     Page::Controls
                 } else {
-                    Page::Windows
+                    Page::Overview
                 });
             }
             WM_LBUTTONUP if panel => {
@@ -669,45 +889,17 @@ impl Ui {
                 } else {
                     1
                 };
-                if panel {
-                    self.panel.scroll(d);
-                    self.panel()
-                } else {
+                if !panel {
                     self.m.offset = (self.m.offset as i32 + d)
                         .clamp(0, self.apps.len().saturating_sub(self.l.count) as i32)
                         as usize;
                     self.render();
                 }
             }
-            WM_KEYDOWN if panel => match msg.wParam as u16 {
-                VK_ESCAPE => self.action(Action::Close),
-                VK_UP | VK_DOWN => {
-                    self.panel
-                        .scroll(if msg.wParam == VK_UP as usize { -1 } else { 1 });
-                    self.panel()
-                }
-                VK_RETURN => {
-                    if let Some(a) = self.panel.results.get(self.panel.selected).cloned() {
-                        self.action(a)
-                    }
-                }
-                _ => return false,
-            },
-            WM_CHAR if panel && matches!(self.panel.page, Page::Apps | Page::Windows) => {
-                if let Some(ch) = char::from_u32(msg.wParam as u32) {
-                    if ch == '\u{8}' {
-                        self.panel.query.pop();
-                    } else if !ch.is_control() {
-                        self.panel.query.push(ch)
-                    }
-                    self.panel.selected = 0;
-                    self.panel.offset = 0;
-                    self.panel();
-                }
-            }
+            WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize => self.dismiss(true),
             WM_CLOSE => {
                 if panel {
-                    visible(self.popup, false)
+                    self.dismiss(true)
                 } else {
                     unsafe { PostQuitMessage(0) }
                 }
@@ -723,16 +915,38 @@ impl Ui {
         self.canvas.save("rust.preview.png");
         self.panel();
         self.card.save("panel.preview.png");
-        for page in [Page::Apps, Page::Windows, Page::Controls, Page::Sidebar] {
+        for page in [Page::Controls, Page::Sidebar] {
             self.panel.open(page);
             self.panel();
-            assert_eq!(self.panel.hit(30, 65), Some(Action::Page(0)));
-            if page == Page::Apps {
-                self.panel.query = "veil-no-match-9a7b".into();
-                self.panel();
-                assert!(self.panel.results.is_empty());
-            }
+            assert_eq!(self.panel.hit(30, 65), Some(Action::Page(Page::Settings)));
         }
+        self.place_view();
+        self.view.search.open(None, &self.apps, Scope::All);
+        for (i, row) in self.view.search.rows.iter_mut().enumerate() {
+            row.title = format!("Ventana {}", i + 1)
+        }
+        self.view.render(&mut self.cache, &self.t, false);
+        self.view.canvas.save("overview.preview.png");
+        let requested = self
+            .view
+            .search
+            .rows
+            .iter()
+            .take(6)
+            .filter(|r| !r.minimized)
+            .count();
+        if self.c.live_previews {
+            self.draw_view();
+            println!(
+                "DWM: {} de {requested} miniaturas registradas en destino oculto",
+                self.view.live_count()
+            );
+        }
+        self.view.close();
+        assert_eq!(self.view.live_count(), 0);
+        self.view.search.query = "veil-no-match-9a7b".into();
+        self.view.search.rebuild(&self.apps, true);
+        assert!(self.view.search.rows.is_empty());
         panel::bar(&self.bar, &self.t, &self.apps, self.active);
         let count = self
             .apps
@@ -753,7 +967,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
         if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE != 0 {
             PostQuitMessage(0)
         } else {
-            ShowWindow(h, SW_HIDE);
+            PostMessageW(h, WM_APP + 1, 0, 0);
         }
         return 0;
     }
@@ -816,10 +1030,18 @@ fn main() {
             }
         };
         let mut ui = Ui::new(config);
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-overview") {
+            ui.check_overview();
+            return;
+        }
         if preview {
+            ui.panel.binding = ui.c.overview_hotkey.clone();
             ui.preview();
             return;
         }
+        ui.bind();
+        ui.load_links();
         ui.render();
         ui.topbar();
         visible(ui.dock, true);
@@ -832,5 +1054,6 @@ fn main() {
                 DispatchMessageW(&msg);
             }
         }
+        ui.view.close();
     }
 }

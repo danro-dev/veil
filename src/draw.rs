@@ -160,6 +160,21 @@ impl Canvas {
             GdipGraphicsClear(self.g, 0);
         }
     }
+    pub fn scale(&self, factor: f32) {
+        unsafe {
+            GdipResetWorldTransform(self.g);
+            GdipScaleWorldTransform(self.g, factor, factor, 0);
+        }
+    }
+    pub fn paint_window(&self, hwnd: HWND) {
+        unsafe {
+            GdipFlush(self.g, 1);
+            let mut paint = PAINTSTRUCT::default();
+            let dc = BeginPaint(hwnd, &mut paint);
+            BitBlt(dc, 0, 0, self.w, self.h, self.dc, 0, 0, SRCCOPY);
+            EndPaint(hwnd, &paint);
+        }
+    }
     pub fn rect(&self, x: i32, y: i32, w: i32, h: i32, r: i32, col: u32) {
         if w <= 0 || h <= 0 {
             return;

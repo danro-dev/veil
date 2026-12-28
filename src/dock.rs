@@ -187,7 +187,7 @@ impl Layout {
             };
             let tile = sz + self.step - s;
             let mid = start + tile / 2;
-            let is_active = a.windows.iter().any(|(h, _)| *h == active);
+            let is_active = a.windows.iter().any(|w| w.id.hwnd == active);
             let top = bottom - sz - (m.zooms[i] * px(5) as f32) as i32;
             if c.style == "material" && is_active {
                 b.rect(mid - sz / 2 - 3, top - 3, sz + 6, sz + 6, sz / 3, t.tile);

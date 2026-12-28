@@ -13,7 +13,17 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `draw.rs` | DIB BGRA premultiplicado, GDI+, ventanas por capas, caché de imágenes y exportación PNG |
 | `theme.rs` | Validación TOML, persistencia por reemplazo y colores |
 | `dock.rs` | Geometría, curva de ampliación, pruebas de puntero y dibujo |
-| `panel.rs` | Panel de cinco pestañas, buscador, indicadores y barra |
+| `panel.rs` | Panel de ajustes, accesos, indicadores, barra y acciones compartidas |
+| `hotkey.rs` | Registro del atajo con Win32, detección de conflictos y liberación |
+| `search.rs` | Catálogo, categorías, filtrado y selección por identidad |
+| `overview.rs` | Ventana de nivel superior, composición DWM, geometría de tarjetas y navegación |
+| `check.rs` | Prueba de integración interactiva en compilaciones de desarrollo |
+
+## Decisión 003 · Vista general
+
+Se usa una ventana normal de nivel superior y `BitBlt` para el fondo de la vista general. DWM compone las miniaturas sobre ella. El dock y los paneles existentes siguen usando ventanas por capas. Los registros DWM se liberan al filtrar, cambiar de página o cerrar; la vista guarda como máximo seis. Un registro aceptado por DWM no garantiza que una aplicación protegida muestre contenido.
+
+El estado de ventana conserva HWND, proceso e hilo. El monitor y el título pueden cambiar sin alterar la identidad. La selección guarda la acción de destino; si desaparece, Enter queda deshabilitado hasta elegir otro resultado. Antes de enfocar se comprueban de nuevo el PID y el hilo. El catálogo de accesos del menú Inicio se lee en un hilo independiente al arrancar.
 
 ## Integraciones delicadas
 

@@ -1,10 +1,16 @@
 # VEIL · De dock a escritorio
 
-**Objetivo de la próxima demo:** desde el editor, abrir una vista de las ventanas con un atajo, escribir «Chrome», reconocer dos ventanas distintas, elegir la correcta y regresar al editor al cancelar. El mismo recorrido tiene que funcionar con el dock oculto.
+**Demo 0.3:** desde el editor, pulsar `Ctrl+Alt+O`, escribir «Chrome», reconocer dos ventanas distintas, elegir la correcta y regresar al editor al cancelar. Repetir con el dock oculto.
+
+## Estado de la entrega 0.3
+
+- **Implementado:** identidad por ventana y monitor, atajo reasignable con conservación del anterior ante conflicto, búsqueda unificada, acciones, selección estable y retorno al origen (A01, B01–B03, G01–G02). La identidad de espacios queda pendiente del proveedor.
+- **Adelantado de la entrega 2:** cuadrícula paginada, miniaturas DWM y búsqueda al escribir (C01–C03). Falta el mapa espacial, la validación de contenido protegido y DPI mixto y completar accesibilidad de ajustes.
+- **Validación local:** 10 pruebas automatizadas, formato y Clippy. Se registraron cinco miniaturas en la prueba de escritorio y se liberaron al filtrar y cerrar. El registro del atajo funcionó. La apertura programática desde segundo plano no obtuvo el foco; el origen permaneció activo. Pendiente probar el atajo físico y medir las 30 repeticiones, incluida la devolución efectiva del foco.
 
 [Versión actual](SPEC.md) · [Galería y fuentes](REFERENCIAS.md) · [72 tareas con criterios de aceptación](BACKLOG.md)
 
-## Qué tenemos y qué cambia
+## Punto de partida
 
 La 0.2 ofrece un dock, una barra opcional y cinco pestañas en una ventana. La búsqueda, las acciones multimedia y el control del hardware tienen alcances distintos. La vista actual de ventanas es una lista. Todavía no hay un gestor de mosaico integrado, una vista espacial ni una relación entre espacios y barra.
 

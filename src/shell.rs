@@ -9,7 +9,10 @@ use windows::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    Graphics::Dwm::DwmGetWindowAttribute,
+    Graphics::{
+        Dwm::DwmGetWindowAttribute,
+        Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST},
+    },
     Storage::Packaging::Appx::GetApplicationUserModelId,
     System::{Registry::*, Threading::*},
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
@@ -22,12 +25,39 @@ pub fn string(s: &[u16]) -> String {
     String::from_utf16_lossy(s.split(|x| *x == 0).next().unwrap_or_default())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WindowId {
+    pub hwnd: isize,
+    pub pid: u32,
+    pub thread: u32,
+}
+impl WindowId {
+    pub fn get(hwnd: isize) -> Option<Self> {
+        let mut pid = 0;
+        let thread = unsafe { GetWindowThreadProcessId(hwnd as HWND, &mut pid) };
+        (thread != 0).then_some(Self { hwnd, pid, thread })
+    }
+    pub fn valid(self) -> bool {
+        Self::get(self.hwnd) == Some(self)
+    }
+    pub fn monitor(self) -> isize {
+        unsafe { MonitorFromWindow(self.hwnd as HWND, MONITOR_DEFAULTTONEAREST) as isize }
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Window {
+    pub id: WindowId,
+    pub title: String,
+    pub monitor: isize,
+    pub minimized: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
     pub name: String,
     pub path: String,
     pub key: String,
-    pub windows: Vec<(isize, String)>,
+    pub windows: Vec<Window>,
     pub pinned: bool,
 }
 
@@ -217,8 +247,10 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
     {
         return 1;
     }
-    let mut pid = 0;
-    GetWindowThreadProcessId(h, &mut pid);
+    let Some(id) = WindowId::get(h as isize) else {
+        return 1;
+    };
+    let pid = id.pid;
     if pid == GetCurrentProcessId() {
         return 1;
     }
@@ -238,9 +270,9 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
     let mut buf = [0; 2048];
     let mut n = 2048;
     let valid = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut n);
-    let mut id = [0; 256];
+    let mut app_id = [0; 256];
     let mut len = 256;
-    let packaged = GetApplicationUserModelId(handle, &mut len, id.as_mut_ptr()) == 0;
+    let packaged = GetApplicationUserModelId(handle, &mut len, app_id.as_mut_ptr()) == 0;
     CloseHandle(handle);
     if valid == 0 {
         return 1;
@@ -269,11 +301,16 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
     }
     let apps = &mut *(param as *mut Vec<Entry>);
     let key = if packaged {
-        string(&id).to_lowercase()
+        string(&app_id).to_lowercase()
     } else {
         path.to_lowercase()
     };
-    let win = (h as isize, string(&title));
+    let win = Window {
+        id,
+        title: string(&title),
+        monitor: id.monitor(),
+        minimized: IsIconic(h) != 0,
+    };
     if let Some(app) = apps
         .iter_mut()
         .find(|a| a.key == key || a.key == path.to_lowercase())
@@ -329,10 +366,10 @@ pub fn launch(path: &str) {
         }
     }
 }
-pub fn focus(handle: isize, toggle: bool) {
+pub fn focus(id: WindowId, toggle: bool) {
     unsafe {
-        let h = handle as HWND;
-        if IsWindow(h) == 0 {
+        let h = id.hwnd as HWND;
+        if !id.valid() {
             return;
         }
         if toggle && GetForegroundWindow() == h {

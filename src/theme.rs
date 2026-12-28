@@ -28,11 +28,19 @@ pub struct Config {
     pub order: Vec<String>,
     #[serde(default)]
     pub monitor: usize,
+    #[serde(default = "crate::hotkey::default_binding")]
+    pub overview_hotkey: String,
+    #[serde(default = "default_previews")]
+    pub live_previews: bool,
+}
+fn default_previews() -> bool {
+    true
 }
 impl Config {
     pub fn parse(s: &str) -> Result<Self, String> {
         let c: Self =
             toml::from_str(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+        crate::hotkey::parse(&c.overview_hotkey)?;
         if !(22..=72).contains(&c.size)
             || !(0..=32).contains(&c.gap)
             || !(0..=180).contains(&c.margin)

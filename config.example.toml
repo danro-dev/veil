@@ -19,3 +19,5 @@ pinned = []
 hidden = []
 order = []
 monitor = 0
+overview_hotkey = "Ctrl+Alt+O"
+live_previews = true
