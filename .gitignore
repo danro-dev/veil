@@ -1,0 +1,6 @@
+.venv/
+.codegraph/
+__pycache__/
+*.log
+*.local.toml
+preview.png
