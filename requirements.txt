@@ -1,6 +1,0 @@
-PySide6-Essentials==6.12.1
-shiboken6==6.12.1
-pywin32==312
-material-color-utilities==0.2.6
-numpy==2.6.0
-pillow==13.0.0

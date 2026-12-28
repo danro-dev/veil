@@ -4,3 +4,7 @@ __pycache__/
 *.log
 *.local.toml
 preview.png
+/target/
+*.preview.png
+veil.local.toml
+/config.toml

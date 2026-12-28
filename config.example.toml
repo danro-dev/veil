@@ -1,0 +1,21 @@
+# Se copia a config.toml al iniciar por primera vez.
+size = 39
+gap = 8
+margin = 10
+radius = 22
+opacity = 0.92
+motion = true
+clock = true
+dark = true
+wallpaper = true
+seed = "#b29cff"
+style = "glass"
+zoom = 1.7
+spread = 2.6
+sync_taskbar = true
+auto_hide = false
+bar = false
+pinned = []
+hidden = []
+order = []
+monitor = 0

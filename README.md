@@ -1,25 +1,35 @@
-# VEIL · 0.1
+# VEIL 0.2 · Windows 11
 
-Dock flotante para Windows 11 inspirado en [illogical-impulse de end-4](https://ii.clsty.link/en/general/showcase/). Prototipo local en Qt Quick, PySide6 y Win32.
+Dock y panel de escritorio escritos en Rust. Inspirados en [illogical-impulse de end-4](https://ii.clsty.link/en/general/showcase/) y la ampliación gradual de los docks de macOS. Usa Win32, Shell y GDI+ de Windows. No necesita Python, Qt ni WebView.
 
-**Inicio:** doble clic en `Veil.cmd`. En una copia nueva requiere [uv](https://docs.astral.sh/uv/) para crear `.venv` con Python 3.12 y descargar las dependencias. Para ver errores desde PowerShell: `.\.venv\Scripts\python.exe main.py`.
+**Abrir:** doble clic en `Veil.cmd`. Si ya está compilado, también podés abrir `target\release\veil.exe`. Para moverlo a otra carpeta copiá el ejecutable y `config.toml` juntos.
 
-- **Flor o reloj:** ajustes de sesión, edición de `config.toml` y salida.
-- **Clic izquierdo:** abrir un anclado, enfocar, minimizar o elegir entre varias ventanas.
-- **Clic derecho:** menú de ventanas y ajustes. Rueda para desplazarse si hay desbordamiento.
-- **Personalización permanente:** editar `config.toml`. Windows admite rutas absolutas con comillas simples en TOML, por ejemplo `pinned = ['C:\Windows\explorer.exe', 'notepad.exe']`. Usar solo ejecutables de confianza. Los cambios válidos del archivo reemplazan los ajustes temporales. Un signo `!` señala errores.
+| Gesto | Resultado |
+|---|---|
+| Clic en la flor | Ajustes, colores, monitor, tamaño, escala y salida |
+| Clic derecho en la flor | Buscador de aplicaciones |
+| Clic en el reloj | Controles, audio y accesos a ajustes de Windows |
+| Clic en una aplicación | Abrir, minimizar, enfocar o elegir ventana |
+| Clic derecho en una aplicación | Abrir, anclar, quitar o restaurar el orden de Windows |
+| Arrastrar entre anclados | Reordenar solo en VEIL |
+| Rueda sobre el dock | Recorrer iconos cuando no caben |
+| Escribir en Aplicaciones o Ventanas | Filtrar; ↑ ↓ y Enter para abrir, Esc para cerrar |
 
-No modifica la barra de tareas, el inicio de sesión ni otros docks. Si hay otra barra superpuesta, aumentar `margin` para subir VEIL.
+En el primer inicio se crea `config.toml` con la plantilla incorporada de `config.example.toml`. Los cambios del panel se guardan en `config.toml` y reemplazan sus comentarios. Es un archivo local excluido de Git: puede contener rutas personales. Al activar el autoocultamiento, acercá el cursor a los últimos seis píxeles del área de trabajo, justo encima de la barra de tareas. La barra superior es opcional. VEIL no modifica la configuración de Explorer ni registra inicio automático.
 
-## Desarrollo
+## Compilación
+
+Rust estable x64 MSVC, Visual Studio Build Tools con C++ y Windows SDK. En una consola de desarrollo:
 
 ```powershell
-uv venv --python 3.12
-uv pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m unittest -v
-.\.venv\Scripts\python.exe smoke.py
+.\build.cmd build --release --locked
+.\build.cmd test --locked
+.\build.cmd clippy --locked -- -D warnings
+.\build.cmd run --locked -- --preview
 ```
 
-Las pruebas requieren una sesión gráfica de Windows. `smoke.py` genera `preview.png` local con los iconos del dock. No se incluye en Git.
+Si están instaladas las herramientas MSVC pero faltan las bibliotecas del SDK, esta copia admite las del paquete oficial [Microsoft.Windows.SDK.CPP.x64](https://www.nuget.org/packages/Microsoft.Windows.SDK.CPP.x64/10.0.26100.9457) extraído bajo `target\sdk`. Esa carpeta es local y `cargo clean` la borra. Para recompilar el ejecutable de producción, primero cerrar VEIL desde la flor.
 
-[Especificación](docs/SPEC.md) · [Diseño y arquitectura](docs/ARCHITECTURE.md) · [Hoja de ruta](docs/ROADMAP.md)
+`--preview` genera `rust.preview.png` y `panel.preview.png` sin mostrar las ventanas. Las capturas incluyen iconos locales y están excluidas de Git.
+
+[Especificación](docs/SPEC.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md)

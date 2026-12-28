@@ -1,30 +1,24 @@
-# Arquitectura y decisiones
+# Arquitectura nativa
 
-## Referencia de end-4
+## Decisión 002 · Rust y Win32
 
-En [Appearance.qml](https://github.com/end-4/dots-hyprland/blob/main/dots/.config/quickshell/ii/modules/common/Appearance.qml) se centralizan colores, curvas y formas. En [dock](https://github.com/end-4/dots-hyprland/tree/main/dots/.config/quickshell/ii/modules/ii/dock) se separan visibilidad, lista, previsualizaciones y botones. VEIL toma esas decisiones de organización como inspiración. El código y la flor de VEIL son propios. Quickshell depende del escritorio Linux; las operaciones de ventana aquí se resuelven con Win32.
+Se reemplazó el prototipo PySide6/QML de `dc1eae1`. Rust controla las ventanas, el renderizado y la interacción. La elección prioriza el requisito de una sola implementación en Rust y el acceso a la Shell. No hay una comparativa de Tauri, Qt y Win32 en condiciones equivalentes.
 
-## Decisión 001 · prototipo Qt Quick
+La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/main/dots/.config/quickshell/ii/modules/ii/dock) inspiró la división de presentación y comportamiento. La paleta es propia; no implementa el algoritmo HCT de Material Color Utilities.
 
-Python 3.12 aislado con uv y PySide6 permite validar QML sin compilar C++ o CXX-Qt. El coste incluye el intérprete, Qt, Pillow y NumPy. Mantener la frontera con Windows en un módulo permite comparar Rust o una implementación nativa si las mediciones lo justifican. Antes de distribuir, revisar licencias de todas las dependencias, módulos Qt y condiciones de redistribución.
+| Módulo | Responsabilidad |
+|---|---|
+| `main.rs` | Bucle de Windows, exclusión por mutex, disposición por monitor, temporizadores, entradas y cambios de configuración |
+| `shell.rs` | Lectura de Taskband y accesos directos, COM, iconos, AUMID, enumeración y activación |
+| `draw.rs` | DIB BGRA premultiplicado, GDI+, ventanas por capas, caché de imágenes y exportación PNG |
+| `theme.rs` | Validación TOML, persistencia por reemplazo y colores |
+| `dock.rs` | Geometría, curva de ampliación, pruebas de puntero y dibujo |
+| `panel.rs` | Panel de cinco pestañas, buscador, indicadores y barra |
 
-```mermaid
-flowchart LR
-  Win32 --> windows.py --> main.py
-  TOML --> appearance.py
-  Wallpaper --> appearance.py --> main.py
-  main.py --> Dock.qml --> DockButton.qml
-  DockButton.qml -->|acción| main.py
-  main.py -->|enfoque| windows.py
-```
+## Integraciones delicadas
 
-- `main.py`: ciclo de vida, exclusión mediante QLockFile, snapshots de ventanas cada 600 ms, recarga de preferencias y menú de sesión. El modelo cambia al variar las aplicaciones o cantidades. El foco tiene su propia propiedad.
-- `windows.py`: filtra ventanas ocultas, auxiliares y cloaked. Lee iconos con WM_GETICON con límite de espera y alternativa del sistema. Resuelve las rutas ancladas una vez por sesión con caché acotada.
-- `appearance.py`: valida la configuración; lee el fondo con SPI_GETDESKWALLPAPER, reduce la imagen y genera tonos con Material Color Utilities. El procesamiento es local.
-- `Dock.qml` y `DockButton.qml`: ventana sin foco, lista desplazable, reloj y animaciones. Los comandos pasan por el puente de Qt. No se ejecutan cadenas de shell desde QML.
-
-## Validación
-
-Muestra inicial local del 28/12/2026: en 15 segundos, 129 MiB RSS y 1,0 % de un núcleo según psutil (12 procesadores lógicos). Supera el objetivo de memoria. Es una muestra breve, pendiente repetir con el protocolo de 0.2.
-
-`test_veil.py` verifica agrupación, configuraciones inválidas, paletas, recarga y minimizar/restaurar una ventana de prueba. La condición de primer plano se simula en la prueba de minimización. `smoke.py` usa el renderizador real. Para medir, registrar RSS y CPU del proceso del dock tras estabilizar, número de ventanas, DPI y duración; separar CPU por núcleo de CPU global. Repetir con cambios de foco y de wallpaper.
+- `Explorer\Taskband\Favorites` se consulta en modo lectura. Su formato es privado y puede variar. Se verifican longitudes y se cotejan textos UTF-16 con archivos conocidos de `TaskBar`, `ImplicitAppShortcuts` e identificadores resolubles en `shell:AppsFolder`. Si cambia el formato pueden faltar apps empaquetadas y el orden. No se escribe en el registro.
+- El clic conserva el `.lnk` original, incluidos sus argumentos. Se agrupa por ruta de ejecutable o AUMID. Perfiles y aplicaciones web alojados en un mismo ejecutable pueden compartir ventana. Se omiten ventanas inaccesibles, ocultas y auxiliares.
+- La superficie se actualiza con `UpdateLayeredWindow`. La ampliación usa una curva de coseno centrada en el cursor, interpolación exponencial y una base fija. Se repinta mientras converge la escala. El escritorio se consulta cada 500 ms y la configuración, fondo y anclados cada dos segundos.
+- La imagen estática anunciada por Windows se muestrea por regiones de color. Se filtran tonos casi neutros y se ajusta la saturación del acento. Un video de LiveWall puede exponer una sola imagen fija. Las superficies translúcidas no aplican desenfoque del fondo.
+- El panel dibuja sus propios controles. Todavía no hay proveedor UI Automation para lectores de pantalla. La extracción de iconos y el muestreo se hacen en el hilo de interfaz; si el sistema tarda puede haber pausas.
