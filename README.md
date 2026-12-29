@@ -54,12 +54,12 @@ Dock, barra, lanzador, widgets y fondos animados en un solo programa. Sin reempl
 
 <table>
   <tr>
-    <td width="50%"><img alt="El buscador con resultados de aplicaciones, ventanas y archivos" src="docs/capturas/buscador.png"><br><sub><b>Buscador.</b> Un solo lugar para abrir, calcular y encontrar</sub></td>
-    <td width="50%"><img alt="El panel de música con portada, avance y volumen" src="docs/capturas/musica.png"><br><sub><b>Música.</b> Lo que suena, con el volumen de cada aplicación</sub></td>
+    <td width="50%"><a href="docs/capturas/buscador.png"><img alt="El buscador con resultados de aplicaciones, ventanas y archivos" src="docs/capturas/buscador-detalle.jpg"></a><br><sub><b>Buscador.</b> Un solo lugar para abrir, calcular y encontrar</sub></td>
+    <td width="50%"><a href="docs/capturas/musica.png"><img alt="El panel de música con portada, avance y volumen" src="docs/capturas/musica-detalle.jpg"></a><br><sub><b>Música.</b> Lo que suena, con el volumen de cada aplicación</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img alt="La galería de temas en Personalización" src="docs/capturas/personalizacion.png"><br><sub><b>Personalización.</b> Pasá el puntero por un tema y mirá cómo queda</sub></td>
-    <td width="50%"><img alt="La vista de reposo con la hora sobre un paisaje" src="docs/capturas/reposo.png"><br><sub><b>Vista de reposo.</b> Tu hora, tu música y tu fondo</sub></td>
+    <td width="50%"><a href="docs/capturas/personalizacion.png"><img alt="La galería de temas en Personalización" src="docs/capturas/personalizacion-detalle.jpg"></a><br><sub><b>Personalización.</b> Pasá el puntero por un tema y mirá cómo queda</sub></td>
+    <td width="50%"><a href="docs/capturas/reposo.png"><img alt="La vista de reposo con la hora sobre un paisaje" src="docs/capturas/reposo-detalle.jpg"></a><br><sub><b>Vista de reposo.</b> Tu hora, tu música y tu fondo</sub></td>
   </tr>
 </table>
 
@@ -114,15 +114,12 @@ El resto está en la **[guía completa](docs/GUIA.md)**, y si algo falla, en la 
 ## Cómo funciona
 
 ```mermaid
-flowchart LR
+flowchart TB
     V["<b>veil.exe</b><br>dock, barra, paneles y widgets"]
-    G["<b>veil.exe</b> auxiliar<br>cuida la barra de Windows"]
-    S["<b>veil-scene.exe</b><br>fondos en HTML, opcional"]
-    W["Windows 11"]
-    V <-->|"si uno se cierra,<br>el otro devuelve la barra"| G
-    V -->|"abre, detiene y cierra"| S
-    V <--> W
-    G --> W
+    G["<b>veil.exe</b>, auxiliar<br>cuida la barra de Windows"]
+    S["<b>veil-scene.exe</b>, opcional<br>fondos en HTML, sin red"]
+    V <-->|"si uno se cierra, el otro<br>devuelve la barra"| G
+    V -->|"abre, detiene<br>y cierra"| S
 ```
 
 Explorer sigue funcionando debajo. VEIL dibuja sus ventanas con Win32 y GDI+, y pide a Windows el desenfoque, las miniaturas, el sonido y la música. Solo `veil-scene.exe` carga WebView2, y nada más que mientras hay una escena.
