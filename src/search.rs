@@ -239,6 +239,7 @@ impl Search {
                 ("Calendario", Action::Page(Page::Calendar)),
                 ("Sistema y escritorio", Action::Page(Page::System)),
                 ("Centro de controles", Action::Page(Page::Controls)),
+                ("Internet y redes Wi-Fi", Action::Page(Page::Network)),
                 ("Accesos rápidos", Action::Page(Page::Sidebar)),
                 ("Editar configuración", Action::Edit),
                 ("Mostrar u ocultar barra superior", Action::Set("bar")),

@@ -6,6 +6,7 @@ use windows_sys::Win32::{
     UI::{Shell::*, WindowsAndMessaging::*},
 };
 pub const CHANGED: u32 = WM_APP + 12;
+pub const HEIGHT: i32 = 36;
 thread_local! {
     static DIRTY: Cell<bool>=const{Cell::new(false)};
     static RESTART: u32=unsafe{RegisterWindowMessageW(wide("TaskbarCreated").as_ptr())};
@@ -48,10 +49,10 @@ impl Reservation {
     fn place(&mut self, d: Display) {
         let mut proposal = self.data;
         proposal.rc = d.bounds;
-        proposal.rc.bottom = proposal.rc.top + 50;
+        proposal.rc.bottom = proposal.rc.top + HEIGHT;
         unsafe {
             SHAppBarMessage(ABM_QUERYPOS, &mut proposal);
-            proposal.rc.bottom = proposal.rc.top + 50;
+            proposal.rc.bottom = proposal.rc.top + HEIGHT;
             let old = self.data.rc;
             let r = proposal.rc;
             if (r.left, r.top, r.right, r.bottom) != (old.left, old.top, old.right, old.bottom) {
@@ -89,6 +90,7 @@ pub fn update(
     }
 }
 pub struct Extra {
+    pub targets: crate::bar::Targets,
     pub hwnd: HWND,
     pub canvas: crate::Canvas,
     pub display: Display,

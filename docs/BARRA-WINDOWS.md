@@ -1,6 +1,12 @@
 # VEIL · Requisitos para sustituir la barra de Windows 11
 
-**Decisión: mantener Explorer visible.** No habilitar el reemplazo mientras una función necesaria dependa de la barra original o falten pruebas de recuperación. Los accesos a superficies propias de Windows son útiles ahora, pero no demuestran que vayan a funcionar si se oculta `Shell_TrayWnd`.
+## Actualización 0.5
+
+Se habilitó el ocultamiento reversible por petición explícita. La plantilla conserva la barra de tareas original hasta activar la opción. La matriz inferior mantiene el historial de 0.3 y 0.4. Ocultar la barra todavía puede impedir el acceso a controles de terceros: `Ctrl+Alt+Mayús+T` recupera la barra de Windows.
+
+- **11, 25, 29, 32, 37 y 39:** selector por ventana, panel de redes propio, controles y calendario compactos, iconos Fluent y área reservada por defecto. Se comprobó la geometría de clic en seis tamaños de 640 a 3840 px.
+- **39 y 40:** en la sesión de escritorio de 1920 × 1080, VEIL ocupó `0,0–1920,36`, el área útil fue `0,36–1920,1080` y DWM informó el borde visible de Chrome y otras dos aplicaciones maximizadas en `y=36`. La barra de tareas quedó oculta.
+- **22–24 y 42:** subsisten dependencias de Explorer. La recuperación tras fallo simultáneo de ambos procesos exige el archivo de estado y la utilidad de restauración. Pendientes las pruebas de fallo forzado, varias pantallas, permisos Wi-Fi y cambio real de red.
 
 Fuentes: [componentes y comportamientos de Windows 11](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows), [teclado y grupos](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows), [extensiones de la barra](https://learn.microsoft.com/en-us/windows/win32/shell/taskbar-extensions), [área de notificación](https://learn.microsoft.com/en-us/windows/win32/shell/notification-area), [Shell_NotifyIconGetRect](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyicongetrect), [listas de documentos](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-iapplicationdocumentlists).
 
@@ -79,7 +85,7 @@ La columna de partida describe 0.3. «Externo» indica que Windows u otra aplica
 | 41 | Iconos táctiles de 48 unidades como mínimo, acceso al teclado en pantalla y a preferencias de lápiz. | Hardware táctil, gestos, rotación y tamaño de todos los paneles. |
 | 42 | Rechazo de `replace_taskbar = true` verificado. Esta versión no modifica la visibilidad de Explorer. | No existe una prueba de recuperación de un reemplazo activo. Requiere entorno aislado y autorización para ocultar la barra. |
 
-## Orden de trabajo y condición de salida
+## Plan original de 0.4
 
 1. Convivencia segura: bloquear la activación, conservar recuperación y comprobar el estado real de Windows.
 2. Entradas del sistema, reloj, calendario, volumen, red y accesos rápidos.

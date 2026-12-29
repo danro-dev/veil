@@ -8,3 +8,4 @@ preview.png
 *.preview.png
 veil.local.toml
 /config.toml
+/veil.taskbar.state

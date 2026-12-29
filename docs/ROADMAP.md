@@ -1,5 +1,9 @@
 # VEIL · De dock a escritorio
 
+## 0.5 · Geometría de ventanas y controles
+
+Reserva superior de 36 px, acceso directo por ventana, redes de VEIL y ocultamiento inferior reversible. Ver [medición y límites](BARRA-WINDOWS.md). La paridad con la bandeja de terceros y las pruebas de recuperación siguen abiertas.
+
 ## Prioridad 0.4 · Barra de Windows
 
 La [matriz de 42 funciones](BARRA-WINDOWS.md) precede al reemplazo de Explorer. La versión 0.4 se ejecuta junto a la barra original. El avance de los paneles, los grupos y la bandeja se registra por separado de las pruebas en hardware y de las interfaces que dependen de terceros.

@@ -23,6 +23,14 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `peek.rs` | Grupo DWM sin cambio de foco, tolerancia al cruce del puntero y liberación al cerrar |
 | `drag.rs` | IDropTarget de OLE para activar ventanas; rechaza cualquier transferencia de datos |
 | `appbar.rs` | Registro opcional de VEIL con ABM_NEW, negociación de área, ABM_REMOVE al liberar y barras secundarias |
+| `bar.rs` | Dibujo de barra, zonas de clic y selección por identidad de ventana |
+| `monitor.rs` | Hilo COM con canales acotados para el estado de audio, energía, conectividad y ventanas |
+| `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
+| `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
+
+## Decisión 005 · Separar área de trabajo e interfaz
+
+La reserva superior es independiente del ocultamiento inferior. Si se pide reserva, la barra principal espera a que el área útil empiece debajo de ella. Un temporizador de 65 ms comprueba foco y bordes y consume resultados disponibles. La enumeración periódica de procesos y dispositivos se ejecuta en otro hilo. El panel de Internet consulta WLAN bajo demanda y evita Win+A. El auxiliar de barra nativa se inicia exclusivamente en uso normal con `replace_taskbar = true`; las vistas previas y las pruebas de desarrollo lo omiten.
 
 ## Decisión 004 · Mantener Explorer
 

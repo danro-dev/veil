@@ -1,19 +1,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod appbar;
+mod bar;
 #[cfg(debug_assertions)]
 mod check;
 mod dock;
 mod drag;
 mod draw;
 mod hotkey;
+mod monitor;
 mod overview;
 mod panel;
 mod peek;
 mod search;
 mod shell;
 mod system;
+mod taskbar;
 mod theme;
 mod tray;
+mod wifi;
 use dock::{Hit, Layout, Motion};
 use draw::{Cache, Canvas};
 use overview::{Overview, Target};
@@ -153,6 +157,17 @@ fn stamp(path: &str) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).ok()?.modified().ok()
 }
 struct Ui {
+    guard: Option<taskbar::Guard>,
+    sampler: Option<monitor::Sampler>,
+    bounds: RECT,
+    hint: HWND,
+    hint_canvas: Canvas,
+    hovering: Option<(HWND, Action, Instant)>,
+    bar_pressed: Option<(HWND, Action)>,
+    targets: bar::Targets,
+    networks: Option<std::sync::mpsc::Receiver<wifi::Networks>>,
+    panel_screen: Option<isize>,
+    panel_anchor: i32,
     reservation: Option<appbar::Reservation>,
     extra: Vec<appbar::Extra>,
     drag: drag::Drag,
@@ -203,8 +218,19 @@ impl Ui {
         let modified = stamp(&wall);
         let l = Layout::new(&c, apps.len(), work.right - work.left - 12, scale);
         let canvas = Canvas::new(l.width, l.height);
-        let bar = Canvas::new(work.right - work.left - 28, 38);
+        let bar = Canvas::new(work.right - work.left, appbar::HEIGHT);
         let mut ui = Self {
+            guard: None,
+            sampler: None,
+            bounds: work,
+            hint: window("VEIL · Ayuda", false, true),
+            hint_canvas: Canvas::new(1, 1),
+            hovering: None,
+            bar_pressed: None,
+            targets: bar::Targets::default(),
+            networks: None,
+            panel_screen: None,
+            panel_anchor: 0,
             reservation: None,
             extra: vec![],
             drag: drag::Drag::default(),
@@ -258,8 +284,8 @@ impl Ui {
         if (l.width, l.height) != (self.canvas.w, self.canvas.h) {
             self.canvas = Canvas::new(l.width, l.height)
         }
-        if self.bar.w != a.right - a.left - 28 {
-            self.bar = Canvas::new(a.right - a.left - 28, 38)
+        if self.bar.w != a.right - a.left {
+            self.bar = Canvas::new(a.right - a.left, appbar::HEIGHT)
         }
         self.dock_origin = POINT {
             x: match self.c.alignment.as_str() {
@@ -271,9 +297,38 @@ impl Ui {
         };
         self.m.offset = self.m.offset.min(self.apps.len().saturating_sub(l.count));
         self.l.tick(&mut self.m, &self.c, 1.);
-        self.pos = POINT {
-            x: (a.left + a.right - 600) / 2,
-            y: ((a.bottom + a.top - 580) / 2 - 24).max(a.top),
+        self.card_layout();
+    }
+    fn card_layout(&mut self) {
+        let (w, h) = self.panel.page.size();
+        if (self.card.w, self.card.h) != (w, h) {
+            self.card = Canvas::new(w, h)
+        }
+        let screen = self
+            .panel_screen
+            .and_then(|id| displays().into_iter().find(|d| d.id == id));
+        let a = screen.map_or(self.work, |d| d.work);
+        self.pos = if screen.is_some() {
+            POINT {
+                x: (self.panel_anchor - w / 2).clamp(a.left + 8, (a.right - w - 8).max(a.left + 8)),
+                y: a.top
+                    + 8
+                    + if self.c.reserve_bar {
+                        0
+                    } else {
+                        appbar::HEIGHT
+                    },
+            }
+        } else if self.panel.page == Page::Calendar {
+            POINT {
+                x: (cursor().x - w / 2).clamp(a.left, (a.right - w).max(a.left)),
+                y: (self.dock_origin.y - h + 26).max(a.top),
+            }
+        } else {
+            POINT {
+                x: (a.right + a.left - w) / 2,
+                y: ((a.bottom + a.top - h) / 2).max(a.top),
+            }
         };
     }
     fn render(&mut self) {
@@ -290,47 +345,47 @@ impl Ui {
         self.canvas
             .display(self.dock, self.dock_origin.x, self.dock_origin.y);
     }
-    fn topbar(&self) {
+    fn topbar(&mut self) {
         if self.c.bar {
-            panel::bar(
+            self.targets = bar::paint(
                 &self.bar,
                 &self.t,
                 &self.apps,
                 self.active,
                 &self.panel.system,
                 self.c.seconds,
+                &mut self.cache,
             );
             self.bar.display(
                 self.top,
-                self.work.left + 14,
+                self.work.left,
                 self.reservation
                     .as_ref()
-                    .map_or(self.work.top, appbar::Reservation::top)
-                    + 6,
+                    .map_or(self.work.top, appbar::Reservation::top),
             );
-            for extra in &self.extra {
+            for extra in &mut self.extra {
                 let monitor = extra.display;
                 let local = self
                     .apps
                     .iter()
                     .flat_map(|a| &a.windows)
                     .any(|w| w.id.hwnd == self.active && w.monitor == monitor.id);
-                panel::bar(
+                extra.targets = bar::paint(
                     &extra.canvas,
                     &self.t,
                     &self.apps,
                     if local { self.active } else { 0 },
                     &self.panel.system,
                     self.c.seconds,
+                    &mut self.cache,
                 );
                 extra.canvas.display(
                     extra.hwnd,
-                    monitor.work.left + 14,
+                    monitor.work.left,
                     extra
                         .slot
                         .as_ref()
-                        .map_or(monitor.work.top, appbar::Reservation::top)
-                        + 6,
+                        .map_or(monitor.work.top, appbar::Reservation::top),
                 );
             }
         }
@@ -351,11 +406,12 @@ impl Ui {
                 .any(|d| d.id == e.display.id && d.id != monitor.id)
         });
         for d in screens.into_iter().filter(|d| d.id != monitor.id) {
-            let width = (d.work.right - d.work.left - 28).max(1);
+            let width = (d.work.right - d.work.left).max(1);
             if !self.extra.iter().any(|e| e.display.id == d.id) {
                 self.extra.push(appbar::Extra {
                     hwnd: window("VEIL · Pantalla", false, true),
-                    canvas: Canvas::new(width, 38),
+                    canvas: Canvas::new(width, appbar::HEIGHT),
+                    targets: bar::Targets::default(),
                     display: d,
                     slot: None,
                 });
@@ -367,7 +423,7 @@ impl Ui {
                 .find(|e| e.display.id == d.id)
                 .unwrap();
             if e.canvas.w != width {
-                e.canvas = Canvas::new(width, 38);
+                e.canvas = Canvas::new(width, appbar::HEIGHT);
                 change.0 = true
             }
             e.display = d;
@@ -380,18 +436,22 @@ impl Ui {
                     .apps
                     .iter()
                     .any(|a| a.windows.iter().any(|w| w.id.hwnd == active()));
-            visible(e.hwnd, !full);
+            let room = !reserve
+                || e.slot
+                    .as_ref()
+                    .is_some_and(|s| s.top() + appbar::HEIGHT <= d.work.top);
+            visible(e.hwnd, !full && room);
         }
         change.0 || change.1
     }
-    fn bar_point(&self, h: HWND, x: i32) -> Option<(i32, i32)> {
+    fn bar_point(&self, h: HWND, x: i32, right: bool) -> Option<Action> {
         if h == self.top {
-            return Some((self.bar.w, x - self.work.left - 14));
+            return self.targets.hit(x - self.work.left, right);
         }
         self.extra
             .iter()
             .find(|e| e.hwnd == h)
-            .map(|e| (e.canvas.w, x - e.display.work.left - 14))
+            .and_then(|e| e.targets.hit(x - e.display.work.left, right))
     }
     fn opened(&self) -> bool {
         self.in_view() || unsafe { IsWindowVisible(self.popup) != 0 }
@@ -425,6 +485,9 @@ impl Ui {
             .render(&mut self.cache, &self.t, self.c.live_previews);
     }
     fn dismiss(&mut self, restore: bool) {
+        self.panel_screen = None;
+        self.networks = None;
+        self.panel.networks.clear();
         self.tray = None;
         self.panel.rows.clear();
         let origin = self.origin.take();
@@ -449,6 +512,7 @@ impl Ui {
         self.card.display(self.popup, self.pos.x, self.pos.y);
     }
     fn open(&mut self, page: Page) {
+        self.hide_hint();
         self.peek.hide();
         self.tray = (page == Page::Tray).then(tray::start);
         self.panel.rows.clear();
@@ -480,6 +544,11 @@ impl Ui {
             return;
         }
         self.panel.open(page);
+        self.card_layout();
+        self.networks = None;
+        if page == Page::Network {
+            self.scan();
+        }
         if self.invalid {
             self.panel.status = "Configuración inválida: revisá config.toml".into()
         }
@@ -491,6 +560,14 @@ impl Ui {
             SetFocus(self.popup);
         }
         self.view.close();
+    }
+    fn scan(&mut self) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.networks = Some(rx);
+        self.panel.status = "Consultando redes…".into();
+        std::thread::spawn(move || {
+            let _ = tx.send(wifi::list());
+        });
     }
     fn hover(&mut self, v: Option<f32>) {
         if self.m.hover != v {
@@ -532,6 +609,7 @@ impl Ui {
         }
     }
     fn apply(&mut self, c: Config) {
+        let switch = self.c.replace_taskbar != c.replace_taskbar;
         let rebind = self.c.overview_hotkey != c.overview_hotkey;
         if self.c.wallpaper != c.wallpaper
             || self.c.dark != c.dark
@@ -541,6 +619,10 @@ impl Ui {
             self.t = Theme::new(&c, &self.wall);
         }
         self.c = c;
+        if switch {
+            self.manage_taskbar();
+        }
+        self.sampler = Some(monitor::Sampler::new());
         if rebind {
             self.bind()
         }
@@ -550,7 +632,30 @@ impl Ui {
         self.layout();
         self.render();
         self.topbar();
-        visible(self.top, self.c.bar);
+        visible(
+            self.top,
+            self.c.bar && (!self.c.reserve_bar || self.reservation.is_some()),
+        );
+    }
+    fn manage_taskbar(&mut self) {
+        if self.c.replace_taskbar {
+            self.guard = taskbar::Guard::start().ok();
+            if self.guard.is_none() {
+                self.restore_windows()
+            }
+        } else {
+            self.guard = None
+        }
+    }
+    fn restore_windows(&mut self) {
+        self.guard = None;
+        taskbar::restore();
+        let unchanged = Config::load().as_ref() == Ok(&self.c);
+        self.c.replace_taskbar = false;
+        if unchanged {
+            let _ = self.c.save();
+        }
+        self.panel.status = "Barra de Windows restaurada".into();
     }
     fn set(&mut self, key: &str) {
         let mut c = self.c.clone();
@@ -571,6 +676,7 @@ impl Ui {
             "sync" => c.sync_taskbar = !c.sync_taskbar,
             "hide" => c.auto_hide = !c.auto_hide,
             "bar" => c.bar = !c.bar,
+            "taskbar" => c.replace_taskbar = !c.replace_taskbar,
             "group" => c.group_windows = !c.group_windows,
             "touch" => c.touch = !c.touch,
             "seconds" => c.seconds = !c.seconds,
@@ -604,6 +710,21 @@ impl Ui {
     }
     fn action(&mut self, act: Action) {
         match act {
+            Action::System(system::Command::Quick) => self.open(Page::Controls),
+            Action::Connect(i) => {
+                if let Some(n) = self.panel.networks.get(i) {
+                    self.panel.status = if wifi::connect(n).is_ok() {
+                        "Conexión solicitada · actualizá para verificar".into()
+                    } else {
+                        "Windows no pudo conectar".into()
+                    };
+                    self.panel();
+                }
+            }
+            Action::ShowTaskbar => {
+                self.restore_windows();
+                self.dismiss(false)
+            }
             Action::System(command) => {
                 self.dismiss(true);
                 if !command.invoke() {
@@ -633,12 +754,16 @@ impl Ui {
                 }
             }
             Action::Scroll(delta) => {
+                let (len, page) = if self.panel.page == Page::Network {
+                    (self.panel.networks.len(), 5)
+                } else {
+                    (self.panel.rows.len(), 12)
+                };
                 self.panel.keyboard = None;
                 self.panel.pressed = None;
-                self.panel.offset = (self.panel.offset as i32 + delta).clamp(
-                    0,
-                    (self.panel.rows.len().saturating_sub(1) / 12 * 12) as i32,
-                ) as usize;
+                self.panel.offset = (self.panel.offset as i32 + delta)
+                    .clamp(0, (len.saturating_sub(1) / page * page) as i32)
+                    as usize;
                 self.panel();
             }
             Action::Volume(delta) => {
@@ -680,6 +805,7 @@ impl Ui {
         }
     }
     fn click(&mut self, hit: Hit, right: bool) {
+        self.panel_screen = None;
         self.peek.hide();
         match hit {
             Hit::Logo => self.open(if right {
@@ -702,7 +828,7 @@ impl Ui {
                     shell::execute(&app.path, ctrl);
                     return;
                 }
-                if !right && ctrl {
+                if !right && (ctrl || app.windows.len() > 1) {
                     if let Some(id) = shell::cycle(&app.windows, active()) {
                         shell::focus(id, false);
                         return;
@@ -865,6 +991,25 @@ impl Ui {
         self.drag_tick();
         self.ticks = self.ticks.wrapping_add(1);
         let mut dirty = false;
+        if self.guard.as_mut().is_some_and(taskbar::Guard::ended) {
+            self.restore_windows();
+            dirty = true
+        }
+        if let Some(result) = self.networks.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.networks = None;
+            self.panel.pressed = None;
+            self.panel.keyboard = None;
+            self.panel.status = match result {
+                Ok(v) => {
+                    let count = v.len();
+                    self.panel.networks = v;
+                    format!("{count} redes disponibles")
+                }
+                Err(5) => "Windows requiere permiso de ubicación para Wi-Fi".into(),
+                Err(_) => "Wi-Fi no disponible".into(),
+            };
+            dirty = true;
+        }
         if let Some((version, rows)) = self.tray.as_ref().and_then(|s| s.rows.try_recv().ok()) {
             self.panel.revision = version;
             self.panel.offset = self
@@ -876,13 +1021,6 @@ impl Ui {
             self.panel.keyboard = None;
             dirty = true;
         }
-        if self.c.bar || self.opened() {
-            let status = system::Status::read(self.active);
-            if self.panel.system != status {
-                self.panel.system = status;
-                dirty = true;
-            }
-        }
         if let Some(links) = self.catalog.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.view.search.set_links(links);
             self.catalog = None;
@@ -890,6 +1028,7 @@ impl Ui {
         }
         let monitor = display(self.c.monitor);
         dirty |= self.update_bars(monitor);
+        self.bounds = monitor.bounds;
         let a = monitor.work;
         if monitor.scale != self.scale
             || (a.left, a.top, a.right, a.bottom)
@@ -934,6 +1073,7 @@ impl Ui {
                 if data != self.data {
                     self.data = data;
                     self.pins = pins(&self.c, &self.data);
+                    self.sampler = Some(monitor::Sampler::new());
                     dirty = true
                 }
             }
@@ -964,18 +1104,123 @@ impl Ui {
             self.active = fg;
             dirty = true
         }
-        let apps = shell::running(&self.pins, self.c.group_windows);
+        if let Some(worker) = &self.sampler {
+            worker.sample(&self.pins, self.c.group_windows, self.active)
+        }
         let before = self.m.attention.len();
         self.m.attention.retain(|id| id.hwnd != fg && id.valid());
         dirty |= before != self.m.attention.len();
-        if self.apps != apps && self.pressed.is_none() {
-            let resize = self.apps.len() != apps.len();
-            self.apps = apps;
-            if resize {
-                self.layout()
-            }
-            dirty = true
+        self.edge_tick();
+        if dirty {
+            self.render()
         }
+        if dirty || self.c.seconds && self.ticks.is_multiple_of(2) {
+            self.topbar();
+            if self.opened() {
+                self.panel()
+            }
+        }
+    }
+    fn fast_tick(&mut self) {
+        self.show_hint();
+        let fg = active();
+        let changed = fg != self.active && !self.opened() && fg != 0;
+        if changed {
+            self.active = fg
+        }
+        let mut dirty = changed;
+        if let Some((apps, status)) = self.sampler.as_ref().and_then(monitor::Sampler::take) {
+            if self.panel.system != status {
+                self.panel.system = status;
+                if self.opened()
+                    && matches!(
+                        self.panel.page,
+                        Page::Network | Page::Controls | Page::Sidebar
+                    )
+                {
+                    self.panel()
+                }
+                if !dirty {
+                    self.topbar()
+                }
+            }
+            if self.apps != apps && self.pressed.is_none() {
+                let resize = self.apps.len() != apps.len();
+                self.apps = apps;
+                if resize {
+                    self.layout()
+                }
+                dirty = true;
+                if self.in_view() {
+                    self.panel()
+                }
+            }
+        }
+        self.edge_tick();
+        if dirty {
+            self.render();
+            self.topbar()
+        }
+    }
+    fn hide_hint(&mut self) {
+        if self.hovering.take().is_some() {
+            visible(self.hint, false)
+        }
+    }
+    fn show_hint(&mut self) {
+        let Some((h, a, since)) = &self.hovering else {
+            return;
+        };
+        let p = cursor();
+        if unsafe { WindowFromPoint(p) } != *h || self.bar_point(*h, p.x, false).as_ref() != Some(a)
+        {
+            self.hide_hint();
+            return;
+        }
+        if since.elapsed().as_millis() < 320 || unsafe { IsWindowVisible(self.hint) } != 0 {
+            return;
+        }
+        let label = match a {
+            Action::Focus(id) => self
+                .apps
+                .iter()
+                .flat_map(|app| &app.windows)
+                .find(|w| w.id == *id)
+                .map_or("", |w| w.title.as_str()),
+            Action::Page(Page::Network) => "Red e Internet",
+            Action::Media(177) => "Anterior",
+            Action::Media(179) => "Reproducir o pausar",
+            Action::Media(176) => "Siguiente",
+            Action::Page(Page::Settings) => "Personalización",
+            Action::Page(Page::System) => "Sistema y escritorios",
+            Action::Page(Page::Tray) => "Bandeja",
+            Action::Page(Page::Controls) => "Controles",
+            Action::Page(Page::Overview) => "Vista general",
+            Action::Page(Page::Calendar) => "Calendario",
+            Action::System(system::Command::Start) => "Inicio",
+            Action::System(system::Command::Language) => "Idioma del teclado",
+            Action::Volume(_) => &self.panel.system.sound,
+            _ => return,
+        };
+        let width = (label.chars().count() as i32 * 8 + 26).clamp(80, 420);
+        self.hint_canvas = Canvas::new(width, 32);
+        self.hint_canvas.clear();
+        self.hint_canvas.rect(0, 0, width, 32, 12, self.t.bg);
+        self.hint_canvas
+            .text(label, [8, 0, width - 16, 32], 13, self.t.fg, false, true);
+        let mut r = RECT::default();
+        unsafe {
+            GetWindowRect(*h, &mut r);
+        }
+        self.hint_canvas.display(
+            self.hint,
+            (p.x - width / 2).clamp(r.left, (r.right - width).max(r.left)),
+            r.bottom + 5,
+        );
+        visible(self.hint, true);
+    }
+    fn edge_tick(&mut self) {
+        let fg = active();
         let mut r = RECT::default();
         let (full, max) = unsafe {
             let h = fg as HWND;
@@ -984,7 +1229,7 @@ impl Ui {
                     .apps
                     .iter()
                     .any(|a| a.windows.iter().any(|win| win.id.hwnd == fg));
-            let b = monitor.bounds;
+            let b = self.bounds;
             (
                 ok && (r.left, r.top, r.right, r.bottom) == (b.left, b.top, b.right, b.bottom),
                 ok && IsZoomed(h) != 0
@@ -995,28 +1240,41 @@ impl Ui {
             )
         };
         let p = cursor();
-        let edge = self.work.bottom;
-        let reveal = p.y >= self.work.bottom - if self.hidden { 6 } else { self.l.size + 60 }
+        let edge = if self.guard.is_some() {
+            self.bounds.bottom
+        } else {
+            self.work.bottom
+        };
+        let reveal = p.y
+            >= self.work.bottom
+                - if self.hidden {
+                    7
+                } else {
+                    self.l.height + (self.c.margin as f32 * self.scale) as i32
+                }
             && p.y < edge
             && p.x >= self.work.left
             && p.x < self.work.right;
-        let hide =
-            full || (self.c.auto_hide && max && !reveal && !self.opened() && !self.peek.shown());
+        let hide = full
+            || (self.c.auto_hide
+                && max
+                && !reveal
+                && !self.opened()
+                && !self.peek.shown()
+                && self.pressed.is_none());
         if self.hidden != hide {
             self.hidden = hide;
             visible(self.dock, !hide);
-            dirty = true
-        }
-        visible(self.top, self.c.bar && !full);
-        if dirty {
-            self.render()
-        }
-        if dirty || self.ticks.is_multiple_of(4) || self.c.seconds && self.ticks.is_multiple_of(2) {
-            self.topbar();
-            if self.opened() {
-                self.panel()
+            if !hide {
+                self.render()
             }
         }
+        let room = !self.c.reserve_bar
+            || self
+                .reservation
+                .as_ref()
+                .is_some_and(|s| s.top() + appbar::HEIGHT <= self.work.top);
+        visible(self.top, self.c.bar && !full && room);
     }
     fn filter(&mut self, scope: Scope) {
         self.view.search.filter(scope, &self.apps);
@@ -1208,6 +1466,7 @@ impl Ui {
             WM_TIMER if msg.wParam == 2 => self.frame(),
             WM_TIMER if msg.wParam == 4 => self.drag_tick(),
             WM_TIMER if msg.wParam == 1 => self.refresh(),
+            WM_TIMER if msg.wParam == 5 => self.fast_tick(),
             WM_MOUSEMOVE if msg.hwnd == self.dock => {
                 unsafe {
                     let mut tr = TRACKMOUSEEVENT {
@@ -1257,9 +1516,50 @@ impl Ui {
                     }
                 }
             }
-            WM_LBUTTONUP | WM_RBUTTONUP if self.bar_point(msg.hwnd, p.x).is_some() => {
-                let (width, x) = self.bar_point(msg.hwnd, p.x).unwrap();
-                if let Some(a) = panel::bar_hit(width, x, msg.message == WM_RBUTTONUP) {
+            WM_MOUSEMOVE
+                if msg.hwnd == self.top || self.extra.iter().any(|e| e.hwnd == msg.hwnd) =>
+            {
+                if let Some(a) = self.bar_point(msg.hwnd, p.x, false) {
+                    if !self
+                        .hovering
+                        .as_ref()
+                        .is_some_and(|(h, old, _)| *h == msg.hwnd && old == &a)
+                    {
+                        self.hide_hint();
+                        self.hovering = Some((msg.hwnd, a, Instant::now()))
+                    }
+                } else {
+                    self.hide_hint()
+                }
+            }
+            WM_LBUTTONDOWN | WM_RBUTTONDOWN
+                if msg.hwnd == self.top || self.extra.iter().any(|e| e.hwnd == msg.hwnd) =>
+            {
+                self.hide_hint();
+                self.bar_pressed = self
+                    .bar_point(msg.hwnd, p.x, msg.message == WM_RBUTTONDOWN)
+                    .map(|a| (msg.hwnd, a));
+            }
+            WM_LBUTTONUP | WM_RBUTTONUP
+                if msg.hwnd == self.top || self.extra.iter().any(|e| e.hwnd == msg.hwnd) =>
+            {
+                if let Some(a) = self.bar_point(msg.hwnd, p.x, msg.message == WM_RBUTTONUP) {
+                    if self.bar_pressed.take() != Some((msg.hwnd, a.clone())) {
+                        return true;
+                    }
+                    self.panel_anchor = p.x;
+                    self.panel_screen = Some(
+                        self.extra
+                            .iter()
+                            .find(|e| e.hwnd == msg.hwnd)
+                            .map_or_else(|| display(self.c.monitor).id, |e| e.display.id),
+                    );
+                    if matches!(a,Action::Page(page) if page==self.panel.page)
+                        && unsafe { IsWindowVisible(self.popup) } != 0
+                    {
+                        self.dismiss(true);
+                        return true;
+                    }
                     self.action(a)
                 }
             }
@@ -1287,14 +1587,16 @@ impl Ui {
                 } else {
                     1
                 };
-                if let Some((width, x)) = self.bar_point(msg.hwnd, p.x) {
-                    if matches!(panel::bar_hit(width, x, false), Some(Action::Volume(_))) {
+                if let Some(a) = self.bar_point(msg.hwnd, p.x, false) {
+                    if matches!(a, Action::Volume(_)) {
                         self.action(Action::Volume(-d * 2))
                     }
                 } else if panel && self.panel.page == Page::Calendar {
                     self.action(Action::Month(d))
                 } else if panel && self.panel.page == Page::Tray {
                     self.action(Action::Scroll(12 * d))
+                } else if panel && self.panel.page == Page::Network {
+                    self.action(Action::Scroll(5 * d))
                 } else if !panel {
                     self.m.offset = (self.m.offset as i32 + d)
                         .clamp(0, self.apps.len().saturating_sub(self.l.count) as i32)
@@ -1359,12 +1661,21 @@ impl Ui {
             Page::System,
             Page::Calendar,
             Page::Tray,
+            Page::Network,
         ] {
             self.panel.open(page);
+            if page == Page::Network {
+                self.panel.networks = wifi::example();
+                self.panel.status = "Ejemplo · redes ficticias".into();
+            }
+            self.card_layout();
             self.panel();
             assert_eq!(self.panel.labels.len(), self.panel.hits.len());
             self.card.save(&format!("{page:?}.preview.png"));
-            assert_eq!(self.panel.hit(30, 65), Some(Action::Page(Page::Settings)));
+            assert!(self.panel.hits.iter().all(|([x, y, w, h], _)| *x >= 0
+                && *y >= 0
+                && x + w <= self.card.w
+                && y + h <= self.card.h));
         }
         self.place_view();
         self.view.search.open(None, &self.apps, Scope::All);
@@ -1393,13 +1704,14 @@ impl Ui {
         self.view.search.query = "veil-no-match-9a7b".into();
         self.view.search.rebuild(&self.apps, true);
         assert!(self.view.search.rows.is_empty());
-        panel::bar(
+        bar::paint(
             &self.bar,
             &self.t,
-            &[],
+            &self.apps,
             self.active,
             &self.panel.system,
             self.c.seconds,
+            &mut self.cache,
         );
         self.bar.save("bar.preview.png");
         let count = self
@@ -1440,6 +1752,26 @@ fn main() {
                 return;
             }
         }
+    }
+    match std::env::args().nth(1).as_deref() {
+        Some("--guard-taskbar") => {
+            if let Some(pid) = std::env::args().nth(2).and_then(|s| s.parse().ok()) {
+                let _ = taskbar::run(pid);
+            }
+            return;
+        }
+        Some("--restore-taskbar") => {
+            taskbar::restore();
+            return;
+        }
+        Some("--taskbar-status") => {
+            unsafe {
+                SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            }
+            taskbar::status();
+            return;
+        }
+        _ => {}
     }
     let preview = std::env::args().any(|s| s == "--preview");
     unsafe {
@@ -1496,6 +1828,9 @@ fn main() {
             return;
         }
         ui.bind();
+        taskbar::restore();
+        ui.manage_taskbar();
+        ui.sampler = Some(monitor::Sampler::new());
         let _drag = ui.drag.register(ui.dock);
         ui.shell_msg = RegisterWindowMessageW(wide("SHELLHOOK").as_ptr());
         RegisterShellHookWindow(ui.dock);
@@ -1505,6 +1840,7 @@ fn main() {
         visible(ui.dock, true);
         ui.refresh();
         SetTimer(ui.dock, 1, 500, None);
+        SetTimer(ui.dock, 5, 65, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if !ui.handle(&msg) {

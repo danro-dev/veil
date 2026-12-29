@@ -1,4 +1,4 @@
-# VEIL 0.4 · Windows 11
+# VEIL 0.5 · Windows 11
 
 Dock y panel de escritorio escritos en Rust. Inspirados en [illogical-impulse de end-4](https://ii.clsty.link/en/general/showcase/) y la ampliación gradual de los docks de macOS. Usa Win32, Shell y GDI+ de Windows. No necesita Python, Qt ni WebView.
 
@@ -11,7 +11,7 @@ Dock y panel de escritorio escritos en Rust. Inspirados en [illogical-impulse de
 | Clic en la flor | Ajustes, colores, monitor, tamaño, escala y salida |
 | Clic derecho en la flor o clic en Buscar | Vista general |
 | Clic en el reloj / clic derecho | Calendario / controles del dock o notificaciones en la barra superior |
-| Clic en una aplicación | Abrir, minimizar, enfocar o elegir ventana |
+| Clic en una aplicación | Abrir, minimizar, enfocar o alternar entre sus ventanas |
 | Clic derecho en una aplicación | Anclados, orden y acciones de ventana o grupo |
 | Mayús+clic o clic central | Pedir otra instancia; la aplicación decide si la admite |
 | Ctrl+Mayús+clic | Solicitar apertura como administrador con el verbo de Windows `runas` |
@@ -27,15 +27,15 @@ Dock y panel de escritorio escritos en Rust. Inspirados en [illogical-impulse de
 
 Para reasignar el atajo, usá **flor → Editar configuración** y cambiá `overview_hotkey = "Ctrl+Alt+O"`. Acepta Ctrl o Alt, Shift opcional y una letra A–Z, un dígito o Space. `""` lo desactiva. Si está ocupado, la cabecera de ajustes indica el conflicto y se mantiene el atajo anterior mientras VEIL siga abierto. `live_previews = false` usa solo iconos. Ambos campos son opcionales en configuraciones 0.2.
 
-## Convivencia con la barra de tareas
+## Barra superior y recuperación de Windows
 
-**La barra de Windows permanece visible.** El reemplazo está bloqueado hasta cubrir y probar el [inventario de 42 funciones](docs/BARRA-WINDOWS.md). Si tenés una configuración experimental, dejá `replace_taskbar = false`.
+La barra superior ocupa los primeros 36 píxeles de borde a borde. Dejá **Reservar espacio** encendido para que las aplicaciones maximizadas queden debajo. El dock inferior se revela al acercar el puntero al borde cuando se activa **Ocultar al maximizar**.
 
-- **Flor → Barra superior** habilita Inicio, Buscar, Sistema, idioma, red, sonido, energía, bandeja, calendario y mostrar escritorio. En pantallas estrechas algunos accesos se concentran en Sistema.
-- **Sistema** ofrece atajos de Windows, incluidos vista de tareas, escritorios, notificaciones, proyección y accesibilidad. Clic derecho en Inicio, Buscar y Sistema abre el menú avanzado, la búsqueda de Windows y la vista de tareas.
-- **Volumen**: rueda ±2 puntos, clic para silenciar, clic derecho para abrir el selector de salida y mezclador. El indicador de red abre los ajustes rápidos.
-- **Bandeja** consulta los nombres de controles visibles mediante UI Automation. Clic para invocar, clic derecho para solicitar el menú. Las filas «Menú» solicitan el menú de la aplicación en Explorer. La compatibilidad depende del proveedor. Usá Win+B para acceder directamente a Windows.
-- **Mostrar escritorio** está al extremo derecho. Si ocultás el dock al maximizar, acercá el puntero al borde del área útil, justo encima de la barra de Windows.
+- **Centro**: cada icono corresponde a una ventana. Dejá el puntero encima para ver su título. Clic para activarla. Clic derecho para ver todas. El reloj abre el calendario.
+- **Derecha**: red abre el panel Wi-Fi de VEIL. Para redes guardadas se puede solicitar conexión mediante Windows. Las nuevas usan Configuración. Windows puede exigir permiso de ubicación para listar redes. Rueda sobre sonido para cambiar volumen, clic para silenciar y clic derecho para controles. El engranaje abre Ajustes; clic derecho muestra el escritorio.
+- **Flor → Ocultar barra Windows** (`replace_taskbar`, apagado en la plantilla portable): mientras VEIL está abierto, un segundo proceso del mismo ejecutable guarda el estado anterior en `veil.taskbar.state`, solicita autoocultamiento y oculta las barras de tareas. Explorer sigue funcionando. La opción también afecta a pantallas secundarias.
+- **Recuperación**: `Ctrl + Alt + Mayús + T`, **Restaurar barra** en Ajustes o `Restaurar barra.cmd`. Si ambos procesos terminaron, ejecutá el archivo desde la misma carpeta antes de borrar el estado. Con VEIL activo, la recuperación desactiva la preferencia. Al salir normalmente se restaura la barra y se conserva la preferencia para el siguiente inicio.
+- **Bandeja** depende de los controles que expone Explorer. Si están ocultos, el panel ofrece accesos locales y una opción para recuperar los iconos de terceros. [Cobertura y límites](docs/BARRA-WINDOWS.md).
 - Buscá «reservar», «agrupar», «alineación», «segundos», «táctil» o «pantallas» en la vista general para cambiar esos ajustes. Las opciones de reserva y múltiples pantallas son experimentales y se inician apagadas.
 
 En el primer inicio se crea `config.toml` con la plantilla incorporada de `config.example.toml`. Los cambios del panel se guardan en `config.toml` y reemplazan sus comentarios. Es un archivo local excluido de Git: puede contener rutas personales. La barra superior es opcional.

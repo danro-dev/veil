@@ -23,7 +23,7 @@ pub struct Config {
     pub replace_taskbar: bool,
     pub auto_hide: bool,
     pub bar: bool,
-    #[serde(default)]
+    #[serde(default = "default_previews")]
     pub reserve_bar: bool,
     #[serde(default)]
     pub all_displays: bool,
@@ -60,9 +60,6 @@ impl Config {
         let c: Self =
             toml::from_str(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
         crate::hotkey::parse(&c.overview_hotkey)?;
-        if c.replace_taskbar {
-            return Err("El reemplazo está deshabilitado. Usá replace_taskbar = false.".into());
-        }
         if !(22..=72).contains(&c.size)
             || !(0..=32).contains(&c.gap)
             || !(0..=180).contains(&c.margin)
@@ -197,9 +194,7 @@ pub fn wave(distance: f32, spread: f32) -> f32 {
 fn preferences() {
     let s = include_str!("../config.example.toml");
     let c = Config::parse(s).unwrap();
-    assert!(
-        Config::parse(&s.replace("replace_taskbar = false", "replace_taskbar = true")).is_err()
-    );
+    assert!(!c.replace_taskbar && c.reserve_bar);
     assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).unwrap(), c);
     let mut bad = c.clone();
     bad.zoom = f32::NAN;

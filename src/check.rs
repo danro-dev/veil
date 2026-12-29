@@ -58,6 +58,35 @@ impl Ui {
             active() == previous
         );
         let _registration = self.drag.register(self.dock).unwrap();
+        for width in [640, 800, 1024, 1366, 1920, 3840] {
+            let canvas = crate::Canvas::new(width, crate::appbar::HEIGHT);
+            let targets = crate::bar::paint(
+                &canvas,
+                &self.t,
+                &self.apps,
+                self.active,
+                &self.panel.system,
+                true,
+                &mut self.cache,
+            );
+            let mut occupied = vec![false; width as usize];
+            for (x, w, a, _) in &targets.0 {
+                assert!(*x >= 0 && *w > 0 && x + w <= width);
+                for i in *x..x + w {
+                    assert!(
+                        !occupied[i as usize],
+                        "Dos controles en x={i}, ancho {width}"
+                    );
+                    occupied[i as usize] = true;
+                    assert_eq!(targets.hit(i, false).as_ref(), Some(a));
+                }
+            }
+            assert!(targets
+                .0
+                .iter()
+                .any(|(_, _, a, _)| *a == Action::Page(Page::Network)));
+        }
+        println!("Barra: áreas de clic sin solapamiento desde 640 hasta 3840 px");
         self.open(Page::System);
         let panel = self.popup;
         let key = |vk: u16| MSG {

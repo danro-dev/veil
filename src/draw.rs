@@ -107,11 +107,15 @@ pub struct Canvas {
     image: *mut GpBitmap,
     g: *mut GpGraphics,
     family: *mut GpFontFamily,
+    symbols: *mut GpFontFamily,
 }
 impl Drop for Canvas {
     fn drop(&mut self) {
         unsafe {
             GdipDeleteFontFamily(self.family);
+            if !self.symbols.is_null() {
+                GdipDeleteFontFamily(self.symbols);
+            }
             GdipDeleteGraphics(self.g);
             GdipDisposeImage(self.image.cast());
             SelectObject(self.dc, self.old);
@@ -142,6 +146,19 @@ impl Canvas {
             GdipSetTextRenderingHint(g, TextRenderingHintAntiAliasGridFit);
             let mut family = null_mut();
             GdipCreateFontFamilyFromName(wide("Segoe UI").as_ptr(), null_mut(), &mut family);
+            let mut symbols = null_mut();
+            if GdipCreateFontFamilyFromName(
+                wide("Segoe Fluent Icons").as_ptr(),
+                null_mut(),
+                &mut symbols,
+            ) != 0
+            {
+                GdipCreateFontFamilyFromName(
+                    wide("Segoe MDL2 Assets").as_ptr(),
+                    null_mut(),
+                    &mut symbols,
+                );
+            }
             Self {
                 w,
                 h,
@@ -152,6 +169,7 @@ impl Canvas {
                 image,
                 g,
                 family,
+                symbols,
             }
         }
     }
@@ -210,7 +228,17 @@ impl Canvas {
             let mut font = null_mut();
             let mut brush = null_mut();
             let mut fmt = null_mut();
-            GdipCreateFont(self.family, size as f32, bold as i32, UnitPixel, &mut font);
+            let symbol = s
+                .chars()
+                .next()
+                .is_some_and(|ch| ('\u{e000}'..='\u{f8ff}').contains(&ch));
+            GdipCreateFont(
+                if symbol { self.symbols } else { self.family },
+                size as f32,
+                (bold && !symbol) as i32,
+                UnitPixel,
+                &mut font,
+            );
             GdipCreateSolidFill(color, &mut brush);
             GdipCreateStringFormat(0x1000, 0, &mut fmt);
             GdipSetStringFormatAlign(fmt, center as i32);
