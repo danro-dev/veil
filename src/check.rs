@@ -57,5 +57,27 @@ impl Ui {
             "Foco original conservado o restaurado: {}",
             active() == previous
         );
+        let _registration = self.drag.register(self.dock).unwrap();
+        self.open(Page::System);
+        let panel = self.popup;
+        let key = |vk: u16| MSG {
+            hwnd: panel,
+            message: WM_KEYDOWN,
+            wParam: vk as usize,
+            ..Default::default()
+        };
+        assert!(self.handle(&key(VK_TAB)));
+        assert_eq!(self.panel.keyboard, Some(0));
+        self.handle(&key(VK_RIGHT));
+        self.handle(&key(VK_RETURN));
+        assert_eq!(self.panel.page, Page::Settings);
+        self.action(Action::Page(Page::Calendar));
+        self.action(Action::Month(-1));
+        assert_eq!(self.panel.month, -1);
+        self.action(Action::Month(0));
+        assert_eq!(self.panel.month, 0);
+        self.handle(&key(VK_ESCAPE));
+        assert!(!self.opened());
+        println!("Paneles: navegación, calendario y cierre correctos; registro de arrastre activo");
     }
 }

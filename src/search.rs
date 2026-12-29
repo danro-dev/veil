@@ -235,15 +235,55 @@ impl Search {
         if !self.grid() && matches!(self.scope, Scope::All | Scope::Commands) {
             for (label, action) in [
                 ("Ajustes de VEIL", Action::Page(Page::Settings)),
+                ("Bandeja y menús de aplicaciones", Action::Page(Page::Tray)),
+                ("Calendario", Action::Page(Page::Calendar)),
+                ("Sistema y escritorio", Action::Page(Page::System)),
                 ("Centro de controles", Action::Page(Page::Controls)),
                 ("Accesos rápidos", Action::Page(Page::Sidebar)),
                 ("Editar configuración", Action::Edit),
                 ("Mostrar u ocultar barra superior", Action::Set("bar")),
+                ("Agrupar o separar ventanas del dock", Action::Set("group")),
+                ("Alternar tamaño táctil del dock", Action::Set("touch")),
+                ("Dispositivos USB", Action::Launch("ms-settings:usb".into())),
+                (
+                    "Privacidad del micrófono",
+                    Action::Launch("ms-settings:privacy-microphone".into()),
+                ),
+                (
+                    "Permisos de ubicación",
+                    Action::Launch("ms-settings:privacy-location".into()),
+                ),
+                (
+                    "Modo avión",
+                    Action::Launch("ms-settings:network-airplanemode".into()),
+                ),
+                (
+                    "Preferencias de lápiz",
+                    Action::Launch("ms-settings:pen".into()),
+                ),
+                (
+                    "No molestar y notificaciones",
+                    Action::Launch("ms-settings:notifications".into()),
+                ),
+                (
+                    "Reservar espacio para la barra superior",
+                    Action::Set("reserve"),
+                ),
+                (
+                    "Barra superior en todas las pantallas",
+                    Action::Set("displays"),
+                ),
+                ("Cambiar alineación del dock", Action::Set("align")),
+                ("Mostrar u ocultar segundos", Action::Set("seconds")),
+                ("Mostrar u ocultar acceso a Widgets", Action::Set("widgets")),
                 ("Alternar modo oscuro", Action::Set("dark")),
                 ("Activar o desactivar autoocultamiento", Action::Set("hide")),
                 ("Silenciar o activar sonido", Action::Media(173)),
                 ("Pausar o reanudar reproducción", Action::Media(179)),
-            ] {
+            ]
+            .into_iter()
+            .chain(crate::system::LINKS.map(|(label, key)| (label, Action::System(key))))
+            {
                 if matches(label) {
                     rows.push(Row {
                         title: label.into(),

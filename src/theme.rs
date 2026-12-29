@@ -19,8 +19,24 @@ pub struct Config {
     pub zoom: f32,
     pub spread: f32,
     pub sync_taskbar: bool,
+    #[serde(default)]
+    pub replace_taskbar: bool,
     pub auto_hide: bool,
     pub bar: bool,
+    #[serde(default)]
+    pub reserve_bar: bool,
+    #[serde(default)]
+    pub all_displays: bool,
+    #[serde(default)]
+    pub seconds: bool,
+    #[serde(default = "default_previews")]
+    pub widgets: bool,
+    #[serde(default = "center")]
+    pub alignment: String,
+    #[serde(default = "default_previews")]
+    pub group_windows: bool,
+    #[serde(default)]
+    pub touch: bool,
     pub pinned: Vec<String>,
     #[serde(default)]
     pub hidden: Vec<String>,
@@ -33,6 +49,9 @@ pub struct Config {
     #[serde(default = "default_previews")]
     pub live_previews: bool,
 }
+fn center() -> String {
+    "center".into()
+}
 fn default_previews() -> bool {
     true
 }
@@ -41,6 +60,9 @@ impl Config {
         let c: Self =
             toml::from_str(s.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
         crate::hotkey::parse(&c.overview_hotkey)?;
+        if c.replace_taskbar {
+            return Err("El reemplazo está deshabilitado. Usá replace_taskbar = false.".into());
+        }
         if !(22..=72).contains(&c.size)
             || !(0..=32).contains(&c.gap)
             || !(0..=180).contains(&c.margin)
@@ -49,6 +71,7 @@ impl Config {
             || !(1.0..=2.3).contains(&c.zoom)
             || !(1.0..=5.).contains(&c.spread)
             || !matches!(c.style.as_str(), "glass" | "material" | "minimal")
+            || !matches!(c.alignment.as_str(), "left" | "center" | "right")
             || c.seed.len() != 7
             || !c.seed.starts_with('#')
             || !c.seed[1..].bytes().all(|b| b.is_ascii_hexdigit())
@@ -92,6 +115,7 @@ pub fn alpha(c: u32, t: f32) -> u32 {
     (c & 0xffffff) | (((255. * t) as u32) << 24)
 }
 pub struct Theme {
+    pub contrast: bool,
     pub bg: u32,
     pub fg: u32,
     pub accent: u32,
@@ -100,7 +124,39 @@ pub struct Theme {
     pub muted: u32,
 }
 impl Theme {
+    pub fn contrast() -> bool {
+        use windows_sys::Win32::UI::{Accessibility::*, WindowsAndMessaging::*};
+        let mut h = HIGHCONTRASTW {
+            cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            SystemParametersInfoW(
+                SPI_GETHIGHCONTRAST,
+                h.cbSize,
+                (&mut h as *mut HIGHCONTRASTW).cast(),
+                0,
+            ) != 0
+                && h.dwFlags & HCF_HIGHCONTRASTON != 0
+        }
+    }
     pub fn new(c: &Config, wall: &str) -> Self {
+        if Self::contrast() {
+            use windows_sys::Win32::Graphics::Gdi::*;
+            let color = |index| {
+                let [r, g, b, _] = unsafe { GetSysColor(index) }.to_le_bytes();
+                u32::from_be_bytes([255, r, g, b])
+            };
+            return Self {
+                contrast: true,
+                bg: color(COLOR_WINDOW),
+                fg: color(COLOR_WINDOWTEXT),
+                accent: color(COLOR_HOTLIGHT),
+                tile: color(COLOR_BTNFACE),
+                edge: color(COLOR_WINDOWTEXT),
+                muted: color(COLOR_WINDOWTEXT),
+            };
+        }
         let seed = if c.wallpaper {
             draw::sample(wall)
         } else {
@@ -123,6 +179,7 @@ impl Theme {
         };
         let bg = mix(base, seed, if c.style == "material" { 0.13 } else { 0.045 });
         Self {
+            contrast: false,
             bg,
             fg,
             accent,
@@ -140,6 +197,9 @@ pub fn wave(distance: f32, spread: f32) -> f32 {
 fn preferences() {
     let s = include_str!("../config.example.toml");
     let c = Config::parse(s).unwrap();
+    assert!(
+        Config::parse(&s.replace("replace_taskbar = false", "replace_taskbar = true")).is_err()
+    );
     assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).unwrap(), c);
     let mut bad = c.clone();
     bad.zoom = f32::NAN;

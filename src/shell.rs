@@ -327,16 +327,68 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
     }
     1
 }
-pub fn running(pins: &[Entry]) -> Vec<Entry> {
+pub fn running(pins: &[Entry], group: bool) -> Vec<Entry> {
     let mut apps = pins.to_vec();
     unsafe {
         EnumWindows(Some(collect), (&mut apps as *mut Vec<Entry>) as isize);
     }
     apps[pins.len()..].sort_by(|a, b| a.name.cmp(&b.name));
+    if !group {
+        split(&mut apps)
+    }
     apps
 }
+fn split(apps: &mut Vec<Entry>) {
+    let mut extra = vec![];
+    for app in apps.iter_mut().filter(|a| a.windows.len() > 1) {
+        app.windows.sort_by_key(|w| w.id.hwnd);
+        for w in app.windows.split_off(1) {
+            extra.push(Entry {
+                windows: vec![w],
+                ..app.clone()
+            });
+        }
+    }
+    apps.extend(extra);
+}
+#[test]
+fn separate_windows() {
+    let mut apps = vec![
+        Entry {
+            pinned: true,
+            windows: [3, 2, 1]
+                .map(|hwnd| Window {
+                    id: WindowId {
+                        hwnd,
+                        pid: 1,
+                        thread: 1,
+                    },
+                    monitor: 0,
+                    minimized: false,
+                    title: String::new(),
+                })
+                .to_vec(),
+            ..Default::default()
+        },
+        Entry::default(),
+    ];
+    split(&mut apps);
+    assert_eq!(apps.len(), 4);
+    assert!(apps[1].windows.is_empty());
+    assert_eq!(
+        apps.iter()
+            .flat_map(|a| &a.windows)
+            .map(|w| w.id.hwnd)
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+}
 pub fn launch(path: &str) {
+    execute(path, false)
+}
+pub fn execute(path: &str, elevated: bool) {
     unsafe {
+        let verb = wide("runas");
         let file = if matches!(path, "explorer.exe" | "calc.exe" | "notepad.exe") {
             let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
             if path == "explorer.exe" {
@@ -349,7 +401,7 @@ pub fn launch(path: &str) {
         };
         if ShellExecuteW(
             null_mut(),
-            null(),
+            if elevated { verb.as_ptr() } else { null() },
             wide(&file).as_ptr(),
             null(),
             null(),
@@ -365,6 +417,56 @@ pub fn launch(path: &str) {
             );
         }
     }
+}
+pub fn cycle(windows: &[Window], active: isize) -> Option<WindowId> {
+    let mut ids: Vec<_> = windows.iter().map(|w| w.id).collect();
+    ids.sort_by_key(|w| w.hwnd);
+    let i = ids
+        .iter()
+        .position(|w| w.hwnd == active)
+        .map_or(0, |i| (i + 1) % ids.len());
+    ids.get(i).copied()
+}
+pub fn control(id: WindowId, command: usize) {
+    if !id.valid() {
+        return;
+    }
+    unsafe {
+        let h = id.hwnd as HWND;
+        match command {
+            5 => {
+                ShowWindowAsync(h, SW_MINIMIZE);
+            }
+            6 => {
+                ShowWindowAsync(h, SW_MAXIMIZE);
+            }
+            7 => {
+                ShowWindowAsync(h, SW_RESTORE);
+            }
+            8 => {
+                PostMessageW(h, WM_CLOSE, 0, 0);
+            }
+            _ => {}
+        }
+    }
+}
+#[test]
+fn cycle_preserves_order() {
+    let mut windows = [3, 1, 2].map(|hwnd| Window {
+        id: WindowId {
+            hwnd,
+            pid: 1,
+            thread: 1,
+        },
+        title: String::new(),
+        monitor: 0,
+        minimized: false,
+    });
+    for (from, to) in [(1, 2), (2, 3), (3, 1)] {
+        windows.rotate_left(1);
+        assert_eq!(cycle(&windows, from).unwrap().hwnd, to);
+    }
+    assert!(cycle(&[], 0).is_none());
 }
 pub fn focus(id: WindowId, toggle: bool) {
     unsafe {

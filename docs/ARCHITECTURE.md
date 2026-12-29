@@ -18,6 +18,15 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `search.rs` | Catálogo, categorías, filtrado y selección por identidad |
 | `overview.rs` | Ventana de nivel superior, composición DWM, geometría de tarjetas y navegación |
 | `check.rs` | Prueba de integración interactiva en compilaciones de desarrollo |
+| `system.rs` | Core Audio, conectividad WinRT, distribución de teclado, energía, calendario y atajos explícitos |
+| `tray.rs` | Lectura UI Automation en un hilo COM MTA. La selección incluye versión, posición y comprobación del nombre original. |
+| `peek.rs` | Grupo DWM sin cambio de foco, tolerancia al cruce del puntero y liberación al cerrar |
+| `drag.rs` | IDropTarget de OLE para activar ventanas; rechaza cualquier transferencia de datos |
+| `appbar.rs` | Registro opcional de VEIL con ABM_NEW, negociación de área, ABM_REMOVE al liberar y barras secundarias |
+
+## Decisión 004 · Mantener Explorer
+
+La versión 0.4 conserva la barra de tareas y no incluye código de ocultamiento. La integración de bandeja consulta controles que Windows expone en `Shell_TrayWnd` mientras el panel está abierto. Los nombres permanecen en memoria y se actualizan cada cuatro segundos. Las referencias COM viven en el mismo hilo que las obtuvo. Un cambio de lista invalida la selección. Se usa `Invoke` o `ShowContextMenu` cuando el proveedor lo admite. La barra superior puede reservar espacio propio. La pantalla y los controles de otras aplicaciones siguen bajo su gestión original.
 
 ## Decisión 003 · Vista general
 

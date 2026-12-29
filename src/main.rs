@@ -1,14 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod appbar;
 #[cfg(debug_assertions)]
 mod check;
 mod dock;
+mod drag;
 mod draw;
 mod hotkey;
 mod overview;
 mod panel;
+mod peek;
 mod search;
 mod shell;
+mod system;
 mod theme;
+mod tray;
 use dock::{Hit, Layout, Motion};
 use draw::{Cache, Canvas};
 use overview::{Overview, Target};
@@ -148,6 +153,11 @@ fn stamp(path: &str) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).ok()?.modified().ok()
 }
 struct Ui {
+    reservation: Option<appbar::Reservation>,
+    extra: Vec<appbar::Extra>,
+    drag: drag::Drag,
+    peek: peek::Peek,
+    shell_msg: u32,
     dock: HWND,
     top: HWND,
     popup: HWND,
@@ -169,6 +179,7 @@ struct Ui {
     bar: Canvas,
     card: Canvas,
     panel: Panel,
+    tray: Option<tray::Session>,
     dock_origin: POINT,
     pos: POINT,
     work: RECT,
@@ -186,7 +197,7 @@ impl Ui {
         let Display { work, scale, .. } = display(c.monitor);
         let data = shell::favorites();
         let pins = pins(&c, &data);
-        let apps = shell::running(&pins);
+        let apps = shell::running(&pins, c.group_windows);
         let wall = draw::wallpaper();
         let t = Theme::new(&c, &wall);
         let modified = stamp(&wall);
@@ -194,6 +205,11 @@ impl Ui {
         let canvas = Canvas::new(l.width, l.height);
         let bar = Canvas::new(work.right - work.left - 28, 38);
         let mut ui = Self {
+            reservation: None,
+            extra: vec![],
+            drag: drag::Drag::default(),
+            peek: peek::Peek::new(),
+            shell_msg: 0,
             dock: window("VEIL", false, true),
             top: window("VEIL · Barra", false, true),
             popup: window("VEIL · Panel", true, true),
@@ -215,6 +231,7 @@ impl Ui {
             bar,
             card: Canvas::new(600, 580),
             panel: Panel::default(),
+            tray: None,
             dock_origin: POINT::default(),
             pos: POINT::default(),
             work,
@@ -231,6 +248,7 @@ impl Ui {
         ui
     }
     fn layout(&mut self) {
+        self.peek.hide();
         let monitor = display(self.c.monitor);
         self.work = monitor.work;
         let a = self.work;
@@ -244,7 +262,11 @@ impl Ui {
             self.bar = Canvas::new(a.right - a.left - 28, 38)
         }
         self.dock_origin = POINT {
-            x: (a.left + a.right - l.width) / 2,
+            x: match self.c.alignment.as_str() {
+                "left" => a.left + 6,
+                "right" => a.right - l.width - 6,
+                _ => (a.left + a.right - l.width) / 2,
+            },
             y: a.bottom - l.height - (self.c.margin as f32 * self.scale) as i32,
         };
         self.m.offset = self.m.offset.min(self.apps.len().saturating_sub(l.count));
@@ -270,10 +292,106 @@ impl Ui {
     }
     fn topbar(&self) {
         if self.c.bar {
-            panel::bar(&self.bar, &self.t, &self.apps, self.active);
-            self.bar
-                .display(self.top, self.work.left + 14, self.work.top + 6);
+            panel::bar(
+                &self.bar,
+                &self.t,
+                &self.apps,
+                self.active,
+                &self.panel.system,
+                self.c.seconds,
+            );
+            self.bar.display(
+                self.top,
+                self.work.left + 14,
+                self.reservation
+                    .as_ref()
+                    .map_or(self.work.top, appbar::Reservation::top)
+                    + 6,
+            );
+            for extra in &self.extra {
+                let monitor = extra.display;
+                let local = self
+                    .apps
+                    .iter()
+                    .flat_map(|a| &a.windows)
+                    .any(|w| w.id.hwnd == self.active && w.monitor == monitor.id);
+                panel::bar(
+                    &extra.canvas,
+                    &self.t,
+                    &self.apps,
+                    if local { self.active } else { 0 },
+                    &self.panel.system,
+                    self.c.seconds,
+                );
+                extra.canvas.display(
+                    extra.hwnd,
+                    monitor.work.left + 14,
+                    extra
+                        .slot
+                        .as_ref()
+                        .map_or(monitor.work.top, appbar::Reservation::top)
+                        + 6,
+                );
+            }
         }
+    }
+    fn update_bars(&mut self, monitor: Display) -> bool {
+        let mut change = appbar::changed();
+        change.0 |= self.ticks.is_multiple_of(8);
+        let reserve = self.c.bar && self.c.reserve_bar;
+        appbar::update(&mut self.reservation, self.top, monitor, reserve, change);
+        if !self.c.bar || !self.c.all_displays {
+            self.extra.clear();
+            return change.0 || change.1;
+        }
+        let screens = displays();
+        self.extra.retain(|e| {
+            screens
+                .iter()
+                .any(|d| d.id == e.display.id && d.id != monitor.id)
+        });
+        for d in screens.into_iter().filter(|d| d.id != monitor.id) {
+            let width = (d.work.right - d.work.left - 28).max(1);
+            if !self.extra.iter().any(|e| e.display.id == d.id) {
+                self.extra.push(appbar::Extra {
+                    hwnd: window("VEIL · Pantalla", false, true),
+                    canvas: Canvas::new(width, 38),
+                    display: d,
+                    slot: None,
+                });
+                change.0 = true;
+            }
+            let e = self
+                .extra
+                .iter_mut()
+                .find(|e| e.display.id == d.id)
+                .unwrap();
+            if e.canvas.w != width {
+                e.canvas = Canvas::new(width, 38);
+                change.0 = true
+            }
+            e.display = d;
+            appbar::update(&mut e.slot, e.hwnd, d, reserve, change);
+            let mut r = RECT::default();
+            let b = d.bounds;
+            let full = unsafe { GetWindowRect(active() as HWND, &mut r) } != 0
+                && (r.left, r.top, r.right, r.bottom) == (b.left, b.top, b.right, b.bottom)
+                && self
+                    .apps
+                    .iter()
+                    .any(|a| a.windows.iter().any(|w| w.id.hwnd == active()));
+            visible(e.hwnd, !full);
+        }
+        change.0 || change.1
+    }
+    fn bar_point(&self, h: HWND, x: i32) -> Option<(i32, i32)> {
+        if h == self.top {
+            return Some((self.bar.w, x - self.work.left - 14));
+        }
+        self.extra
+            .iter()
+            .find(|e| e.hwnd == h)
+            .map(|e| (e.canvas.w, x - e.display.work.left - 14))
     }
     fn opened(&self) -> bool {
         self.in_view() || unsafe { IsWindowVisible(self.popup) != 0 }
@@ -307,6 +425,8 @@ impl Ui {
             .render(&mut self.cache, &self.t, self.c.live_previews);
     }
     fn dismiss(&mut self, restore: bool) {
+        self.tray = None;
+        self.panel.rows.clear();
         let origin = self.origin.take();
         let had_focus = [self.popup as isize, self.view.hwnd as isize].contains(&active());
         visible(self.popup, false);
@@ -329,6 +449,9 @@ impl Ui {
         self.card.display(self.popup, self.pos.x, self.pos.y);
     }
     fn open(&mut self, page: Page) {
+        self.peek.hide();
+        self.tray = (page == Page::Tray).then(tray::start);
+        self.panel.rows.clear();
         let fg = active();
         if fg != self.popup as isize && fg != self.view.hwnd as isize {
             self.origin = WindowId::get(fg);
@@ -422,7 +545,7 @@ impl Ui {
             self.bind()
         }
         self.pins = pins(&self.c, &self.data);
-        self.apps = shell::running(&self.pins);
+        self.apps = shell::running(&self.pins, self.c.group_windows);
         self.m = Motion::default();
         self.layout();
         self.render();
@@ -448,6 +571,20 @@ impl Ui {
             "sync" => c.sync_taskbar = !c.sync_taskbar,
             "hide" => c.auto_hide = !c.auto_hide,
             "bar" => c.bar = !c.bar,
+            "group" => c.group_windows = !c.group_windows,
+            "touch" => c.touch = !c.touch,
+            "seconds" => c.seconds = !c.seconds,
+            "reserve" => c.reserve_bar = !c.reserve_bar,
+            "displays" => c.all_displays = !c.all_displays,
+            "widgets" => c.widgets = !c.widgets,
+            "align" => {
+                c.alignment = match c.alignment.as_str() {
+                    "left" => "center",
+                    "center" => "right",
+                    _ => "left",
+                }
+                .into()
+            }
             "zoom" => c.zoom = if c.zoom > 1. { 1. } else { 1.7 },
             "monitor" => c.monitor = c.monitor.wrapping_add(1) % displays().len(),
             color if color.starts_with('#') => {
@@ -467,6 +604,52 @@ impl Ui {
     }
     fn action(&mut self, act: Action) {
         match act {
+            Action::System(command) => {
+                self.dismiss(true);
+                if !command.invoke() {
+                    unsafe {
+                        MessageBoxW(
+                            self.dock,
+                            wide("Soltá las teclas modificadoras y volvé a intentar.").as_ptr(),
+                            wide("VEIL").as_ptr(),
+                            MB_ICONWARNING,
+                        );
+                    }
+                }
+            }
+            Action::Month(delta) => {
+                self.panel.month = if delta == 0 {
+                    0
+                } else {
+                    (self.panel.month + delta).clamp(-1200, 1200)
+                };
+                self.panel();
+            }
+            Action::Tray(index, menu) => {
+                let session = self.tray.take();
+                self.dismiss(false);
+                if let Some(s) = session {
+                    let _ = s.select.send((self.panel.revision, index, menu));
+                }
+            }
+            Action::Scroll(delta) => {
+                self.panel.keyboard = None;
+                self.panel.pressed = None;
+                self.panel.offset = (self.panel.offset as i32 + delta).clamp(
+                    0,
+                    (self.panel.rows.len().saturating_sub(1) / 12 * 12) as i32,
+                ) as usize;
+                self.panel();
+            }
+            Action::Volume(delta) => {
+                if system::adjust(delta).is_ok() {
+                    self.panel.system = system::Status::read(self.active);
+                    self.topbar();
+                    if self.opened() {
+                        self.panel()
+                    }
+                }
+            }
             Action::Page(page) => self.open(page),
             Action::Set(key) => self.set(key),
             Action::Media(k) => unsafe {
@@ -476,7 +659,7 @@ impl Ui {
             Action::Exit => unsafe { PostQuitMessage(0) },
             Action::Close => self.dismiss(true),
             Action::Focus(id) if !id.valid() => {
-                self.apps = shell::running(&self.pins);
+                self.apps = shell::running(&self.pins, self.c.group_windows);
                 self.layout();
                 self.render();
                 self.panel();
@@ -497,17 +680,34 @@ impl Ui {
         }
     }
     fn click(&mut self, hit: Hit, right: bool) {
+        self.peek.hide();
         match hit {
             Hit::Logo => self.open(if right {
                 Page::Overview
             } else {
                 Page::Settings
             }),
-            Hit::Clock => self.open(Page::Controls),
+            Hit::Clock => self.open(if right {
+                Page::Controls
+            } else {
+                Page::Calendar
+            }),
             Hit::App(i) => {
                 let Some(app) = self.apps.get(i).cloned() else {
                     return;
                 };
+                let shift = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
+                let ctrl = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
+                if !right && shift {
+                    shell::execute(&app.path, ctrl);
+                    return;
+                }
+                if !right && ctrl {
+                    if let Some(id) = shell::cycle(&app.windows, active()) {
+                        shell::focus(id, false);
+                        return;
+                    }
+                }
                 if !right && app.windows.len() <= 1 {
                     if let Some(win) = app.windows.first() {
                         shell::focus(win.id, true)
@@ -530,7 +730,43 @@ impl Ui {
                     }
                     if !app.windows.is_empty() {
                         AppendMenuW(menu, MF_SEPARATOR, 0, null());
+                        for (j, win) in app.windows.iter().enumerate() {
+                            let sub = CreatePopupMenu();
+                            let base = 10000 + j * 10;
+                            for (id, label) in [
+                                (5, "Minimizar"),
+                                (6, "Maximizar"),
+                                (7, "Restaurar"),
+                                (8, "Cerrar ventana"),
+                            ] {
+                                AppendMenuW(sub, MF_STRING, base + id, wide(label).as_ptr());
+                            }
+                            AppendMenuW(
+                                menu,
+                                MF_POPUP,
+                                sub as usize,
+                                wide(&format!("Opciones · {}", win.title.replace('&', "&&")))
+                                    .as_ptr(),
+                            );
+                        }
+                        if app.windows.len() > 1 {
+                            for (id, label) in [
+                                (5, "Minimizar grupo"),
+                                (6, "Maximizar grupo"),
+                                (7, "Restaurar grupo"),
+                                (8, "Cerrar todas…"),
+                            ] {
+                                AppendMenuW(menu, MF_STRING, id, wide(label).as_ptr());
+                            }
+                        }
+                        AppendMenuW(menu, MF_SEPARATOR, 0, null());
                     }
+                    AppendMenuW(
+                        menu,
+                        MF_STRING,
+                        9,
+                        wide("Abrir como administrador…").as_ptr(),
+                    );
                     AppendMenuW(
                         menu,
                         MF_STRING,
@@ -587,7 +823,38 @@ impl Ui {
                         self.save(c);
                     }
                     4 => self.open(Page::Settings),
-                    n if n >= 10 => shell::focus(app.windows[n as usize - 10].id, false),
+                    5..=8 => {
+                        if cmd != 8
+                            || unsafe {
+                                MessageBoxW(
+                                    self.dock,
+                                    wide(&format!(
+                                        "¿Solicitar el cierre de {} ventanas de {}?",
+                                        app.windows.len(),
+                                        app.name
+                                    ))
+                                    .as_ptr(),
+                                    wide("VEIL").as_ptr(),
+                                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
+                                )
+                            } == IDYES
+                        {
+                            for w in app.windows {
+                                shell::control(w.id, cmd as usize)
+                            }
+                        }
+                    }
+                    9 => shell::execute(&app.path, true),
+                    n if n >= 10000 => {
+                        if let Some(w) = app.windows.get((n as usize - 10000) / 10) {
+                            shell::control(w.id, n as usize % 10)
+                        }
+                    }
+                    n if n >= 10 => {
+                        if let Some(w) = app.windows.get(n as usize - 10) {
+                            shell::focus(w.id, false)
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -595,14 +862,34 @@ impl Ui {
         }
     }
     fn refresh(&mut self) {
+        self.drag_tick();
         self.ticks = self.ticks.wrapping_add(1);
         let mut dirty = false;
+        if let Some((version, rows)) = self.tray.as_ref().and_then(|s| s.rows.try_recv().ok()) {
+            self.panel.revision = version;
+            self.panel.offset = self
+                .panel
+                .offset
+                .min(rows.len().saturating_sub(1) / 12 * 12);
+            self.panel.pressed = None;
+            self.panel.rows = rows;
+            self.panel.keyboard = None;
+            dirty = true;
+        }
+        if self.c.bar || self.opened() {
+            let status = system::Status::read(self.active);
+            if self.panel.system != status {
+                self.panel.system = status;
+                dirty = true;
+            }
+        }
         if let Some(links) = self.catalog.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.view.search.set_links(links);
             self.catalog = None;
             dirty = true;
         }
         let monitor = display(self.c.monitor);
+        dirty |= self.update_bars(monitor);
         let a = monitor.work;
         if monitor.scale != self.scale
             || (a.left, a.top, a.right, a.bottom)
@@ -633,7 +920,10 @@ impl Ui {
             }
             let wall = draw::wallpaper();
             let modified = stamp(&wall);
-            if self.wall != wall || self.modified != modified {
+            if self.wall != wall
+                || self.modified != modified
+                || self.t.contrast != Theme::contrast()
+            {
                 self.wall = wall;
                 self.modified = modified;
                 self.t = Theme::new(&self.c, &self.wall);
@@ -674,7 +964,10 @@ impl Ui {
             self.active = fg;
             dirty = true
         }
-        let apps = shell::running(&self.pins);
+        let apps = shell::running(&self.pins, self.c.group_windows);
+        let before = self.m.attention.len();
+        self.m.attention.retain(|id| id.hwnd != fg && id.valid());
+        dirty |= before != self.m.attention.len();
         if self.apps != apps && self.pressed.is_none() {
             let resize = self.apps.len() != apps.len();
             self.apps = apps;
@@ -702,11 +995,13 @@ impl Ui {
             )
         };
         let p = cursor();
+        let edge = self.work.bottom;
         let reveal = p.y >= self.work.bottom - if self.hidden { 6 } else { self.l.size + 60 }
-            && p.y < self.work.bottom
+            && p.y < edge
             && p.x >= self.work.left
             && p.x < self.work.right;
-        let hide = full || (self.c.auto_hide && max && !reveal && !self.opened());
+        let hide =
+            full || (self.c.auto_hide && max && !reveal && !self.opened() && !self.peek.shown());
         if self.hidden != hide {
             self.hidden = hide;
             visible(self.dock, !hide);
@@ -716,7 +1011,7 @@ impl Ui {
         if dirty {
             self.render()
         }
-        if dirty || self.ticks.is_multiple_of(4) {
+        if dirty || self.ticks.is_multiple_of(4) || self.c.seconds && self.ticks.is_multiple_of(2) {
             self.topbar();
             if self.opened() {
                 self.panel()
@@ -811,7 +1106,88 @@ impl Ui {
         }
         true
     }
+    fn native_menu(&mut self) {
+        let mut items = vec![];
+        let owner = if self.in_view() {
+            for (label, page) in [
+                ("Ajustes", Page::Settings),
+                ("Sistema", Page::System),
+                ("Bandeja", Page::Tray),
+                ("Calendario", Page::Calendar),
+            ] {
+                items.push((label.to_owned(), Action::Page(page)))
+            }
+            for row in &self.view.search.rows {
+                items.push((
+                    format!("{} · {} · {}", row.verb(), row.title, row.detail),
+                    row.action.clone(),
+                ));
+            }
+            self.view.hwnd
+        } else {
+            items.extend(
+                self.panel
+                    .labels
+                    .iter()
+                    .cloned()
+                    .zip(self.panel.hits.iter().map(|(_, a)| a.clone())),
+            );
+            self.popup
+        };
+        unsafe {
+            let menu = CreatePopupMenu();
+            if menu.is_null() {
+                return;
+            }
+            for (i, (name, _)) in items.iter().enumerate() {
+                AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    i + 1,
+                    wide(&name.replace('&', "&&")).as_ptr(),
+                );
+            }
+            let mut r = RECT::default();
+            GetWindowRect(owner, &mut r);
+            let id = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD,
+                r.left + 20,
+                r.top + 45,
+                0,
+                owner,
+                null(),
+            );
+            DestroyMenu(menu);
+            if id > 0 {
+                if let Some((_, a)) = items.get(id as usize - 1) {
+                    self.action(a.clone())
+                }
+            }
+        }
+    }
     fn handle(&mut self, msg: &MSG) -> bool {
+        if msg.message == WM_KEYDOWN
+            && msg.wParam == VK_F6 as usize
+            && [self.popup, self.view.hwnd].contains(&msg.hwnd)
+        {
+            self.native_menu();
+            return true;
+        }
+        if msg.hwnd == self.peek.hwnd {
+            return self.peek_input(msg);
+        }
+        if self.shell_msg != 0 && msg.message == self.shell_msg {
+            if msg.wParam == 0x8006 {
+                if let Some(id) = WindowId::get(msg.lParam) {
+                    if id.hwnd != active() {
+                        self.m.attention.insert(id);
+                        self.render()
+                    }
+                }
+            }
+            return true;
+        }
         if msg.message == WM_APP + 1 {
             self.dismiss(true);
             return true;
@@ -830,6 +1206,7 @@ impl Ui {
                 }
             }
             WM_TIMER if msg.wParam == 2 => self.frame(),
+            WM_TIMER if msg.wParam == 4 => self.drag_tick(),
             WM_TIMER if msg.wParam == 1 => self.refresh(),
             WM_MOUSEMOVE if msg.hwnd == self.dock => {
                 unsafe {
@@ -842,9 +1219,11 @@ impl Ui {
                     TrackMouseEvent(&mut tr);
                 }
                 self.hover(self.pointer().1);
+                self.queue_peek();
             }
             0x02a3 if msg.hwnd == self.dock => self.hover(None),
             WM_LBUTTONDOWN if msg.hwnd == self.dock => {
+                self.peek.hide();
                 self.pressed = Some(self.pointer().0);
                 unsafe {
                     SetCapture(self.dock);
@@ -870,17 +1249,36 @@ impl Ui {
                 }
             }
             WM_RBUTTONUP if msg.hwnd == self.dock => self.click(self.pointer().0, true),
-            WM_LBUTTONUP if msg.hwnd == self.top => {
-                let x = p.x - self.work.left - 14;
-                self.open(if x > self.bar.w - 370 {
-                    Page::Controls
-                } else {
-                    Page::Overview
-                });
+            WM_MBUTTONUP if msg.hwnd == self.dock => {
+                self.peek.hide();
+                if let Hit::App(i) = self.pointer().0 {
+                    if let Some(a) = self.apps.get(i) {
+                        shell::launch(&a.path)
+                    }
+                }
+            }
+            WM_LBUTTONUP | WM_RBUTTONUP if self.bar_point(msg.hwnd, p.x).is_some() => {
+                let (width, x) = self.bar_point(msg.hwnd, p.x).unwrap();
+                if let Some(a) = panel::bar_hit(width, x, msg.message == WM_RBUTTONUP) {
+                    self.action(a)
+                }
+            }
+            WM_LBUTTONDOWN | WM_RBUTTONDOWN if panel => {
+                self.panel.pressed = self.panel.hit(p.x - self.pos.x, p.y - self.pos.y);
+            }
+            WM_RBUTTONUP if panel => {
+                if let Some(Action::Tray(i, _)) = self.panel.hit(p.x - self.pos.x, p.y - self.pos.y)
+                {
+                    if self.panel.pressed.take() == Some(Action::Tray(i, false)) {
+                        self.action(Action::Tray(i, true))
+                    }
+                }
             }
             WM_LBUTTONUP if panel => {
                 if let Some(a) = self.panel.hit(p.x - self.pos.x, p.y - self.pos.y) {
-                    self.action(a)
+                    if self.panel.pressed.take() == Some(a.clone()) {
+                        self.action(a)
+                    }
                 }
             }
             WM_MOUSEWHEEL => {
@@ -889,7 +1287,15 @@ impl Ui {
                 } else {
                     1
                 };
-                if !panel {
+                if let Some((width, x)) = self.bar_point(msg.hwnd, p.x) {
+                    if matches!(panel::bar_hit(width, x, false), Some(Action::Volume(_))) {
+                        self.action(Action::Volume(-d * 2))
+                    }
+                } else if panel && self.panel.page == Page::Calendar {
+                    self.action(Action::Month(d))
+                } else if panel && self.panel.page == Page::Tray {
+                    self.action(Action::Scroll(12 * d))
+                } else if !panel {
                     self.m.offset = (self.m.offset as i32 + d)
                         .clamp(0, self.apps.len().saturating_sub(self.l.count) as i32)
                         as usize;
@@ -897,6 +1303,31 @@ impl Ui {
                 }
             }
             WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize => self.dismiss(true),
+            WM_KEYDOWN if panel => {
+                let n = self.panel.hits.len();
+                match msg.wParam as u16 {
+                    VK_TAB | VK_RIGHT | VK_DOWN | VK_LEFT | VK_UP if n > 0 => {
+                        let backwards = matches!(msg.wParam as u16, VK_LEFT | VK_UP)
+                            || (msg.wParam as u16 == VK_TAB
+                                && unsafe { GetKeyState(VK_SHIFT as i32) } < 0);
+                        self.panel.keyboard = Some(match self.panel.keyboard {
+                            None if backwards => n - 1,
+                            None => 0,
+                            Some(i) if backwards => (i + n - 1) % n,
+                            Some(i) => (i + 1) % n,
+                        });
+                        self.panel();
+                    }
+                    VK_SPACE | VK_RETURN => {
+                        if let Some((_, a)) =
+                            self.panel.keyboard.and_then(|i| self.panel.hits.get(i))
+                        {
+                            self.action(a.clone())
+                        }
+                    }
+                    _ => return false,
+                }
+            }
             WM_CLOSE => {
                 if panel {
                     self.dismiss(true)
@@ -909,15 +1340,30 @@ impl Ui {
         true
     }
     fn preview(&mut self) {
+        self.panel.system = system::Status::read(self.active);
+        for app in &mut self.apps {
+            for (i, w) in app.windows.iter_mut().enumerate() {
+                w.title = format!("Ventana {}", i + 1)
+            }
+        }
+        self.preview_group();
         self.m.hover = Some((self.l.count.saturating_sub(1) / 2) as f32);
         self.l.tick(&mut self.m, &self.c, 1.);
         self.render();
         self.canvas.save("rust.preview.png");
         self.panel();
         self.card.save("panel.preview.png");
-        for page in [Page::Controls, Page::Sidebar] {
+        for page in [
+            Page::Controls,
+            Page::Sidebar,
+            Page::System,
+            Page::Calendar,
+            Page::Tray,
+        ] {
             self.panel.open(page);
             self.panel();
+            assert_eq!(self.panel.labels.len(), self.panel.hits.len());
+            self.card.save(&format!("{page:?}.preview.png"));
             assert_eq!(self.panel.hit(30, 65), Some(Action::Page(Page::Settings)));
         }
         self.place_view();
@@ -947,7 +1393,15 @@ impl Ui {
         self.view.search.query = "veil-no-match-9a7b".into();
         self.view.search.rebuild(&self.apps, true);
         assert!(self.view.search.rows.is_empty());
-        panel::bar(&self.bar, &self.t, &self.apps, self.active);
+        panel::bar(
+            &self.bar,
+            &self.t,
+            &[],
+            self.active,
+            &self.panel.system,
+            self.c.seconds,
+        );
+        self.bar.save("bar.preview.png");
         let count = self
             .apps
             .iter()
@@ -963,6 +1417,7 @@ impl Ui {
     }
 }
 unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    appbar::notify(msg, w);
     if msg == WM_CLOSE {
         if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE != 0 {
             PostQuitMessage(0)
@@ -1041,6 +1496,9 @@ fn main() {
             return;
         }
         ui.bind();
+        let _drag = ui.drag.register(ui.dock);
+        ui.shell_msg = RegisterWindowMessageW(wide("SHELLHOOK").as_ptr());
+        RegisterShellHookWindow(ui.dock);
         ui.load_links();
         ui.render();
         ui.topbar();
@@ -1055,5 +1513,6 @@ fn main() {
             }
         }
         ui.view.close();
+        DeregisterShellHookWindow(ui.dock);
     }
 }

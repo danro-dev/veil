@@ -1,5 +1,7 @@
 # VEIL · 72 tareas para pasar del dock al escritorio
 
+**Actualización 0.4:** el diagnóstico inferior corresponde a 0.2. Consultar el [inventario adicional de la barra](BARRA-WINDOWS.md) para el estado de la integración actual y los límites de sustitución.
+
 Base revisada: `5c5342b` (0.2). [Referencias visuales y técnicas](REFERENCIAS.md) · [Plan de entregas](ROADMAP.md) · [Contrato actual](SPEC.md)
 
 Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una función sin implementar; **Investigar**, una decisión que requiere prototipo. Una prueba técnica puede concluir que se necesita una alternativa. Cada fila indica qué demostrar antes de cerrarla.

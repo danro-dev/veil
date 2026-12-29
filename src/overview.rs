@@ -20,7 +20,7 @@ pub enum Target {
     Run(Action),
     Filter(Scope),
 }
-struct Thumbnail(isize);
+pub(crate) struct Thumbnail(isize);
 impl Drop for Thumbnail {
     fn drop(&mut self) {
         unsafe {
@@ -29,14 +29,14 @@ impl Drop for Thumbnail {
     }
 }
 impl Thumbnail {
-    fn new(dest: HWND, id: WindowId) -> Option<Self> {
+    pub(crate) fn new(dest: HWND, id: WindowId) -> Option<Self> {
         let mut thumb = 0;
         if !id.valid() || unsafe { DwmRegisterThumbnail(dest, id.hwnd as HWND, &mut thumb) } < 0 {
             return None;
         }
         Some(Self(thumb))
     }
-    fn place(&self, [x, y, w, h]: Area, scale: f32) -> bool {
+    pub(crate) fn place(&self, [x, y, w, h]: Area, scale: f32) -> bool {
         let mut size = SIZE::default();
         unsafe {
             if DwmQueryThumbnailSourceSize(self.0, &mut size) < 0 || size.cx <= 0 || size.cy <= 0 {

@@ -19,6 +19,7 @@ pub enum Hit {
 }
 #[derive(Default)]
 pub struct Motion {
+    pub attention: std::collections::HashSet<crate::shell::WindowId>,
     pub zooms: Vec<f32>,
     pub offset: usize,
     pub hover: Option<f32>,
@@ -45,10 +46,14 @@ impl Layout {
         let gap = px(c.gap);
         let zoom = c.zoom;
         let extra = (zoom - 1.) * (c.spread + 0.25);
-        let size = px(c.size).min(
-            (((room - (n as i32) * gap) as f32 / (n as f32 + 1. + extra)).floor() as i32)
-                .max(px(24)),
-        );
+        let size = if c.touch {
+            px(c.size.max(48))
+        } else {
+            px(c.size).min(
+                (((room - (n as i32) * gap) as f32 / (n as f32 + 1. + extra)).floor() as i32)
+                    .max(px(24)),
+            )
+        };
         let step = size + gap;
         let reserve = (size as f32 * extra).ceil() as i32;
         let count = n.min(((room - size - reserve) / step).max(1) as usize);
@@ -139,7 +144,10 @@ impl Layout {
             px(c.radius)
         };
         let minimal = c.style == "minimal";
-        if !minimal {
+        if t.contrast {
+            b.rect(x, y, w, h, r, t.edge);
+            b.rect(x + 2, y + 2, w - 4, h - 4, r, t.bg);
+        } else if !minimal {
             for a in 1..=5 {
                 b.rect(x - a, y - a + 3, w + 2 * a, h + 2 * a, r + a, 0x08000000);
             }
@@ -193,6 +201,9 @@ impl Layout {
                 b.rect(mid - sz / 2 - 3, top - 3, sz + 6, sz + 6, sz / 3, t.tile);
             }
             b.icon(cache, &a.path, &a.name, mid - sz / 2, top, *sz);
+            if a.windows.iter().any(|w| m.attention.contains(&w.id)) {
+                b.rect(mid + sz / 2 - px(11), top, px(12), px(12), px(6), t.accent);
+            }
             if !a.windows.is_empty() {
                 let len = px(if is_active {
                     14
@@ -207,11 +218,22 @@ impl Layout {
                     len,
                     px(4),
                     px(2),
-                    if is_active { t.accent } else { t.muted },
+                    if is_active {
+                        t.accent
+                    } else if a.windows.iter().all(|w| w.minimized) {
+                        t.edge
+                    } else {
+                        t.muted
+                    },
                 );
             }
             if m.hover.is_some_and(|v| (v - i as f32).abs() <= 0.5) {
-                label = Some((mid, top, &a.name))
+                let name = if !c.group_windows {
+                    a.windows.first().map_or(&a.name, |w| &w.title)
+                } else {
+                    &a.name
+                };
+                label = Some((mid, top, name))
             }
             start += tile;
         }

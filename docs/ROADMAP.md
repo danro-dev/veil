@@ -1,5 +1,9 @@
 # VEIL · De dock a escritorio
 
+## Prioridad 0.4 · Barra de Windows
+
+La [matriz de 42 funciones](BARRA-WINDOWS.md) precede al reemplazo de Explorer. La versión 0.4 se ejecuta junto a la barra original. El avance de los paneles, los grupos y la bandeja se registra por separado de las pruebas en hardware y de las interfaces que dependen de terceros.
+
 **Demo 0.3:** desde el editor, pulsar `Ctrl+Alt+O`, escribir «Chrome», reconocer dos ventanas distintas, elegir la correcta y regresar al editor al cancelar. Repetir con el dock oculto.
 
 ## Estado de la entrega 0.3
