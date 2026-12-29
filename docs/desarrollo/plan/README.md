@@ -68,7 +68,7 @@ En cada punto, **Receta** significa probado, **Documentado** significa que exist
 
 ## Reglas para el modelo que ejecuta
 
-1. Leé `AGENTS.md`, `docs/SPEC.md`, esta página y **solo** el archivo de tu entrega.
+1. Leé `AGENTS.md`, `docs/desarrollo/SPEC.md`, esta página y **solo** el archivo de tu entrega.
 2. Un punto por vez, en orden. Terminá cada uno con sus pruebas antes de abrir el siguiente.
 3. Controles, documentación y mensajes en español con voseo. Comentarios solo para lo que el código no dice.
 4. Colores por rol de `Theme`; nunca un número suelto. Todo movimiento pasa por `motion::allowed`.
@@ -104,7 +104,7 @@ En cada punto, **Receta** significa probado, **Documentado** significa que exist
 
 Cambiá el número y el archivo en cada entrega.
 
-> Trabajás en VEIL, un dock y barra superior para Windows 11 en Rust. Leé `AGENTS.md`, `docs/SPEC.md`, `docs/plan/README.md` y `docs/plan/01-reproductor.md`. Ejecutá la entrega 1 completa, punto por punto y en orden. Cumplí las reglas del README del plan. Antes de cada punto, confirmá que los nombres de funciones que cita siguen existiendo; si cambiaron, seguí el código y anotá la diferencia. Después de cada punto corré las pruebas y decime qué cambió, qué probaste y qué no pudiste probar. Si un punto dice «Comprobar primero», hacé esa comprobación y mostrame el resultado antes de construir encima. No hagas commit.
+> Trabajás en VEIL, un dock y barra superior para Windows 11 en Rust. Leé `AGENTS.md`, `docs/desarrollo/SPEC.md`, `docs/desarrollo/plan/README.md` y `docs/desarrollo/plan/01-reproductor.md`. Ejecutá la entrega 1 completa, punto por punto y en orden. Cumplí las reglas del README del plan. Antes de cada punto, confirmá que los nombres de funciones que cita siguen existiendo; si cambiaron, seguí el código y anotá la diferencia. Después de cada punto corré las pruebas y decime qué cambió, qué probaste y qué no pudiste probar. Si un punto dice «Comprobar primero», hacé esa comprobación y mostrame el resultado antes de construir encima. No hagas commit.
 
 ## Antes de empezar
 

@@ -6,7 +6,7 @@ Hoy hay tres acabados, cinco acentos y diez medidas. El color de fondo está fij
 
 ## 4.1 Archivo de tema
 
-**Archivos:** nuevo `src/themes.rs`; `src/theme.rs`. Los de fábrica en `themes/*.toml`, incluidos con `include_str!`; los tuyos en `temas/` de la carpeta de datos.
+**Archivos:** nuevo `src/themes.rs`; `src/theme.rs`. Los de fábrica en `assets/temas/*.toml`, incluidos con `include_str!`; los tuyos en `temas/` de la carpeta de datos.
 
 ```toml
 format = 1

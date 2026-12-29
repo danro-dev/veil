@@ -1,6 +1,6 @@
 //! Receta probada el 28/12/2026 (WebView2 159, webview2-com 0.39.1, windows 0.62).
 //! Página HTML local dibujada en un ContainerVisual, ratón reenviado, red bloqueada y suspensión.
-//! Corre en una ventana propia. Colgarla del escritorio NO está probado: ver docs/plan/06-fondos.md.
+//! Corre en una ventana propia. Colgarla del escritorio NO está probado: ver docs/desarrollo/plan/06-fondos.md.
 //! La carpeta `scene/` con `index.html` va junto al directorio de trabajo.
 use std::{mem::size_of, time::*};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};

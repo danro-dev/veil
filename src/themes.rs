@@ -7,14 +7,14 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 const FACTORY: [(&str, &str); 8] = [
-    ("noche", include_str!("../themes/noche.toml")),
-    ("grafito", include_str!("../themes/grafito.toml")),
-    ("papel", include_str!("../themes/papel.toml")),
-    ("bosque", include_str!("../themes/bosque.toml")),
-    ("brasa", include_str!("../themes/brasa.toml")),
-    ("oceano", include_str!("../themes/oceano.toml")),
-    ("lavanda", include_str!("../themes/lavanda.toml")),
-    ("neon", include_str!("../themes/neon.toml")),
+    ("noche", include_str!("../assets/temas/noche.toml")),
+    ("grafito", include_str!("../assets/temas/grafito.toml")),
+    ("papel", include_str!("../assets/temas/papel.toml")),
+    ("bosque", include_str!("../assets/temas/bosque.toml")),
+    ("brasa", include_str!("../assets/temas/brasa.toml")),
+    ("oceano", include_str!("../assets/temas/oceano.toml")),
+    ("lavanda", include_str!("../assets/temas/lavanda.toml")),
+    ("neon", include_str!("../assets/temas/neon.toml")),
 ];
 /// Un tema es texto corto: algo más grande no es un tema.
 pub const LIMIT: usize = 64 * 1024;

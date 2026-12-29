@@ -1,12 +1,12 @@
 """Rehace docs/LICENCIAS.txt con las bibliotecas que quedan dentro de los programas de VEIL.
 
-    python docs/plan/recetas/licencias.py
+    python docs/desarrollo/plan/recetas/licencias.py
 
 Usa lo que ya descargó cargo. Las que solo trabajan al compilar no se entregan y no van.
 """
 import json, pathlib, re, subprocess
 
-ROOT = pathlib.Path(__file__).resolve().parents[3]
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 TARGET = "x86_64-pc-windows-msvc"
 
 tree = subprocess.run(

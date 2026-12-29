@@ -1,23 +1,32 @@
-.venv/
-.codegraph/
-__pycache__/
-*.log
-*.local.toml
-preview.png
+# Compilación
 /target/
-*.preview.png
-veil.local.toml
-/config.toml
-/veil.taskbar.state
-/veil.taskbar.auto
-/compatibilidad.toml
-/bienvenida.toml
 
+# Datos de la persona: en modo portable VEIL los guarda en esta carpeta
+/config.toml
 /config.nuevo.toml
-/copias/
-/cache/
-/medicion.toml
+/veil.local.toml
+/*.local.toml
 /uso.toml
 /arranques.toml
-/notas/
+/bienvenida.toml
+/compatibilidad.toml
+/medicion.toml
+/veil.taskbar.*
 /VEIL reposo.scr
+/temas/
+/perfiles/
+/escenas/
+/iconos/
+/notas/
+/copias/
+/cache/
+*.log
+
+# Vistas previas de --preview
+*.preview.png
+/preview.png
+
+# Herramientas
+.codegraph/
+.venv/
+__pycache__/

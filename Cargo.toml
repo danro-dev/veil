@@ -4,6 +4,9 @@ version = "1.0.0"
 edition = "2021"
 default-run = "veil"
 description = "VEIL: dock y barra para Windows 11"
+license = "MIT"
+repository = "https://github.com/danro-dev/veil"
+publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -44,4 +47,4 @@ windows = { version = "0.62", features = ["Media_Core","Media_Playback"] }
 
 [[example]]
 name = "sesion_de_prueba"
-path = "docs/plan/recetas/sesion_de_prueba.rs"
+path = "docs/desarrollo/plan/recetas/sesion_de_prueba.rs"

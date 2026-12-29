@@ -3279,7 +3279,7 @@ impl Ui {
                     self.panel.jump(section::BAR, 14)
                 }
                 6 => {
-                    let text = include_str!("../themes/brasa.toml").replace("#ff9a76", "#7a3020");
+                    let text = include_str!("../assets/temas/brasa.toml").replace("#ff9a76", "#7a3020");
                     let (file, fixed) = themes::parse(&text).unwrap();
                     self.panel.incoming = Some(panel::Incoming { file, fixed });
                     self.panel.view = View::Incoming

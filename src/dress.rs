@@ -418,7 +418,7 @@ fn imported_files_are_limited() {
     fs::create_dir(&dir).unwrap();
     let path = dir.join("x.veiltema");
     for (text, ok) in [
-        (include_str!("../themes/noche.toml").to_owned(), true),
+        (include_str!("../assets/temas/noche.toml").to_owned(), true),
         ("a = 1\n".repeat(200_000), false),
         ("pinned = [\"C:/x.exe\"]".into(), false),
     ] {

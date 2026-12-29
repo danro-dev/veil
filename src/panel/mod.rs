@@ -917,7 +917,7 @@ fn full_panel() -> Panel {
             (i.to_string(), name, format!("veil:{i}"))
         })
         .collect();
-    let (file, fixed) = crate::themes::parse(include_str!("../../themes/neon.toml")).unwrap();
+    let (file, fixed) = crate::themes::parse(include_str!("../../assets/temas/neon.toml")).unwrap();
     p.incoming = Some(Incoming { file, fixed });
     p
 }

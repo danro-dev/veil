@@ -2,7 +2,7 @@
 
 ## Decisión 002 · Rust y Win32
 
-Se reemplazó el prototipo PySide6/QML de `dc1eae1`. Rust controla las ventanas, el renderizado y la interacción. La elección prioriza el requisito de una sola implementación en Rust y el acceso a la Shell. No hay una comparativa de Tauri, Qt y Win32 en condiciones equivalentes.
+Se reemplazó el prototipo PySide6/QML de `45a1527`. Rust controla las ventanas, el renderizado y la interacción. La elección prioriza el requisito de una sola implementación en Rust y el acceso a la Shell. No hay una comparativa de Tauri, Qt y Win32 en condiciones equivalentes.
 
 La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/main/dots/.config/quickshell/ii/modules/ii/dock) inspiró la división de presentación y comportamiento. La paleta es propia; no implementa el algoritmo HCT de Material Color Utilities.
 

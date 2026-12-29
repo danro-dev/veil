@@ -4,13 +4,13 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 pub const FACTORY: [(&str, &str); 4] = [
-    ("impulso", include_str!("../perfiles/impulso.toml")),
-    ("cristal", include_str!("../perfiles/cristal.toml")),
+    ("impulso", include_str!("../assets/perfiles/impulso.toml")),
+    ("cristal", include_str!("../assets/perfiles/cristal.toml")),
     (
         "concentracion",
-        include_str!("../perfiles/concentracion.toml"),
+        include_str!("../assets/perfiles/concentracion.toml"),
     ),
-    ("tactil", include_str!("../perfiles/tactil.toml")),
+    ("tactil", include_str!("../assets/perfiles/tactil.toml")),
 ];
 /// Lo que un perfil no toca: anclados, pantallas, atajos, datos propios y la barra de Windows.
 const OWN: [&str; 35] = [

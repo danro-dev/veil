@@ -927,7 +927,7 @@ impl Ui {
 }
 #[test]
 fn options_keep_only_changes() {
-    let s = scene::Scene::parse(include_str!("../scenes/lluvia/escena.toml")).unwrap();
+    let s = scene::Scene::parse(include_str!("../assets/escenas/lluvia/escena.toml")).unwrap();
     let o = s.options.iter().find(|o| o.id == "fuerza").unwrap();
     let mut c = Config::factory();
     put(&mut c, &s.id, o, &Value::Integer(500));

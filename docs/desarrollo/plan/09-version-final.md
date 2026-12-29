@@ -125,7 +125,7 @@ Nada de esto hace falta para terminar la 1.0.
 
 - **Idiomas.** Sacar los textos a `idiomas/es.toml`, incluidos al compilar, con `t("clave")`. Después inglés. Plurales, fechas y decimales según la región; quitar los días y meses fijos de `system.rs` y `panel.rs`. Actualizar `AGENTS.md`.
 - **Nombre.** «VEIL» es una palabra común: comprobar que esté libre.
-- **Licencia y firma.** El repositorio no declara licencia.
+- **Licencia y firma.** MIT desde el 29 de diciembre de 2026. Falta firmar el ejecutable.
 - **ARM64.** Compilar y probar en un equipo real.
 
 ## Condición para la 1.0

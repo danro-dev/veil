@@ -83,9 +83,9 @@ macro_rules! factory {
         const FACTORY: &[(&str, [(&str, &[u8]); 3])] = &[$((
             $id,
             [
-                ("escena.toml", include_bytes!(concat!("../scenes/", $id, "/escena.toml"))),
-                ("index.html", include_bytes!(concat!("../scenes/", $id, "/index.html"))),
-                ("vista.jpg", include_bytes!(concat!("../scenes/", $id, "/vista.jpg"))),
+                ("escena.toml", include_bytes!(concat!("../assets/escenas/", $id, "/escena.toml"))),
+                ("index.html", include_bytes!(concat!("../assets/escenas/", $id, "/index.html"))),
+                ("vista.jpg", include_bytes!(concat!("../assets/escenas/", $id, "/vista.jpg"))),
             ],
         ),)*];
     };
@@ -143,13 +143,13 @@ pub fn create(into: &Path) -> Result<Known, String> {
     const FILES: [(&str, &[u8]); 3] = [
         (
             "escena.toml",
-            include_bytes!("../scenes/plantilla/escena.toml"),
+            include_bytes!("../assets/escenas/plantilla/escena.toml"),
         ),
         (
             "index.html",
-            include_bytes!("../scenes/plantilla/index.html"),
+            include_bytes!("../assets/escenas/plantilla/index.html"),
         ),
-        ("vista.jpg", include_bytes!("../scenes/plantilla/vista.jpg")),
+        ("vista.jpg", include_bytes!("../assets/escenas/plantilla/vista.jpg")),
     ];
     let id = (1..1000)
         .map(|n| match n {

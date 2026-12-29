@@ -65,7 +65,7 @@
    - Miniaturas de las imágenes visibles, con dos hilos como máximo. Una imagen que Windows no puede abrir lo dice en su tarjeta.
    - Si otro programa dibuja el escritorio, como LiveWall, se avisa y no se enciende ninguna escena. Verla en una ventana sigue siendo posible.
    - La copia aislada nunca cambia el fondo.
-16. **Escenas.** Páginas HTML detrás de los iconos, en `veil-scene.exe`. Ocho de fábrica y las propias. [Cómo hacer una](ESCENAS.md).
+16. **Escenas.** Páginas HTML detrás de los iconos, en `veil-scene.exe`. Ocho de fábrica y las propias. [Cómo hacer una](../ESCENAS.md).
    - La primera vez se prueba 15 s detrás de los iconos y se quita sola. Queda encendida solo si la persona contesta que sí. **Escritorio limpio** es la alternativa: tapa los iconos.
    - Antes de encenderla se ve qué recibe. Nunca recibe el teclado ni sale a la red. Clics y ritmo del sonido se encienden aparte.
    - Se detiene en cada pantalla tapada en más del 95 % de su área útil y se cierra al minuto. Se cierra enseguida con algo a pantalla completa, ahorro de energía, sesión bloqueada, pantalla apagada o conexión remota. Con batería se detiene, baja a 15 cuadros o sigue, según `battery`.

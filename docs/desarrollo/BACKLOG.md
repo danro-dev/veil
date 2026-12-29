@@ -2,7 +2,7 @@
 
 **Actualización 0.4:** el diagnóstico inferior corresponde a 0.2. Consultar el [inventario adicional de la barra](BARRA-WINDOWS.md) para el estado de la integración actual y los límites de sustitución.
 
-Base revisada: `5c5342b` (0.2). [Referencias visuales y técnicas](REFERENCIAS.md) · [Plan de entregas](ROADMAP.md) · [Contrato actual](SPEC.md)
+Base revisada: `b17b4d5` (0.2). [Referencias visuales y técnicas](REFERENCIAS.md) · [Plan de entregas](ROADMAP.md) · [Contrato actual](SPEC.md)
 
 Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una función sin implementar; **Investigar**, una decisión que requiere prototipo. Una prueba técnica puede concluir que se necesita una alternativa. Cada fila indica qué demostrar antes de cerrarla.
 
@@ -14,11 +14,11 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 
 | Lo que v0.2 permite | Lo que sigue faltando |
 |---|---|
-| [Seleccionar un monitor y consultar el escritorio](../src/main.rs#L498) | El temporizador principal se programa a 500 ms. Hoy la visibilidad depende de `IsZoomed` y de una comparación exacta del rectángulo. Sin modelo de espacios, una ventana oculta puede desaparecer de la vista. |
-| [Encontrar aplicaciones y ventanas](../src/panel.rs#L264) | Dos listas separadas, coincidencia de texto literal, siete filas y deduplicación de apps por nombre. No hay entrada global, miniaturas, destino por espacio ni seguimiento de la selección por identidad. |
-| [Activar controles](../src/panel.rs#L329) | «Wi-Fi» y «Sonido» abren Configuración. [Los botones de reproducción envían teclas multimedia](../src/main.rs#L372). Falta presentar el estado y operar sobre una sesión concreta. |
-| [Leer anclados](../src/shell.rs#L159) y [agrupar ventanas](../src/shell.rs#L210) | La prueba local de 25 anclados es un caso de éxito; quedan abiertos los perfiles del navegador, apps web y cambios de formato de Explorer. |
-| [Ampliar iconos](../src/dock.rs#L70) y [colorear superficies](../src/theme.rs) | Falta validar el movimiento a velocidad real, organizar una biblioteca de componentes y llevar el lenguaje visual a barra, paneles, menús y avisos. |
+| [Seleccionar un monitor y consultar el escritorio](https://github.com/danro-dev/veil/blob/b17b4d5/src/main.rs#L498) | El temporizador principal se programa a 500 ms. Hoy la visibilidad depende de `IsZoomed` y de una comparación exacta del rectángulo. Sin modelo de espacios, una ventana oculta puede desaparecer de la vista. |
+| [Encontrar aplicaciones y ventanas](https://github.com/danro-dev/veil/blob/b17b4d5/src/panel.rs#L264) | Dos listas separadas, coincidencia de texto literal, siete filas y deduplicación de apps por nombre. No hay entrada global, miniaturas, destino por espacio ni seguimiento de la selección por identidad. |
+| [Activar controles](https://github.com/danro-dev/veil/blob/b17b4d5/src/panel.rs#L329) | «Wi-Fi» y «Sonido» abren Configuración. [Los botones de reproducción envían teclas multimedia](https://github.com/danro-dev/veil/blob/b17b4d5/src/main.rs#L372). Falta presentar el estado y operar sobre una sesión concreta. |
+| [Leer anclados](https://github.com/danro-dev/veil/blob/b17b4d5/src/shell.rs#L159) y [agrupar ventanas](https://github.com/danro-dev/veil/blob/b17b4d5/src/shell.rs#L210) | La prueba local de 25 anclados es un caso de éxito; quedan abiertos los perfiles del navegador, apps web y cambios de formato de Explorer. |
+| [Ampliar iconos](https://github.com/danro-dev/veil/blob/b17b4d5/src/dock.rs#L70) y [colorear superficies](https://github.com/danro-dev/veil/blob/b17b4d5/src/theme.rs) | Falta validar el movimiento a velocidad real, organizar una biblioteca de componentes y llevar el lenguaje visual a barra, paneles, menús y avisos. |
 
 ## A · Estado del escritorio y estabilidad
 
