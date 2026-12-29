@@ -1,0 +1,19 @@
+format = 1
+name = "Océano"
+author = "VEIL"
+
+[dark]
+background = "#0c1c26"
+text = "#ecf6fa"
+accent = "#6fd0e8"
+alert = "#ff9d98"
+
+[shape]
+radius = 26
+panel_radius = 22
+border = 1.0
+border_color = "edge"
+border_alpha = 0.2
+shadow = 0.35
+glass = true
+tint = 0.64

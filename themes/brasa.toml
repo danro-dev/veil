@@ -1,0 +1,19 @@
+format = 1
+name = "Brasa"
+author = "VEIL"
+
+[dark]
+background = "#211512"
+text = "#fbf1ec"
+accent = "#ff9a76"
+alert = "#ffa09a"
+
+[shape]
+radius = 20
+panel_radius = 18
+border = 1.0
+border_color = "accent"
+border_alpha = 0.24
+shadow = 0.4
+glass = true
+tint = 0.64

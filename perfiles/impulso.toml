@@ -1,0 +1,16 @@
+format = 1
+name = "Impulso"
+
+[values]
+theme = "neon"
+radius = 16
+panel_radius = 16
+border = 1.5
+border_color = "accent"
+border_alpha = 0.5
+shadow = 0.5
+size = 44
+gap = 9
+zoom = 1.7
+bar_shape = "curve"
+bar_curve = 16

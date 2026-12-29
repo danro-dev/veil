@@ -1,0 +1,30 @@
+format = 1
+id = "aurora"
+name = "Aurora"
+author = "VEIL"
+version = "1.0"
+permissions = ["theme"]
+fps = 30
+
+[[option]]
+id = "velocidad"
+label = "Velocidad"
+kind = "range"
+max = 100
+step = 5
+value = 40
+
+[[option]]
+id = "intensidad"
+label = "Intensidad"
+kind = "range"
+min = 10
+max = 100
+step = 5
+value = 65
+
+[[option]]
+id = "estrellas"
+label = "Estrellas"
+kind = "toggle"
+value = true

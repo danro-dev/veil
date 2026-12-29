@@ -12,25 +12,186 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `shell.rs` | Lectura de Taskband y accesos directos, COM, iconos, AUMID, enumeración y activación |
 | `draw.rs` | DIB BGRA premultiplicado, GDI+, ventanas por capas, caché de imágenes y exportación PNG |
 | `theme.rs` | Validación TOML, persistencia por reemplazo y colores |
-| `dock.rs` | Geometría, curva de ampliación, pruebas de puntero y dibujo |
-| `panel.rs` | Panel de ajustes, accesos, indicadores, barra y acciones compartidas |
+| `dock.rs` | Geometría en los cuatro bordes, curva de ampliación, crecimiento y rebote de iconos, pruebas de puntero y dibujo |
+| `dodge.rs` | Decisión de ocultar o mostrar el dock a partir de lo observado y del tiempo. Sin llamadas a Windows |
+| `glass.rs` | Desenfoque del fondo con la composición de Windows, silueta, orden y condiciones para apagarlo |
+| `shade.rs` | Sombra en una ventana que deja pasar los clics, con el interior vacío |
+| `themes.rs` | Temas de fábrica y propios, contraste, importar y exportar |
+| `ambient.rs` | Claro u oscuro y tamaño de texto de Windows, y horario |
+| `profiles.rs` | Perfiles: qué guardan, qué respetan y la lista de cambios |
+| `dress.rs` | Probar y aplicar temas, medidas rápidas, proporción, iconos y archivos |
+| `dialogs.rs` | Abrir y guardar archivos en otro hilo |
+| `icons.rs` | Copia de iconos propios y nombres |
+| `knob.rs` | Medidas editables: nombre, límites, paso y conversión. Lo usan la validación, el panel, la rueda y la búsqueda |
+| `motion.rs` | Entrada y salida reversibles y respeto a las animaciones de Windows |
+| `panel/mod.rs` | Paneles, objetivos, realces, ayudas y acciones compartidas |
+| `panel/settings.rs` | Personalización: secciones, filas declarativas, buscador y marcas de cambio |
+| `panel/look.rs` | Galería, miniaturas dibujadas con el código real e importación con antes y después |
+| `adjust.rs` | Guardar, deshacer, restablecer, escribir y reordenar desde Personalización |
+| `config.rs` | Lectura, migración, copias, diferencias por clave e historial de 20 estados |
+| `catalog.rs` | Identificadores, títulos, sinónimos y acciones compartidas por búsqueda, atajos, menús y módulos |
+| `menus.rs` | Contenido de cada menú y preferencias de la persona. Sin ventanas |
+| `menu.rs` | Ventana de menú y submenú: lugar, teclado, triángulo, confirmación y deslizadores |
+| `recent.rs` | Documentos recientes por aplicación en un hilo propio |
+| `modules.rs` | Módulos de la barra, zonas, listas por pantalla y reparto del ancho |
+| `editor.rs` | Modo de edición de la barra: huecos, arrastre, bandeja y teclado |
+| `hints.rs` | Ayudas breves de la barra y de los botones con icono |
 | `hotkey.rs` | Registro del atajo con Win32, detección de conflictos y liberación |
-| `search.rs` | Catálogo, categorías, filtrado y selección por identidad |
-| `overview.rs` | Ventana de nivel superior, composición DWM, geometría de tarjetas y navegación |
-| `check.rs` | Prueba de integración interactiva en compilaciones de desarrollo |
+| `search.rs` | Categorías, prefijos, filas y selección por identidad |
+| `rank.rs` | Puntaje de coincidencias, errores de tipeo y uso con media vida de 14 días |
+| `calc.rs` | Cuentas y conversiones con un analizador propio |
+| `apps.rs` | Aplicaciones instaladas de Inicio, Store y programas sueltos, copia guardada y avisos de cambio |
+| `files.rs` | Índice de Windows por OLE DB, en su hilo y solo de lectura |
+| `clips.rs` | Historial de copias en memoria, con exclusiones y pausa |
+| `launcher.rs` | Contenido y grilla del lanzador. Sin ventanas |
+| `overview.rs` | Medidas y dibujo de la vista general, el lanzador, lo copiado y el cambiador, con miniaturas DWM |
+| `view.rs` | Entrada, fuentes y acciones de esa ventana |
+| `check.rs`, `check/walls.rs`, `check/desk.rs`, `check/control.rs`, `check/last.rs`, `check/long.rs` | Pruebas interactivas en compilaciones de desarrollo, con puntero ficticio |
+| `library.rs` | Imágenes de la persona: recorrido, miniaturas, colores y copias desenfocadas, en dos hilos |
+| `wallpaper.rs` | Fondo de Windows con `IDesktopWallpaper`, en su hilo: leer, cambiar, guardar el original y volver |
+| `scene.rs` | Ficha de una escena: validación, permisos, opciones e importación. La comparten los dos ejecutables |
+| `stage.rs` | Proceso de la escena visto desde VEIL: cuándo abre, se detiene o cierra, mensajes, fallos y consumo |
+| `job.rs` | Encierro del proceso con cierre automático y tope de memoria |
+| `backdrop.rs` | Une la página Fondos con lo anterior: prueba de colores, momentos del día y prueba de 15 s |
+| `panel/backgrounds.rs` | Página Fondos, con las filas de Personalización |
+| `bin/veil-scene/` | Segundo ejecutable, el único que carga WebView2: ventanas, encierro de la página, ratón y ritmo |
+| `desk.rs` | Contrato de un widget, los once de fábrica, sus opciones y su lugar guardado |
+| `desk/grid.rs` | Celdas, choques y pantallas ausentes. Sin ventanas |
+| `desk/live.rs` | Una ventana por widget: orden, qué se ve, un solo reloj, ratón, teclado y escenas en recuadros |
+| `desk/edit.rs`, `desk/orders.rs` | Modo edición, y lo que se pide desde menús y Personalización |
+| `desk/text.rs`, `desk/notes.rs` | Edición de texto con deshacer y guardado en archivo |
+| `rest.rs` | Vista de reposo: cuándo entra, sale y bloquea, dibujo y protector de pantalla |
+| `audio.rs` | Volumen general en su hilo, con aviso de cambios (`IAudioEndpointVolumeCallback`) y seguimiento de la salida elegida |
+| `light.rs` | Brillo: WMI para el panel y DDC/CI para monitores externos |
+| `quick.rs`, `control.rs` | Mosaicos, radios de WinRT en su hilo, estado leído, confirmaciones y edición |
+| `mixer.rs` | Volumen, silencio y medidor por aplicación |
+| `osd.rs` | Píldora del indicador, en una ventana que deja pasar los clics |
+| `notices.rs` | Avisos de Windows con `UserNotificationListener`, en su hilo |
+| `spaces.rs` | Espacios de trabajo, disposiciones y el hilo que mueve ventanas |
+| `rules.rs` | `decide` puro, cambios prestados y su devolución |
+| `extras.rs` | Carpetas, Papelera, separadores y acciones del dock |
+| `short.rs`, `picker.rs`, `corners.rs` | Temporizador, mantener despierto y notas; cuentagotas; esquinas |
+| `quiet.rs` | Cuándo callarse, y soltar o retomar hilos y relojes. Lo comparte el bloqueo de la sesión |
+| `compat.rs` | Comprobación de solo lectura de las cuatro partes de Windows sin contrato, su reserva y su estado |
+| `setup.rs`, `leave.rs`, `bin/veil-instalar.rs` | Instalar, actualizar, quitar y abrir con Windows |
+| `welcome.rs`, `panel/welcome.rs` | Bienvenida, novedades y pregunta del segundo día |
+| `brand.rs`, `build.rs` | La flor como icono, y versión, icono y manifiesto dentro del ejecutable |
+| `uia.rs`, `reader.rs` | Proveedor UI Automation: la copia publicada, y de lo dibujado a lo que se lee |
+| `reach.rs` | Entrar en la barra y el dock con el teclado |
+| `privacy.rs` | Fuentes que se leen, apagarlas y borrar lo anotado |
+| `panel/about.rs` | Acerca de, ayuda y licencias incluidas en el programa |
+| `shots.rs` | Capturas del README, solo en desarrollo |
 | `system.rs` | Core Audio, conectividad WinRT, distribución de teclado, energía, calendario y atajos explícitos |
 | `tray.rs` | Lectura UI Automation en un hilo COM MTA. La selección incluye versión, posición y comprobación del nombre original. |
 | `peek.rs` | Grupo DWM sin cambio de foco, tolerancia al cruce del puntero y liberación al cerrar |
 | `drag.rs` | IDropTarget de OLE para activar ventanas; rechaza cualquier transferencia de datos |
 | `appbar.rs` | Registro opcional de VEIL con ABM_NEW, negociación de área, ABM_REMOVE al liberar y barras secundarias |
-| `bar.rs` | Dibujo de barra, zonas de clic y selección por identidad de ventana |
+| `bar.rs` | Medidas y formas de la barra, dibujo por módulos y zonas de clic |
 | `monitor.rs` | Hilo COM con canales acotados para el estado de audio, energía, conectividad y ventanas |
 | `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
 | `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
 
+## Decisión 015 · Una versión que se puede dejar sola
+
+- **Comprobar sin tocar.** `compat.rs` separa mirar (`Seen`) de juzgar (`judge`), que se prueba con respuestas inventadas: sin la ventana, con el árbol vacío o con el formato dañado. Ocultar la barra exige una comprobación de esta compilación de Windows; lo demás sigue hasta que falle. Insiste seis veces, porque Explorer tarda en armarse, y no más.
+- **Dos procesos que se cuidan.** El auxiliar espera a VEIL y un hilo de VEIL espera al auxiliar. Antes se miraba cada 2 s. `tests/aguante.rs` mata VEIL diez veces, al auxiliar cinco y a los dos juntos, y repite veinte reinicios de Explorer, con una barra ficticia (`VEIL_BARRA_DE_PRUEBA`, solo en desarrollo y con `--aislado`). La barra volvió en 256 ms como mucho al matar VEIL, incluidos 200 de margen, y en 49 ms al matar el auxiliar.
+- **Un lector pregunta desde otro hilo.** El proveedor de UI Automation contesta con una copia de lo último dibujado y nunca espera al hilo de ventanas. Sus pedidos vuelven por la cola y usan las mismas funciones que un clic. Sin lector no se arma nada.
+- **Icono y manifiesto sin herramientas.** `build.rs` escribe el `.res` y se lo pasa al enlazador. El manifiesto declara escala por monitor, sin elevación y Windows 10 y 11. Las vistas previas quedaron iguales, píxel por píxel, a las de la 0.15.
+- **Instalar sin quedar a medias.** Los archivos nuevos se escriben al lado y después se cambian los nombres. Si se corta en el medio, el instalador deja la versión que había la próxima vez que se abre. `--simular` hace todo dentro de una carpeta, sin accesos ni registro.
+- **Lista cerrada para borrar.** En modo portable la carpeta de datos es también la del programa. «Borrar datos» y «Quitar» nombran lo que es de VEIL y no siguen enlaces.
+- **Uso largo comprimido.** `--check-aguante` abre y cierra 448 superficies, cambia tema, medidas, forma y borde, simula 50 suspensiones y 20 avisos de Explorer y de pantalla, y compara memoria, objetos, hilos y ventanas con un 5 % de tolerancia. En desarrollo, 5600 superficies en diez minutos pasaron de 52,7 a 55,1 MB, con los objetos y las 29 ventanas estables. El primer aviso de Explorer suma 1 a 2 MB por las piezas de accesibilidad de Windows, que quedan cargadas; 300 seguidos no suman más.
+- **Lo que encontró.** Un clic en la vista general, sin letras a la vista, cerraba VEIL: se buscaba la letra bajo el puntero en una lista vacía. Corregido y cubierto por una prueba unitaria. El recorrido largo no se repitió entero después de esa corrección.
+
+## Decisión 014 · Controles que dicen la verdad
+
+- **Leído, no pedido.** `Switch` guarda lo que Windows informó y, aparte, lo que se pidió. Sin confirmación a los 3 s, el pedido se descarta. Cambiar la salida de audio, la luz nocturna o el modo avión no tiene una API pública, así que son enlaces: `IPolicyConfig` no está documentada.
+- **Avisos por consulta.** `NotificationChanged` falla con `0x80070490` en un ejecutable sin paquete. Se consulta la lista cada 5 s, y cada segundo con la página abierta. Va en su hilo y compara por identificador: con 50 avisos, leer el contenido de todos tarda 0,95 s, y solo el de los nuevos, 0,17 s. Al abrir la página se relee todo una vez. Encendidos suman cerca de 0,2 % de CPU; apagados, o con la Papelera en el dock, el reposo sigue entre 0,04 y 0,07 %.
+- **Mover ventanas.** `SetWindowPos` espera al programa dueño de la ventana: lo hace un hilo aparte. Se descuenta el marco invisible y, 450 ms después, se corrige una sola vez. Un pedido nuevo para la misma ventana cancela esa corrección; si no, la devolvía a la zona anterior.
+- **Reglas prestadas.** Una regla no edita la configuración: guarda qué claves cambió y cómo estaban. Al escribir el archivo se quitan; si la persona cambió esa clave, ya no se devuelve. Dos reglas sobre lo mismo se heredan el valor original.
+- **Extras del dock.** Viven en `pinned` con un prefijo (`carpeta:`, `papelera:`, `separador:`, `accion:`), para que ordenar, quitar y deshacer sigan siendo lo mismo. La Papelera se consulta en un hilo, porque puede tardar más de medio segundo, y solo si está en el dock.
+- **Silencio.** `SHQueryUserNotificationState` informa el juego en exclusiva y la presentación; la ventana a pantalla completa se mide. Entrar y salir usa las mismas dos funciones que bloquear la sesión, `halt` y `wake`. En silencio, los avisos de Windows se filtran antes de llegar a la ventana y solo pasa el cambio de la que está al frente. Medido durante 4 s: 0 repintados y 0 pulsos.
+
+## Decisión 013 · Widgets sobre el escritorio, no dentro
+
+Cada widget es una ventana por capas propia al fondo del orden (`HWND_BOTTOM`), sin foco. No cuelga de `Progman`: Explorer puede reiniciarse sin llevárselos y no hace falta nada sin documentar.
+
+- **`Win + D`.** Windows no oculta el widget: levanta `Progman` por encima. Al recibir el cambio de ventana activa se lo pone justo arriba del escritorio, y al volver una ventana, otra vez al fondo. Comprobado con seis widgets y veinte veces seguidas.
+- **Un solo reloj.** Cada widget dice cada cuánto cambia y VEIL arma un temporizador para el próximo que se vea, en hora justa. Sin segundos a la vista, se despierta una vez por minuto.
+- **Fallas.** Todo lo que hace un widget corre dentro de `recovery::guarded`. Si falla queda una placa en su lugar. No es un proceso aparte: los de fábrica son código de VEIL y los ajenos solo pueden ser escenas, que sí lo son.
+- **Disco y red** se leen en un hilo cada 2 s: recorrer las interfaces cuesta 4 a 6 ms.
+- **Escenas en recuadros.** Un `veil-scene.exe` por recuadro, en su propia ventana, justo debajo del widget (`under:<ventana>`), que dibuja el borde encima. El tope es de dos.
+- **Consumo** en compilación de producción, con la medición de `--medir`: 0,065 % del equipo sin widgets, 0,051 % con seis que no muestran segundos y 0,090 % con Sistema y Música sonando. Son medianas de tramos de 2 s contados en ciclos, con 12 procesadores y nadie usando el equipo; entre los dos primeros no hay diferencia medible. Con alguien trabajando manda el resto de VEIL: cada cambio de ventana despierta al dock, haya widgets o no. Al medir, los widgets se dibujan aunque estén tapados.
+
+**Reposo.** `Judge` decide cuándo entra, sale y bloquea sin mirar el sistema, así se prueba con un reloj inventado. La inactividad se consulta con `GetLastInputInfo` cada 2 s, sin ganchos. La imagen de fondo se prepara en un hilo y tarda unos 0,7 s con optimización; hasta entonces se ve el color del tema. El bloqueo es `LockWorkStation`: VEIL no reemplaza la pantalla de bloqueo ni pide contraseñas. Si Windows no bloquea en 3 s, se cierra y lo dice.
+
+## Decisión 012 · Escenas en otro proceso
+
+`veil.exe` no carga WebView2. `veil-scene.exe` recibe un mensaje JSON por línea y contesta igual; si se corta la entrada, termina. Está dentro de un `Job Object` con cierre automático y 1,5 GB de tope, así que no puede quedar huérfano ni agotar la memoria.
+
+- **Archivos.** No se usa `SetVirtualHostNameToFolderMapping`: todo pedido lo contesta un manejador propio, que sirve la carpeta de la escena y responde 403 al resto. Así un solo lugar decide qué sale y agrega la política de contenido a cada respuesta. Cada escena tiene su propio sitio (`https://<id>.escena.veil/`), para que una no lea lo que guardó otra.
+- **Red.** Tres capas: el filtro de pedidos, la política de contenido y la quita de WebRTC y WebTransport antes de que cargue la página. `tests/escena.rs` abre una escena hostil y comprueba cada intento.
+- **Ratón.** Entrada cruda con `RIDEV_INPUTSINK`, reenviada solo si debajo del puntero está el escritorio y hasta 60 veces por segundo. Sin ganchos globales.
+- **Detrás de los iconos.** Ventana hija de `Progman`, justo debajo de `SHELLDLL_DefView`, o del `WorkerW` de las versiones anteriores. Windows no lo documenta: por eso la primera vez se prueba 15 s y decide la persona. **Falta probarlo en el escritorio real**, con LiveWall cerrado.
+- **Consumo**, con una pantalla de 1920 × 1080 a 30 cuadros en compilación de desarrollo, todos los procesos juntos: Aurora 0,9 % de CPU, 10 % de GPU y 137 MB; Constelación 1,1 %, 11 % y 135 MB; Lluvia 1,0 %, 14 % y 183 MB; Ondas 1,1 %, 11 % y 266 MB. Reloj, Vinilo, Profundidad y Video sin archivo quedan en 0 % entre cambios, con 121 a 159 MB. Abrir tarda entre 0,5 y 1,2 s.
+- **Cerrar antes que suspender.** Suspender casi no libera memoria: por eso al minuto tapada se cierra.
+
+## Decisión 011 · Una ventana para encontrar todo
+
+El lanzador, la vista general, lo copiado y el cambiador comparten ventana, buscador y teclado. Cambian las filas y la forma de dibujarlas. Escribir en el lanzador no abre otra cosa: la misma ventana pasa a mostrar resultados y borrar devuelve la grilla donde estaba.
+
+- **Nada espera.** Aplicaciones, iconos y archivos llegan de otros hilos con `events::ready`. Se muestra la lista guardada y lo nuevo se suma debajo de la selección.
+- **Nombres.** Un acceso de Inicio usa el nombre que muestra Windows, no el del archivo: «Lupa» y `Magnify.lnk` son la misma aplicación y aparecían dos veces.
+- **Archivos.** Proveedor `Search.CollatorDSO` con textos escapados y sin conexión de escritura. Medido en este equipo: 18 a 160 ms por consulta y 184 ms la primera conexión.
+- **Tiempos del lanzador** en compilación de desarrollo, con iconos reales: 5 ms por cuadro en tarjeta y en lista, 10 ms a pantalla completa. El primer cuadro, 53 ms con 220 aplicaciones y menos de 41 ms con 1000. Los iconos se reducen una vez también con la pantalla ampliada; antes se reducían en cada cuadro y costaba el doble.
+- **Iconos.** Se guardan hasta 600 y se descartan los menos usados.
+- **Copias.** Se respetan `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` y `Clipboard Viewer Ignore`. La copia aislada no escucha el portapapeles.
+- **Tecla Windows.** No se toma: reemplazar Inicio no tiene una vía admitida.
+
+## Decisión 010 · Un borde, una cuenta
+
+El dock se calcula siempre como si estuviera abajo: a lo largo del borde y a través, creciendo hacia él. `Edge::out` y `Edge::flat` son las únicas conversiones y sirven igual para el lienzo y para la pantalla, así que puntero, dibujo, menús, miniaturas, revelado y reserva no tienen casos por borde. Se comparó el dibujo de abajo con el de antes del cambio: idéntico byte a byte.
+
+- La sombra guarda las esquinas y estira el centro. Al ampliar iconos cambia el largo en cada cuadro y redibujarla costaba 8 ms. Llevarla entera a la pantalla sumaba 1 a 1,4 ms más: ahora la ventana queda quieta y solo se llevan las dos puntas (`prcDirty`). Suma 0,36 a 0,46 ms en producción, con 25 iconos y el puntero cruzando un tercio de icono por cuadro. El plan pedía 0,3: no se llegó.
+- `Theme` es la única fuente de color. Un tema fija fondo, texto, acento y alerta, y el resto se deriva. Con el tema vacío se conserva el cálculo anterior a 0.11.
+- El redondeo de menús tiene una sola clave, `menus.radius`, que con −1 acompaña al de paneles. El plan pedía otra, `menu_radius`, que habría dicho lo mismo dos veces.
+- Las miniaturas de la galería usan `bar::back`, `Layout::paint` y `Panel::paint` a escala: un tema no puede verse distinto a su tarjeta. Se dibujan de a dos por paso para no frenar el panel.
+- Fuera de la copia de prueba, la reserva del dock es una `AppBar` propia sobre la ventana del dock, con la misma negociación que la barra.
+
+## Decisión 009 · Menús y barra con datos, no con código
+
+`menus.rs` y `modules.rs` describen contenido y no abren ventanas, así que se prueban sin Windows. `menu.rs`, `bar.rs` y `editor.rs` solo los dibujan y reparten el espacio. Una fila o un módulo apunta a una acción del catálogo: desde un archivo de configuración no se puede ejecutar un comando con argumentos.
+
+- La vista general y las miniaturas del dock pasaron de `BitBlt` a ventanas por capas. Se comprobó con tres ventanas propias que DWM compone la miniatura por encima de una ventana por capas y que se atenúa con ella. La decisión 003 describe el estado anterior.
+- El cristal solo aparece si el hilo atiende mensajes. Una prueba sin bucle muestra el fondo teñido y nítido; `check.rs` los atiende en cada cuadro.
+- `check_controls` recorre menús, barra, Personalización y edición enviando mensajes a las ventanas reales. `cursor()` devuelve un punto ficticio en esas pruebas: no mueve el ratón. Exige `--aislado` porque guarda.
+
+## Decisión 008 · Cristal debajo, dibujo encima
+
+GDI+ y `UpdateLayeredWindow` no pueden leer lo que hay detrás de una ventana. Reescribir el dibujo sobre composición habría afectado a todo VEIL; `glass.rs` añade solo la capa que falta. Debajo de cada superficie va una ventana con un pincel `HostBackdropBrush` recortado a la misma silueta, y la superficie pinta su fondo translúcido. Las esquinas cóncavas de la barra se recortan con una geometría de Direct2D. La API es pública y no requiere permisos ni paquetes nuevos: `windows-numerics` ya venía con `windows`.
+
+- El cristal es `WS_EX_LAYERED | WS_EX_TRANSPARENT`, así que los clics llegan a la ventana de debajo.
+- Superficie y cristal se mueven en una sola operación (`DeferWindowPos`). Con dos llamadas separadas el cristal quedaba un cuadro atrás: unos 3,6 píxeles visibles por recorrido del dock, frente a 0,2.
+- Medido a 1920×1080 con un fondo en movimiento, `dwm` pasa de 9 % a 16 % de un núcleo y de 4 % a 5 % de GPU. Quieto suma cerca de 1 % de CPU y 2 % de GPU. El tiempo por cuadro de VEIL no cambia.
+- El sistema decide el radio del desenfoque; no se puede ajustar.
+- La vista previa guarda los fondos translúcidos sin desenfocar: el efecto solo existe en pantalla.
+
+## Decisión 007 · Apartarse solo si estorba
+
+Hasta la 0.6.0 el dock se ocultaba si la ventana activa estaba maximizada. No veía las ventanas acopladas o grandes que también tapaba, ni las que quedaban detrás de la activa. `edge_tick` compara el rectángulo del dock en reposo con el marco visible que informa DWM (`DWMWA_EXTENDED_FRAME_BOUNDS`), sin el borde invisible de redimensionado. Se usa el sitio en reposo, no el animado, para que ocultarse no cambie el resultado.
+
+La lista de ventanas es la del hilo de muestreo, así que una ventana nueva puede tardar hasta medio segundo en contar. `dodge.rs` exige que cada motivo se mantenga un tiempo antes de mover el dock; la pantalla completa actúa al instante.
+
+## Decisión 006 · Movimiento y medidas en vivo
+
+Un solo temporizador de 10 ms atiende todas las transiciones y se detiene al terminar. Volver a pedirlo no lo reinicia: hasta la versión 0.5 cada movimiento del ratón lo reiniciaba y la ampliación se frenaba al recorrer el dock. Como `WM_TIMER` cede ante la entrada, el movimiento del puntero también adelanta el cuadro cuando pasaron 8 ms. La precisión de 1 ms se solicita únicamente mientras hay movimiento.
+
+Los iconos se reducen una vez por tamaño en reposo y se copian en los cuadros siguientes. Abrir una aplicación ocurre en otro hilo para que la Shell no detenga la animación. El arrastre de un deslizador no cambia la reserva de espacio hasta soltar, porque Windows redimensionaría todas las ventanas maximizadas en cada paso.
+
+La curva de la barra es una segunda ventana con `WS_EX_TRANSPARENT` que muestra las filas inferiores del mismo lienzo. Así no intercepta clics en las esquinas de una ventana maximizada.
+
 ## Decisión 005 · Separar área de trabajo e interfaz
 
-La reserva superior es independiente del ocultamiento inferior. Si se pide reserva, la barra principal espera a que el área útil empiece debajo de ella. Un temporizador de 65 ms comprueba foco y bordes y consume resultados disponibles. La enumeración periódica de procesos y dispositivos se ejecuta en otro hilo. El panel de Internet consulta WLAN bajo demanda y evita Win+A. El auxiliar de barra nativa se inicia exclusivamente en uso normal con `replace_taskbar = true`; las vistas previas y las pruebas de desarrollo lo omiten.
+La reserva superior es independiente del ocultamiento inferior. Si se pide reserva, la barra principal espera a que el área útil empiece debajo de ella. Un temporizador de 500 ms, o de 25 ms con el dock oculto, comprueba foco y bordes y consume resultados disponibles. La enumeración periódica de procesos y dispositivos se ejecuta en otro hilo. El panel de Internet consulta WLAN bajo demanda y evita Win+A. El auxiliar de barra nativa se inicia exclusivamente en uso normal con `replace_taskbar = true`; las vistas previas y las pruebas de desarrollo lo omiten.
 
 ## Decisión 004 · Mantener Explorer
 
@@ -47,5 +208,19 @@ El estado de ventana conserva HWND, proceso e hilo. El monitor y el título pued
 - `Explorer\Taskband\Favorites` se consulta en modo lectura. Su formato es privado y puede variar. Se verifican longitudes y se cotejan textos UTF-16 con archivos conocidos de `TaskBar`, `ImplicitAppShortcuts` e identificadores resolubles en `shell:AppsFolder`. Si cambia el formato pueden faltar apps empaquetadas y el orden. No se escribe en el registro.
 - El clic conserva el `.lnk` original, incluidos sus argumentos. Se agrupa por ruta de ejecutable o AUMID. Perfiles y aplicaciones web alojados en un mismo ejecutable pueden compartir ventana. Se omiten ventanas inaccesibles, ocultas y auxiliares.
 - La superficie se actualiza con `UpdateLayeredWindow`. La ampliación usa una curva de coseno centrada en el cursor, interpolación exponencial y una base fija. Se repinta mientras converge la escala. El escritorio se consulta cada 500 ms y la configuración, fondo y anclados cada dos segundos.
-- La imagen estática anunciada por Windows se muestrea por regiones de color. Se filtran tonos casi neutros y se ajusta la saturación del acento. Un video de LiveWall puede exponer una sola imagen fija. Las superficies translúcidas no aplican desenfoque del fondo.
-- El panel dibuja sus propios controles. Todavía no hay proveedor UI Automation para lectores de pantalla. La extracción de iconos y el muestreo se hacen en el hilo de interfaz; si el sistema tarda puede haber pausas.
+- La imagen estática anunciada por Windows se muestrea por regiones de color. Se filtran tonos casi neutros y se ajusta la saturación del acento. Un video de LiveWall puede exponer una sola imagen fija.
+- El panel dibuja sus propios controles y `uia.rs` los publica para los lectores de pantalla. F6 abre además un menú nativo equivalente.
+
+## Reproducción y pruebas aisladas
+
+El módulo media mantiene los objetos de Windows en un hilo COM multihilo. Los avisos despiertan el canal que también recibe órdenes por aplicación y ordinal. Una instantánea y WM_APP + 2 comunican los cambios a las ventanas. El sondeo de respaldo se realiza cada 5 segundos con sesiones y cada minuto sin ellas. Las portadas se limitan a 4 MiB y 4096 píxeles por lado. Solo cruzan el hilo los píxeles premultiplicados de 256 × 256. El módulo draw mantiene texturas por tamaño y resumen para las sesiones vivas. El mezclador agrupa sesiones de audio por paquete o ruta y evita actuar si el nombre es ambiguo.
+
+El módulo paths activa el aislamiento antes de leer la configuración. El modo de prueba utiliza otro mutex y bloquea el acceso al auxiliar de la barra nativa incluso en la restauración.
+
+## Cimientos 0.9
+
+El catálogo centraliza identificadores, etiquetas y acciones de búsqueda y atajos. Cada registro conserva dos identificadores para probar el nuevo antes de liberar el anterior. Los paneles usan filas, columnas y listas recortadas. Los destinos ocultos siguen disponibles con el teclado.
+
+El módulo events agrupa los cambios de ventanas en 50 ms. El muestreo de respaldo se hace cada 2 s. El foco se comprueba cada 500 ms y el borde cada 25 ms cuando el dock se aparta. La sesión bloqueada o con pantalla apagada suspende los temporizadores de interfaz. El módulo measure mide tiempos de CPU del proceso y de dibujo, no tiempos de GPU.
+
+La carpeta de datos se elige en este orden. Primero la carpeta aislada, luego el directorio portátil marcado con config.toml o portable.txt, por último VEIL dentro de LOCALAPPDATA. El auxiliar recibe la ruta absoluta. La escritura valida el texto, sincroniza el archivo temporal y lo renombra. El registro de fallos omite el contenido del error de bibliotecas porque puede contener datos privados.

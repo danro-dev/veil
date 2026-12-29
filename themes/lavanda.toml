@@ -1,0 +1,19 @@
+format = 1
+name = "Lavanda"
+author = "VEIL"
+
+[light]
+background = "#f4f2fa"
+text = "#24213a"
+accent = "#5b45a8"
+alert = "#9b1f3a"
+
+[shape]
+radius = 24
+panel_radius = 20
+border = 1.0
+border_color = "accent"
+border_alpha = 0.2
+shadow = 0.25
+glass = true
+tint = 0.7

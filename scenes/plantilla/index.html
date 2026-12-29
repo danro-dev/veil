@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Mi escena</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10151f }
+  canvas { width: 100%; height: 100%; display: block }
+</style>
+<canvas id="lienzo"></canvas>
+<script>
+// Al guardar este archivo, la ventana de prueba se vuelve a cargar.
+const lienzo = document.getElementById('lienzo'), g = lienzo.getContext('2d')
+const opciones = { cantidad: 12, relleno: true }
+const tema = { fondo: '#10151f', acento: '#8fb8ff', texto: '#ffffff', oscuro: true }
+const puntero = { x: 0.5, y: 0.5 }
+
+// VEIL avisa cada vez que cambia algo. Lo último que hubo llega apenas te suscribís.
+veil.on('opcion', o => { opciones[o.id] = o.value; pedir() })
+veil.on('tema', t => { Object.assign(tema, t); pedir() })
+addEventListener('pointermove', e => { puntero.x = e.clientX / innerWidth; puntero.y = e.clientY / innerHeight })
+
+function medir() {
+  const k = Math.min(devicePixelRatio, 2)
+  lienzo.width = innerWidth * k; lienzo.height = innerHeight * k
+  g.setTransform(k, 0, 0, k, 0, 0)
+  pedir()
+}
+let pedido = false
+function pedir() { if (!pedido) { pedido = true; requestAnimationFrame(dibujar) } }
+
+function dibujar(ahora) {
+  pedido = false
+  g.globalAlpha = 1
+  g.fillStyle = tema.fondo; g.fillRect(0, 0, innerWidth, innerHeight)
+  g.fillStyle = g.strokeStyle = tema.acento; g.lineWidth = 2
+  for (let i = 0; i < opciones.cantidad; i++) {
+    const vuelta = i / opciones.cantidad * Math.PI * 2 + ahora / 6000
+    const lejos = Math.min(innerWidth, innerHeight) * (0.12 + 0.24 * puntero.y)
+    const x = innerWidth / 2 + Math.cos(vuelta) * lejos + (puntero.x - 0.5) * 80
+    const y = innerHeight / 2 + Math.sin(vuelta) * lejos
+    g.globalAlpha = 0.35 + 0.65 * i / opciones.cantidad
+    g.beginPath(); g.arc(x, y, 10 + i, 0, Math.PI * 2)
+    opciones.relleno ? g.fill() : g.stroke()
+  }
+  // Con el movimiento reducido en Windows no se anima: se dibuja solo cuando algo cambia.
+  if (!veil.quieto) pedir()
+}
+addEventListener('resize', medir)
+medir()
+</script></html>

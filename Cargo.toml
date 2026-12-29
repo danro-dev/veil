@@ -1,22 +1,47 @@
 [package]
 name = "veil"
-version = "0.5.0"
+version = "1.0.0"
 edition = "2021"
+default-run = "veil"
+description = "VEIL: dock y barra para Windows 11"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 png = "0.18"
 windows-core = "0.62"
-windows = { version = "0.62", features = ["Win32_UI_Shell", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging","Win32_Media_Audio_Endpoints","Win32_System_Variant","Win32_UI_Accessibility","Networking_Connectivity","Win32_System_Ole","Win32_System_SystemServices"] }
+# Solo los usa veil-scene: veil.exe no carga el navegador.
+webview2-com = "0.39"
+serde_json = "1"
+windows-numerics = "0.3"
+windows = { version = "0.62", features = ["Media_Control","Storage_Streams","Foundation_Collections","Win32_Media_Audio","Win32_UI_Shell_Common","Win32_UI_Shell", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging","Win32_Media_Audio_Endpoints","Win32_System_Variant","Win32_UI_Accessibility","Networking_Connectivity","Win32_System_Ole","Win32_System_SystemServices",
+    "UI_Composition_Desktop","UI_ViewManagement","System","Graphics","Win32_System_WinRT_Composition","Win32_System_WinRT_Graphics_Direct2D","Win32_Graphics_Direct2D_Common",
+    "Win32_System_WinRT","UI_Composition","Win32_UI_Input","Win32_UI_HiDpi","Win32_System_Threading","Win32_System_JobObjects","Win32_System_Performance","Win32_Security","Win32_Graphics_Imaging","Devices_Radios","Devices_Enumeration","Devices_Bluetooth","UI_Notifications","UI_Notifications_Management","ApplicationModel","Win32_System_Wmi","Win32_UI_Shell_PropertiesSystem"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation","Win32_Graphics_Gdi","Win32_Graphics_GdiPlus","Win32_Graphics_Dwm","Win32_Globalization","Win32_UI_TextServices","Win32_NetworkManagement_WiFi",
-    "Win32_System_Threading","Win32_System_LibraryLoader","Win32_System_Registry","Win32_NetworkManagement_Ndis",
-    "Win32_System_SystemInformation","Win32_System_Power","Win32_Storage_Packaging_Appx",
+    "Win32_System_Threading","Win32_System_JobObjects","Win32_System_Performance","Win32_System_IO","Win32_System_ProcessStatus","Win32_System_RemoteDesktop","Win32_System_Memory","Win32_System_DataExchange","Win32_System_Recovery","Win32_System_Shutdown","Win32_System_Time","Wdk_System_SystemServices","Win32_System_SystemServices","Win32_System_LibraryLoader","Win32_System_Registry","Win32_NetworkManagement_Ndis","Win32_NetworkManagement_IpHelper","Win32_Networking_WinSock","Win32_Storage_FileSystem",
+    "Win32_System_SystemInformation","Win32_System_Power","Win32_System_Diagnostics_Debug","Win32_System_Diagnostics_ToolHelp","Win32_Storage_Packaging_Appx",
     "Win32_UI_HiDpi","Win32_UI_Input_KeyboardAndMouse","Win32_UI_WindowsAndMessaging",
-    "Win32_UI_Shell","Win32_Security","Win32_System_Com","Win32_Media_Multimedia","Win32_UI_Accessibility"
+    "Win32_UI_Shell","Win32_Security","Win32_System_Com","Win32_Media_Multimedia","Win32_UI_Accessibility",
+    "Win32_UI_Controls","Win32_Devices_Display","Win32_Devices_DeviceAndDriverInstallation","Win32_Devices_Properties","Win32_UI_Magnification"
 ] }
+
+[features]
+# Compila el instalador, que lleva adentro los otros programas. Lo usa empaquetar.cmd.
+instalador = []
+
+[[bin]]
+name = "veil-instalar"
+path = "src/bin/veil-instalar.rs"
+required-features = ["instalador"]
 
 [profile.release]
 strip = true
 lto = "thin"
+
+[dev-dependencies]
+windows = { version = "0.62", features = ["Media_Core","Media_Playback"] }
+
+[[example]]
+name = "sesion_de_prueba"
+path = "docs/plan/recetas/sesion_de_prueba.rs"

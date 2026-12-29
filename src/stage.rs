@@ -1,0 +1,1123 @@
+//! La escena del escritorio vista desde VEIL: cuándo se abre, cuándo se detiene y qué se le cuenta.
+//! La página vive en `veil-scene.exe`; acá solo hay mensajes. El hilo de ventanas no espera.
+use crate::{ambient, events, job, paths, scene};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    io::{BufRead, BufReader, Write},
+    os::windows::{io::AsRawHandle, process::CommandExt},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        mpsc::{channel, Receiver, Sender},
+        Arc, Mutex,
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+use windows_sys::Win32::{
+    Foundation::RECT,
+    System::{Performance::*, Power::*, Registry::*},
+    UI::{Shell::SHQueryUserNotificationState, WindowsAndMessaging::*},
+};
+
+/// Tapado más de esto, conviene cerrar: suspenderlo casi no libera memoria.
+const HIDDEN: Duration = Duration::from_secs(60);
+const TRIAL: Duration = Duration::from_secs(15);
+/// Uso de la placa de video que se tolera, en porcentaje, y por cuánto tiempo.
+const HEAVY: f32 = 15.;
+const LONG: Duration = Duration::from_secs(30);
+/// Código con el que `veil-scene` avisa que el escritorio cerró su ventana.
+const NO_DESK: i32 = 6;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Scenes {
+    /// Identificador de la escena encendida, o vacío.
+    pub active: String,
+    /// Con batería: `pause`, `slow` o `run`.
+    pub battery: String,
+    /// `ask` hasta que la persona lo pruebe, `icons` o `bottom`.
+    pub place: String,
+    pub clicks: bool,
+    pub spectrum: bool,
+    /// Apagado, las escenas quedan solo para la vista de reposo.
+    pub desktop: bool,
+    /// Monitores donde se ve. Vacío es en todos.
+    pub screens: Vec<String>,
+    pub options: BTreeMap<String, BTreeMap<String, toml::Value>>,
+}
+impl Default for Scenes {
+    fn default() -> Self {
+        Self {
+            active: String::new(),
+            battery: "pause".into(),
+            place: "ask".into(),
+            clicks: false,
+            spectrum: false,
+            desktop: true,
+            screens: vec![],
+            options: BTreeMap::new(),
+        }
+    }
+}
+impl Scenes {
+    pub fn valid(&self) -> bool {
+        (self.active.is_empty() || scene::name(&self.active))
+            && matches!(self.battery.as_str(), "pause" | "slow" | "run")
+            && matches!(self.place.as_str(), "ask" | "icons" | "bottom")
+            && self.options.len() <= 200
+            && self.options.keys().all(|id| scene::name(id))
+    }
+    /// Lo elegido para una opción, o lo que trae la escena.
+    pub fn value(&self, id: &str, o: &scene::Opt) -> toml::Value {
+        let own = self.options.get(id).and_then(|m| m.get(&o.id));
+        own.and_then(|v| o.accept(v))
+            .or_else(|| o.accept(&o.value))
+            .unwrap_or(o.value.clone())
+    }
+}
+
+macro_rules! factory {
+    ($($id:literal)*) => {
+        const FACTORY: &[(&str, [(&str, &[u8]); 3])] = &[$((
+            $id,
+            [
+                ("escena.toml", include_bytes!(concat!("../scenes/", $id, "/escena.toml"))),
+                ("index.html", include_bytes!(concat!("../scenes/", $id, "/index.html"))),
+                ("vista.jpg", include_bytes!(concat!("../scenes/", $id, "/vista.jpg"))),
+            ],
+        ),)*];
+    };
+}
+factory! { "aurora" "constelacion" "lluvia" "reloj" "vinilo" "ondas" "profundidad" "video" }
+pub fn factory(id: &str) -> bool {
+    FACTORY.iter().any(|f| f.0 == id)
+}
+pub fn reserved() -> Vec<&'static str> {
+    FACTORY.iter().map(|f| f.0).collect()
+}
+/// Deja las escenas de fábrica en una carpeta. Solo escribe lo que falta o cambió.
+fn unpack(into: &Path) {
+    for (id, files) in FACTORY {
+        let dir = into.join(id);
+        let _ = std::fs::create_dir_all(&dir);
+        for (name, data) in files {
+            let path = dir.join(name);
+            if std::fs::read(&path).ok().as_deref() != Some(*data) {
+                let _ = std::fs::write(path, data);
+            }
+        }
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Known {
+    pub scene: scene::Scene,
+    pub dir: PathBuf,
+}
+pub fn own_folder() -> PathBuf {
+    paths::root().join("escenas")
+}
+/// Las de fábrica y las de la persona.
+pub fn all() -> Vec<Known> {
+    let base = paths::root().join("cache/escenas");
+    unpack(&base);
+    let mut out: Vec<_> = FACTORY
+        .iter()
+        .filter_map(|(id, _)| {
+            let dir = base.join(id);
+            scene::Scene::read(&dir)
+                .ok()
+                .map(|scene| Known { scene, dir })
+        })
+        .collect();
+    let own = scene::list(&own_folder()).into_iter();
+    out.extend(
+        own.filter(|(_, s)| !factory(&s.id))
+            .map(|(dir, scene)| Known { scene, dir }),
+    );
+    out
+}
+/// Copia la plantilla a una carpeta nueva y devuelve dónde quedó.
+pub fn create(into: &Path) -> Result<Known, String> {
+    const FILES: [(&str, &[u8]); 3] = [
+        (
+            "escena.toml",
+            include_bytes!("../scenes/plantilla/escena.toml"),
+        ),
+        (
+            "index.html",
+            include_bytes!("../scenes/plantilla/index.html"),
+        ),
+        ("vista.jpg", include_bytes!("../scenes/plantilla/vista.jpg")),
+    ];
+    let id = (1..1000)
+        .map(|n| match n {
+            1 => "mi-escena".to_owned(),
+            n => format!("mi-escena-{n}"),
+        })
+        .find(|id| !into.join(id).exists())
+        .ok_or("Hay demasiadas escenas sin nombre")?;
+    let dir = into.join(&id);
+    let failed = |e: std::io::Error| format!("No se pudo crear la escena: {e}");
+    std::fs::create_dir_all(&dir).map_err(failed)?;
+    for (name, data) in FILES {
+        let text = String::from_utf8(data.to_vec()).map(|t| t.replace("mi-escena", &id));
+        let data = text.map_or(data.to_vec(), String::into_bytes);
+        std::fs::write(dir.join(name), data).map_err(failed)?
+    }
+    let scene = scene::Scene::read(&dir)?;
+    Ok(Known { scene, dir })
+}
+/// Versión de WebView2 instalada. Solo mira el registro: VEIL no lo descarga.
+pub fn browser() -> Option<String> {
+    let id = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    [
+        (
+            HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\",
+        ),
+        (HKEY_CURRENT_USER, r"Software\Microsoft\EdgeUpdate\Clients\"),
+    ]
+    .into_iter()
+    .find_map(|(root, path)| {
+        let (mut text, mut size) = ([0u16; 64], 128u32);
+        let read = unsafe {
+            RegGetValueW(
+                root,
+                crate::wide(&format!("{path}{id}")).as_ptr(),
+                crate::wide("pv").as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                text.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        let version = crate::shell::string(&text);
+        (read == 0 && !version.is_empty() && version != "0.0.0.0").then_some(version)
+    })
+}
+fn program() -> Option<PathBuf> {
+    let exe = std::env::current_exe()
+        .ok()?
+        .with_file_name("veil-scene.exe");
+    exe.is_file().then_some(exe)
+}
+
+/// Lo que se ve en un momento dado.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Situation {
+    /// Por zona: sus ventanas la tapan casi entera.
+    pub covered: Vec<bool>,
+    /// Juego, video o presentación a pantalla completa.
+    pub full: bool,
+    pub battery: bool,
+    pub saver: bool,
+    pub remote: bool,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Want {
+    /// Cerrada, con el motivo.
+    Closed(&'static str),
+    Open {
+        paused: Vec<bool>,
+        slow: bool,
+    },
+}
+/// Decide sin mirar nada: se prueba con tiempos inventados.
+#[derive(Default)]
+pub struct Judge {
+    hidden: Option<Instant>,
+}
+impl Judge {
+    pub fn decide(&mut self, s: &Situation, battery: &str, now: Instant) -> Want {
+        let resting = s.battery && battery == "pause";
+        let mut hidden = resting || !s.covered.is_empty() && s.covered.iter().all(|c| *c);
+        let closed = if s.full {
+            Some("Cerrada mientras hay algo a pantalla completa")
+        } else if s.saver {
+            Some("Cerrada por el ahorro de energía")
+        } else if s.remote {
+            Some("Cerrada en una sesión remota")
+        } else {
+            None
+        };
+        hidden |= closed.is_some();
+        if !hidden {
+            self.hidden = None
+        }
+        let since = hidden.then(|| *self.hidden.get_or_insert(now));
+        if let Some(why) = closed {
+            // Al terminar vuelve sin esperar: no queda contada como tapada.
+            self.hidden = None;
+            return Want::Closed(why);
+        }
+        if since.is_some_and(|t| now.duration_since(t) > HIDDEN) {
+            return Want::Closed(if resting {
+                "Cerrada con batería"
+            } else {
+                "Cerrada mientras no se ve"
+            });
+        }
+        Want::Open {
+            paused: s.covered.iter().map(|c| *c || resting).collect(),
+            slow: s.battery && battery == "slow",
+        }
+    }
+}
+/// Parte de un área que tapan estas ventanas, de 0 a 1. Se mira en una grilla de puntos.
+pub fn cover(area: [i32; 4], windows: &[RECT]) -> f32 {
+    const N: i32 = 40;
+    let [x, y, w, h] = area;
+    let mut hits = 0;
+    for i in 0..N {
+        for j in 0..N {
+            let (px, py) = (x + w * (2 * i + 1) / (2 * N), y + h * (2 * j + 1) / (2 * N));
+            let on = |r: &RECT| (r.left..r.right).contains(&px) && (r.top..r.bottom).contains(&py);
+            hits += windows.iter().any(on) as i32
+        }
+    }
+    hits as f32 / (N * N) as f32
+}
+/// Batería, ahorro de energía, sesión remota y presentación, según Windows.
+pub fn power() -> Situation {
+    let mut s = Situation::default();
+    unsafe {
+        let mut p = SYSTEM_POWER_STATUS::default();
+        if GetSystemPowerStatus(&mut p) != 0 {
+            s.battery = p.ACLineStatus == 0;
+            s.saver = p.SystemStatusFlag == 1
+        }
+        s.remote = GetSystemMetrics(SM_REMOTESESSION) != 0;
+        let mut state = 0;
+        // 3: juego en Direct3D exclusivo. 4: presentación.
+        s.full = SHQueryUserNotificationState(&mut state) >= 0 && matches!(state, 3 | 4)
+    }
+    s
+}
+
+/// Carga de la batería, si hay.
+pub fn battery() -> Option<u8> {
+    let mut p = SYSTEM_POWER_STATUS::default();
+    let read = unsafe { GetSystemPowerStatus(&mut p) } != 0;
+    (read && p.BatteryLifePercent <= 100 && p.BatteryFlag & 128 == 0)
+        .then_some(p.BatteryLifePercent)
+}
+
+/// Lo que gasta la escena, todos sus procesos juntos.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Use {
+    pub cpu: f32,
+    pub gpu: f32,
+    pub memory: u64,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Ready(u32),
+    Line(String),
+    Used(Use),
+    Ended(i32),
+}
+/// Cómo se abre una escena. Si algo de esto cambia, hay que abrirla de nuevo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spec {
+    pub id: String,
+    pub name: String,
+    pub dir: PathBuf,
+    pub place: &'static str,
+    /// Con `under`, la ventana que la escena tiene siempre encima.
+    pub under: isize,
+    /// Carpeta de su navegador. Dos escenas abiertas a la vez no pueden compartirla.
+    pub folder: String,
+    pub zones: Vec<([i32; 4], f32)>,
+    pub clicks: bool,
+    pub rhythm: bool,
+    pub quiet: bool,
+    pub develop: bool,
+}
+impl Spec {
+    fn arguments(&self, data: &Path) -> Vec<std::ffi::OsString> {
+        let mut out: Vec<std::ffi::OsString> = vec![
+            "--datos".into(),
+            data.join(&self.folder).into(),
+            "--escena".into(),
+            self.dir.clone().into(),
+            "--lugar".into(),
+            match self.place {
+                "under" => format!("under:{}", self.under).into(),
+                place => place.into(),
+            },
+        ];
+        for ([x, y, w, h], scale) in &self.zones {
+            out.push("--zona".into());
+            out.push(format!("{x},{y},{w},{h},{scale}").into())
+        }
+        for (on, name) in [
+            (self.clicks, "--clics"),
+            (self.rhythm, "--ritmo"),
+            (self.quiet, "--quieta"),
+            (self.develop, "--desarrollo"),
+        ] {
+            if on {
+                out.push(name.into())
+            }
+        }
+        out
+    }
+}
+/// Uso de la placa de video de unos procesos: el motor más ocupado.
+struct Gpu(PDH_HQUERY, PDH_HCOUNTER);
+impl Gpu {
+    fn new() -> Option<Self> {
+        unsafe {
+            let (mut query, mut counter) = (std::ptr::null_mut(), std::ptr::null_mut());
+            if PdhOpenQueryW(std::ptr::null(), 0, &mut query) != 0 {
+                return None;
+            }
+            let own = Self(query, std::ptr::null_mut());
+            let name = crate::wide(r"\GPU Engine(*)\Utilization Percentage");
+            if PdhAddEnglishCounterW(query, name.as_ptr(), 0, &mut counter) != 0 {
+                return None;
+            }
+            PdhCollectQueryData(query);
+            let own = {
+                std::mem::forget(own);
+                Self(query, counter)
+            };
+            Some(own)
+        }
+    }
+    fn read(&self, ids: &[u32]) -> f32 {
+        unsafe {
+            if PdhCollectQueryData(self.0) != 0 {
+                return 0.;
+            }
+            let (mut size, mut count) = (0, 0);
+            let format = PDH_FMT_DOUBLE;
+            PdhGetFormattedCounterArrayW(
+                self.1,
+                format,
+                &mut size,
+                &mut count,
+                std::ptr::null_mut(),
+            );
+            if size == 0 {
+                return 0.;
+            }
+            let each = size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+            // Al final del arreglo van los nombres, por eso no alcanza con contar elementos.
+            let mut list: Vec<PDH_FMT_COUNTERVALUE_ITEM_W> = Vec::new();
+            list.resize_with((size as usize).div_ceil(each), Default::default);
+            let list_ptr = list.as_mut_ptr();
+            if PdhGetFormattedCounterArrayW(self.1, format, &mut size, &mut count, list_ptr) != 0 {
+                return 0.;
+            }
+            let mut engines: BTreeMap<String, f64> = BTreeMap::new();
+            for item in &list[..count as usize] {
+                let mut n = 0;
+                while *item.szName.add(n) != 0 {
+                    n += 1
+                }
+                let name = String::from_utf16_lossy(std::slice::from_raw_parts(item.szName, n));
+                if let Some((id, engine)) = engine(&name) {
+                    if ids.contains(&id) {
+                        *engines.entry(engine).or_default() += item.FmtValue.Anonymous.doubleValue
+                    }
+                }
+            }
+            engines.values().fold(0f64, |a, b| a.max(*b)) as f32
+        }
+    }
+}
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        unsafe {
+            PdhCloseQuery(self.0);
+        }
+    }
+}
+/// «pid_123_luid_…_eng_0_engtype_3D» en proceso y motor.
+fn engine(name: &str) -> Option<(u32, String)> {
+    let (id, rest) = name.strip_prefix("pid_")?.split_once('_')?;
+    Some((id.parse().ok()?, rest.into()))
+}
+/// Un proceso `veil-scene` en marcha. Soltarlo lo cierra, sin esperar.
+pub struct Host {
+    pub spec: Spec,
+    send: Option<Sender<String>>,
+    events: Receiver<Event>,
+    work: Option<JoinHandle<()>>,
+}
+impl Host {
+    /// `before` es el hilo del anterior: comparten la carpeta del navegador y no pueden convivir.
+    fn open(spec: Spec, dock: isize, before: Option<JoinHandle<()>>) -> Self {
+        let (send, orders) = channel::<String>();
+        let (tx, events) = channel();
+        let own = spec.clone();
+        let work = std::thread::spawn(move || {
+            if let Some(before) = before {
+                let _ = before.join();
+            }
+            let tell = move |tx: &Sender<Event>, e| {
+                let _ = tx.send(e);
+                events::ready(dock)
+            };
+            let code = run(&own, orders, &tx, &tell).unwrap_or_else(|e| {
+                tell(&tx, Event::Line(e));
+                -1
+            });
+            tell(&tx, Event::Ended(code))
+        });
+        Self {
+            spec,
+            send: Some(send),
+            events,
+            work: Some(work),
+        }
+    }
+    pub fn say(&self, text: impl Into<String>) {
+        if let Some(send) = &self.send {
+            let _ = send.send(text.into());
+        }
+    }
+    /// Corta la entrada: el proceso termina solo. Devuelve el hilo que lo está esperando.
+    fn close(mut self) -> Option<JoinHandle<()>> {
+        self.send = None;
+        self.work.take()
+    }
+}
+fn run(
+    spec: &Spec,
+    orders: Receiver<String>,
+    tx: &Sender<Event>,
+    tell: &(impl Fn(&Sender<Event>, Event) + Clone + Send + 'static),
+) -> Result<i32, String> {
+    let exe = program().ok_or("Falta veil-scene.exe junto a veil.exe")?;
+    let data = paths::root().join("cache/webview");
+    let start = Instant::now();
+    let job = job::Job::new(job::MEMORY).ok_or("Windows no dejó crear el encierro")?;
+    let mut child = Command::new(exe)
+        .args(spec.arguments(&data))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(0x0800_0000)
+        .spawn()
+        .map_err(|e| format!("No se pudo abrir la escena: {e}"))?;
+    // El navegador tarda en arrancar: el proceso entra al encierro mucho antes.
+    if !job.take(child.as_raw_handle() as isize) {
+        let _ = child.kill();
+        return Err("Windows no dejó encerrar la escena".into());
+    }
+    let mut input = child.stdin.take().ok_or("Sin entrada")?;
+    let output = child.stdout.take().ok_or("Sin salida")?;
+    let closed = Arc::new(Mutex::new(None::<Instant>));
+    let mark = closed.clone();
+    std::thread::spawn(move || {
+        for text in orders {
+            if writeln!(input, "{text}").is_err() {
+                break;
+            }
+        }
+        if let Ok(mut m) = mark.lock() {
+            *m = Some(Instant::now())
+        }
+    });
+    let (lines, say) = (tx.clone(), tell.clone());
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            let ready = line.contains(r#""kind":"lista""#);
+            say(
+                &lines,
+                if ready {
+                    Event::Ready(start.elapsed().as_millis() as u32)
+                } else {
+                    Event::Line(line)
+                },
+            )
+        }
+    });
+    let mut gpu = None;
+    let (mut last, mut spent) = (Instant::now(), job.spent());
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Ok(status.code().unwrap_or(-1));
+        }
+        let stopping = closed.lock().ok().and_then(|m| *m);
+        if stopping.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
+            // Al soltar el trabajo, Windows termina lo que quede.
+            return Ok(0);
+        }
+        let wait = if stopping.is_some() || start.elapsed().as_secs() < 3 {
+            60
+        } else {
+            500
+        };
+        std::thread::sleep(Duration::from_millis(wait));
+        if stopping.is_none() && last.elapsed().as_secs() >= 5 {
+            let gpu = gpu.get_or_insert_with(Gpu::new);
+            let now = job.spent();
+            let cpu = (now.cpu - spent.cpu) / last.elapsed().as_secs_f64() / cores * 100.;
+            let used = Use {
+                cpu: cpu as f32,
+                gpu: gpu.as_ref().map_or(0., |g| g.read(&job.processes())),
+                memory: now.memory,
+            };
+            (last, spent) = (Instant::now(), now);
+            tell(tx, Event::Used(used))
+        }
+    }
+}
+
+/// Lo último que se contó, para no repetirlo y para ponerse al día con una que recién abre.
+#[derive(Default)]
+struct Talk {
+    last: BTreeMap<String, String>,
+    /// Portada ya codificada y a cuál corresponde.
+    art: (u64, String),
+}
+impl Talk {
+    fn put(&mut self, key: &str, text: String) -> Option<String> {
+        if self.last.get(key) == Some(&text) {
+            return None;
+        }
+        self.last.insert(key.into(), text.clone());
+        Some(text)
+    }
+}
+fn value(v: &toml::Value) -> String {
+    match v {
+        toml::Value::String(s) => scene::json(s),
+        toml::Value::Boolean(b) => b.to_string(),
+        toml::Value::Integer(n) => n.to_string(),
+        toml::Value::Float(n) if n.is_finite() => n.to_string(),
+        _ => "null".into(),
+    }
+}
+#[derive(Default)]
+pub struct Stage {
+    pub dock: isize,
+    desk: Option<Host>,
+    /// La del escritorio ya dibujó.
+    live: bool,
+    /// Ventana suelta para mirar una escena sin tocar el escritorio.
+    pub window: Option<Host>,
+    /// La ventana ya muestra la página.
+    shown: bool,
+    /// Hilos de los que se están cerrando, por carpeta.
+    closing: BTreeMap<String, JoinHandle<()>>,
+    judge: Judge,
+    talk: Talk,
+    crashes: Vec<Instant>,
+    /// Escena que falló tres veces seguidas: no se vuelve a abrir sola.
+    broken: Option<String>,
+    pub why: String,
+    pub used: BTreeMap<String, Use>,
+    heavy: Option<Instant>,
+    slow: bool,
+    paused: Vec<bool>,
+    /// Prueba debajo de los iconos: qué escena y desde cuándo.
+    pub trial: Option<(String, Instant)>,
+    retry: Option<Instant>,
+    looked: Option<Instant>,
+}
+impl Stage {
+    pub fn running(&self) -> bool {
+        self.desk.is_some()
+    }
+    /// La página ya se ve. Recién abierta, detrás solo hay una ventana vacía.
+    pub fn ready(&self) -> bool {
+        self.running() && self.live
+    }
+    /// Identificadores de lo que está abierto, en el escritorio o en una ventana.
+    pub fn open(&self) -> Vec<&str> {
+        let both = self.desk.iter().chain(&self.window);
+        both.map(|h| h.spec.id.as_str()).collect()
+    }
+    pub fn broken(&self, id: &str) -> bool {
+        self.broken.as_deref() == Some(id)
+    }
+    /// Permite volver a intentar con una escena que había fallado.
+    pub fn forgive(&mut self) {
+        self.broken = None;
+        self.crashes.clear();
+        self.retry = None
+    }
+    /// Segundos que quedan para aceptar la prueba.
+    pub fn left(&self) -> Option<u64> {
+        let (_, start) = self.trial.as_ref()?;
+        Some(TRIAL.saturating_sub(start.elapsed()).as_secs_f32().ceil() as u64)
+    }
+    fn shut(&mut self, host: Host) {
+        let folder = host.spec.folder.clone();
+        if let Some(work) = host.close() {
+            self.closing.insert(folder, work);
+        }
+    }
+    pub fn close(&mut self, why: &str) {
+        self.why = why.into();
+        if let Some(h) = self.desk.take() {
+            self.shut(h)
+        }
+    }
+    /// Abre un proceso y le cuenta cómo está todo ahora.
+    fn start(&mut self, spec: Spec, options: Vec<String>) -> Host {
+        let before = self.closing.remove(&spec.folder);
+        let host = Host::open(spec, self.dock, before);
+        let art = format!(r#","portada":{}}}"#, scene::json(&self.talk.art.1));
+        for (key, text) in &self.talk.last {
+            host.say(match key.as_str() {
+                "musica" => text.trim_end_matches('}').to_owned() + &art,
+                _ => text.clone(),
+            })
+        }
+        for text in options {
+            host.say(text)
+        }
+        host
+    }
+    /// Abre una ventana para mirar o escribir una escena.
+    pub fn look(&mut self, spec: Spec, options: Vec<String>) {
+        if let Some(h) = self.window.take() {
+            self.shut(h)
+        }
+        self.window = Some(self.start(spec, options))
+    }
+    #[cfg(debug_assertions)]
+    pub fn looking(&self) -> bool {
+        self.shown
+    }
+    /// Espera a que terminen los que se están cerrando. Solo para las pruebas.
+    #[cfg(debug_assertions)]
+    pub fn wait(&mut self) {
+        for (_, work) in std::mem::take(&mut self.closing) {
+            let _ = work.join();
+        }
+    }
+    pub fn stop_looking(&mut self) {
+        self.shown = false;
+        if let Some(h) = self.window.take() {
+            self.shut(h)
+        }
+    }
+    /// Deja la escena como corresponde a lo que se ve ahora.
+    pub fn settle(&mut self, wanted: Option<(Spec, Vec<String>)>, s: &Situation, battery: &str) {
+        let Some((spec, options)) = wanted else {
+            self.close("");
+            return;
+        };
+        if self.broken(&spec.id) {
+            return;
+        }
+        let (paused, slow) = match self.judge.decide(s, battery, Instant::now()) {
+            Want::Closed(why) => return self.close(why),
+            Want::Open { paused, slow } => (paused, slow),
+        };
+        if self.desk.as_ref().is_some_and(|h| h.spec != spec) {
+            self.close("")
+        }
+        if self.desk.is_none() {
+            if self.retry.is_some_and(|t| Instant::now() < t) {
+                return;
+            }
+            // Nada que ver todavía: se abre cuando haga falta.
+            if !paused.is_empty() && paused.iter().all(|p| *p) {
+                return;
+            }
+            self.why = "Abriendo…".into();
+            self.live = false;
+            (self.slow, self.heavy) = (false, None);
+            self.paused = vec![false; paused.len()];
+            self.desk = Some(self.start(spec, options))
+        }
+        let Some(host) = &self.desk else { return };
+        for (i, on) in paused.iter().enumerate() {
+            if self.paused.get(i) != Some(on) {
+                host.say(format!(r#"{{"kind":"pausa","zona":{i},"si":{on}}}"#))
+            }
+        }
+        self.paused = paused;
+        let heavy = self.heavy.is_some_and(|t| t.elapsed() > LONG);
+        if (slow || heavy) != self.slow {
+            // Una vez aliviada se queda así: ir y volver sería peor.
+            if slow || heavy || self.heavy.is_none() {
+                self.slow = slow || heavy;
+                let n = if self.slow { 15 } else { 60 };
+                host.say(format!(r#"{{"kind":"cuadros","n":{n}}}"#))
+            }
+        }
+    }
+    /// Lo que contaron los procesos. Devuelve si hay algo nuevo y un aviso para la persona.
+    pub fn listen(&mut self) -> (bool, Option<String>) {
+        let (mut changed, mut notice) = (false, None);
+        for e in self.window.iter().flat_map(|h| h.events.try_iter()) {
+            match e {
+                Event::Ready(_) => self.shown = true,
+                Event::Ended(_) => changed = true,
+                Event::Line(text) if !text.starts_with('{') => notice = Some(text),
+                _ => {}
+            }
+        }
+        if changed {
+            self.stop_looking()
+        }
+        let Some(host) = &self.desk else {
+            return (changed, notice);
+        };
+        let (id, name) = (host.spec.id.clone(), host.spec.name.clone());
+        for e in host.events.try_iter().collect::<Vec<_>>() {
+            changed = true;
+            match e {
+                Event::Ready(ms) => {
+                    self.live = true;
+                    self.why = format!("En marcha · tardó {:.1} s", ms as f32 / 1000.)
+                }
+                Event::Used(u) => {
+                    self.used.insert(id.clone(), u);
+                    if u.gpu > HEAVY {
+                        let since = *self.heavy.get_or_insert_with(Instant::now);
+                        if since.elapsed() > LONG && !self.slow {
+                            notice = Some(format!(
+                                "«{name}» usaba mucho la placa de video: bajé sus cuadros"
+                            ))
+                        }
+                    } else if !self.slow {
+                        self.heavy = None
+                    }
+                }
+                Event::Line(text) if text.starts_with('{') => {}
+                Event::Line(text) => {
+                    // No es un fallo de la página: reintentar no lo arregla.
+                    self.broken = Some(id.clone());
+                    self.close(&text);
+                    return (true, Some(text));
+                }
+                Event::Ended(code) => {
+                    self.close("");
+                    self.retry = Some(Instant::now() + Duration::from_secs(2));
+                    // Explorer se reinició: no es culpa de la escena.
+                    if code == NO_DESK {
+                        return (true, None);
+                    }
+                    self.crashes.retain(|t| t.elapsed().as_secs() < 60);
+                    self.crashes.push(Instant::now());
+                    if self.crashes.len() >= 3 {
+                        self.broken = Some(id.clone());
+                        self.why = "Falló tres veces y la apagué".into();
+                        notice = Some(format!("La escena «{name}» falló tres veces y la apagué"))
+                    } else {
+                        self.why = match code {
+                            3 => "Dejó de responder",
+                            7 => "Usó demasiada memoria",
+                            _ => "Se cerró sola",
+                        }
+                        .into()
+                    }
+                    return (true, notice);
+                }
+            }
+        }
+        (changed, notice)
+    }
+    fn tell(&mut self, key: &str, text: String) {
+        if let Some(text) = self.talk.put(key, text) {
+            for h in self.desk.iter().chain(&self.window) {
+                h.say(text.clone())
+            }
+        }
+    }
+    pub fn theme(&mut self, t: &crate::Theme, dark: bool) {
+        let [back, fg, accent] = [t.bg, t.fg, t.accent].map(crate::themes::text);
+        self.tell(
+            "tema",
+            format!(
+                r#"{{"kind":"tema","fondo":"{back}","texto":"{fg}","acento":"{accent}","oscuro":{dark}}}"#
+            ),
+        )
+    }
+    pub fn system(&mut self, cpu: u8, memory: u8, battery: Option<u8>) {
+        let battery = battery.map_or("null".into(), |b| b.to_string());
+        self.tell(
+            "sistema",
+            format!(r#"{{"kind":"sistema","cpu":{cpu},"memoria":{memory},"bateria":{battery}}}"#),
+        )
+    }
+    pub fn music(&mut self, s: Option<&crate::media::Session>) {
+        let song = |s: &crate::media::Session| {
+            format!(
+                r#""titulo":{},"artista":{},"sonando":{},"avance":{:.1},"duracion":{:.1}"#,
+                scene::json(&s.title),
+                scene::json(&s.artist),
+                s.playing,
+                s.at(Instant::now()),
+                s.length
+            )
+        };
+        let body = s.map_or(r#""titulo":"","artista":"","sonando":false"#.into(), song);
+        let text = format!(r#"{{"kind":"musica",{body}}}"#);
+        // La imagen solo viaja cuando cambia: el otro lado guarda la última.
+        let cover = s.and_then(|s| s.cover.as_ref());
+        let key = cover.map_or(0, |c| c.key);
+        if self.talk.art.0 == key {
+            return self.tell("musica", text);
+        }
+        let data = cover.and_then(|c| picture(&c.pixels)).unwrap_or_default();
+        let whole = format!(
+            r#"{},"portada":{}}}"#,
+            text.trim_end_matches('}'),
+            scene::json(&data)
+        );
+        self.talk.art = (key, data);
+        self.talk.last.insert("musica".into(), text);
+        for h in self.desk.iter().chain(&self.window) {
+            h.say(whole.clone())
+        }
+    }
+    /// Una opción cambió: se ve en el acto, esté donde esté la escena.
+    pub fn option(&self, scene: &str, id: &str, v: &toml::Value) {
+        for h in self.desk.iter().chain(&self.window) {
+            if h.spec.id == scene {
+                h.say(option(id, v))
+            }
+        }
+    }
+    /// Mirar qué tapa cada ventana cuesta: con dos veces por segundo alcanza.
+    pub fn due(&mut self) -> bool {
+        let due = self.looked.is_none_or(|t| t.elapsed().as_millis() >= 400);
+        if due {
+            self.looked = Some(Instant::now())
+        }
+        due
+    }
+}
+fn option(id: &str, v: &toml::Value) -> String {
+    format!(
+        r#"{{"kind":"opcion","id":{},"value":{}}}"#,
+        scene::json(id),
+        value(v)
+    )
+}
+/// Todas las opciones de una escena, con lo elegido por la persona.
+pub fn options(c: &Scenes, s: &scene::Scene) -> Vec<String> {
+    let list = s.options.iter();
+    list.map(|o| option(&o.id, &c.value(&s.id, o))).collect()
+}
+/// La portada como dato local, para que la página no necesite ningún archivo.
+fn picture(pixels: &[u8]) -> Option<String> {
+    let side = ((pixels.len() / 4) as f64).sqrt() as u32;
+    let mut rgb = Vec::with_capacity(pixels.len() / 4 * 3);
+    for p in pixels.as_chunks::<4>().0 {
+        rgb.extend([p[2], p[1], p[0]])
+    }
+    let mut out = vec![];
+    let mut e = png::Encoder::new(&mut out, side, side);
+    e.set_color(png::ColorType::Rgb);
+    e.write_header().ok()?.write_image_data(&rgb).ok()?;
+    Some(format!("data:image/png;base64,{}", base64(&out)))
+}
+fn base64(data: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for part in data.chunks(3) {
+        let n = part
+            .iter()
+            .chain(&[0, 0])
+            .take(3)
+            .fold(0u32, |n, b| n << 8 | u32::from(*b));
+        for i in 0..4 {
+            let at = (n >> (18 - 6 * i)) as usize & 63;
+            out.push(if i <= part.len() {
+                LETTERS[at] as char
+            } else {
+                '='
+            })
+        }
+    }
+    out
+}
+/// Escrita en el nombre del proceso para la página de diagnóstico y el panel.
+pub fn describe(u: &Use) -> String {
+    format!(
+        "CPU {:.1} % · GPU {:.0} % · {} MB",
+        u.cpu,
+        u.gpu,
+        u.memory >> 20
+    )
+    .replace('.', ",")
+}
+/// Una hora siguiente razonable para agregar un momento del día.
+pub fn next_hour(times: &[crate::library::Moment]) -> String {
+    ["07:00", "13:00", "19:00", "23:00"]
+        .into_iter()
+        .find(|t| !times.iter().any(|m| m.at == *t))
+        .map_or_else(|| ambient::clock(ambient::now()), str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn at(l: i32, t: i32, r: i32, b: i32) -> RECT {
+        RECT {
+            left: l,
+            top: t,
+            right: r,
+            bottom: b,
+        }
+    }
+    #[test]
+    fn covered_area() {
+        let area = [0, 0, 1920, 1080];
+        assert_eq!(cover(area, &[]), 0.);
+        assert!(cover(area, &[at(0, 28, 1920, 1080)]) > 0.95);
+        // Dos mitades tapan todo; superpuestas no se cuentan dos veces.
+        assert_eq!(
+            cover(area, &[at(0, 0, 960, 1080), at(960, 0, 1920, 1080)]),
+            1.
+        );
+        assert_eq!(
+            cover(area, &[at(0, 0, 960, 1080), at(0, 0, 960, 1080)]),
+            0.5
+        );
+        assert_eq!(cover([-1920, 0, 1920, 1080], &[at(0, 0, 1920, 1080)]), 0.);
+    }
+    #[test]
+    fn when_it_rests() {
+        let mut j = Judge::default();
+        let t = Instant::now();
+        let after = |s| t + Duration::from_secs(s);
+        let free = Situation {
+            covered: vec![false, true],
+            ..Default::default()
+        };
+        let open = |p: &[bool], slow| Want::Open {
+            paused: p.into(),
+            slow,
+        };
+        assert_eq!(j.decide(&free, "pause", t), open(&[false, true], false));
+        // Todo tapado: primero se detiene, al minuto se cierra y al verse vuelve.
+        let hidden = Situation {
+            covered: vec![true, true],
+            ..Default::default()
+        };
+        assert_eq!(
+            j.decide(&hidden, "pause", after(1)),
+            open(&[true, true], false)
+        );
+        assert_eq!(
+            j.decide(&hidden, "pause", after(60)),
+            open(&[true, true], false)
+        );
+        assert!(matches!(
+            j.decide(&hidden, "pause", after(62)),
+            Want::Closed(_)
+        ));
+        assert_eq!(
+            j.decide(&free, "pause", after(63)),
+            open(&[false, true], false)
+        );
+        // Destaparse un momento vuelve a empezar la cuenta.
+        assert_eq!(
+            j.decide(&hidden, "pause", after(64)),
+            open(&[true, true], false)
+        );
+        assert_eq!(
+            j.decide(&hidden, "pause", after(120)),
+            open(&[true, true], false)
+        );
+        for s in [
+            Situation {
+                full: true,
+                ..free.clone()
+            },
+            Situation {
+                saver: true,
+                ..free.clone()
+            },
+            Situation {
+                remote: true,
+                ..free.clone()
+            },
+        ] {
+            assert!(matches!(j.decide(&s, "run", after(130)), Want::Closed(_)));
+            assert_eq!(
+                j.decide(&free, "run", after(131)),
+                open(&[false, true], false)
+            );
+        }
+        let unplugged = Situation {
+            battery: true,
+            ..free
+        };
+        assert_eq!(
+            j.decide(&unplugged, "run", after(140)),
+            open(&[false, true], false)
+        );
+        assert_eq!(
+            j.decide(&unplugged, "slow", after(140)),
+            open(&[false, true], true)
+        );
+        assert_eq!(
+            j.decide(&unplugged, "pause", after(141)),
+            open(&[true, true], false)
+        );
+        assert!(matches!(
+            j.decide(&unplugged, "pause", after(210)),
+            Want::Closed(_)
+        ));
+    }
+    #[test]
+    fn factory_scenes_are_valid() {
+        let dir = std::env::temp_dir().join(format!("veil-fabrica-{}", std::process::id()));
+        unpack(&dir);
+        for (id, files) in FACTORY {
+            let s = scene::Scene::read(&dir.join(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert_eq!(s.id, *id);
+            // Pasan por el mismo control que las de un tercero.
+            let gone = |old: &Path| std::fs::remove_dir_all(old).is_ok();
+            scene::import(&dir.join(id), &dir, &[], gone).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let page = std::str::from_utf8(files[1].1).unwrap();
+            for word in ["http://", "https://", "innerHTML = m.", "src=\"//"] {
+                let clean = page.replace("http://www.w3.org/2000/svg", "");
+                assert!(!clean.contains(word), "{id}: {word}");
+            }
+            assert!(page.contains("veil.quieto") || *id == "reloj", "{id}");
+        }
+        let c = Scenes::default();
+        let rain = scene::Scene::read(&dir.join("lluvia")).unwrap();
+        assert_eq!(c.value("lluvia", &rain.options[1]).as_float(), Some(55.));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn new_scenes_from_the_template() {
+        let dir = std::env::temp_dir().join(format!("veil-nueva-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let ids = [0; 2].map(|_| create(&dir).unwrap().scene.id);
+        assert_eq!(ids, ["mi-escena", "mi-escena-2"]);
+        assert_eq!(scene::list(&dir).len(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn small_parts() {
+        for (data, text) in [
+            (&b""[..], ""),
+            (b"V", "Vg=="),
+            (b"VE", "VkU="),
+            (b"VEIL", "VkVJTA=="),
+        ] {
+            assert_eq!(base64(data), text);
+        }
+        assert_eq!(
+            engine("pid_812_luid_0x0_phys_0_eng_0_engtype_3D")
+                .unwrap()
+                .0,
+            812
+        );
+        assert!(engine("_Total").is_none());
+        let art = picture(&[10, 20, 30, 255].repeat(16)).unwrap();
+        assert!(art.starts_with("data:image/png;base64,iVBOR"));
+        let mut talk = Talk::default();
+        assert!(talk.put("tema", "a".into()).is_some());
+        assert!(talk.put("tema", "a".into()).is_none());
+    }
+}

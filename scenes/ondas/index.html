@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Ondas</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#10151f}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c'), g = canvas.getContext('2d')
+const o = { forma: 'barras', altura: 60 }, theme = { fondo: '#10151f', acento: '#8fb8ff', texto: '#fff', oscuro: true }
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const N = 32, now = new Float32Array(N), goal = new Float32Array(N)
+let w = 0, h = 0, heard = 0, last = 0, awake = false
+function size() {
+  const k = Math.min(devicePixelRatio, 2)
+  w = innerWidth; h = innerHeight; canvas.width = w * k; canvas.height = h * k
+  g.setTransform(k, 0, 0, k, 0, 0); wake()
+}
+const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('')
+function draw(time) {
+  const dt = Math.min(time - last, 100) / 1000; last = time
+  let moving = 0
+  for (let i = 0; i < N; i++) {
+    // Sin sonido queda una respiración baja, para que no parezca roto.
+    const rest = .05 + .035 * Math.sin(i * .55 + (still ? 0 : time / 1400))
+    const to = Math.max(goal[i], rest)
+    now[i] += (to - now[i]) * Math.min(1, dt * (to > now[i] ? 22 : 7))
+    moving = Math.max(moving, goal[i])
+  }
+  const back = g.createLinearGradient(0, 0, 0, h)
+  back.addColorStop(0, mix(theme.fondo, '#000000', theme.oscuro ? .35 : .04)); back.addColorStop(1, mix(theme.fondo, theme.acento, .2))
+  g.fillStyle = back; g.fillRect(0, 0, w, h)
+  const tall = h * o.altura / 100, paint = g.createLinearGradient(0, h / 2 - tall / 2, 0, h / 2 + tall / 2)
+  paint.addColorStop(0, theme.acento); paint.addColorStop(.5, mix(theme.acento, '#ffffff', .35)); paint.addColorStop(1, theme.acento)
+  g.fillStyle = g.strokeStyle = paint
+  if (o.forma === 'barras') {
+    const step = Math.min(w * .8, h * 1.9) / (N * 2), wide = step * .56, x0 = w / 2
+    for (let i = 0; i < N; i++) for (const side of [-1, 1]) {
+      const v = Math.max(wide, now[i] * tall), x = x0 + side * (i + .5) * step
+      g.globalAlpha = 1 - i / N * .55
+      g.beginPath(); g.roundRect(x - wide / 2, h / 2 - v / 2, wide, v, wide / 2); g.fill()
+    }
+  } else if (o.forma === 'circulo') {
+    const r = Math.min(w, h) * .2, all = N * 2
+    g.lineCap = 'round'; g.lineWidth = r * .055
+    for (let i = 0; i < all; i++) {
+      const v = now[i < N ? i : all - 1 - i], a = i / all * 6.2832 - 1.5708 + (still ? 0 : time / 40000)
+      const far = r + 4 + v * tall * .42
+      g.globalAlpha = .55 + v * .45
+      g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r); g.lineTo(w / 2 + Math.cos(a) * far, h / 2 + Math.sin(a) * far); g.stroke()
+    }
+  } else {
+    for (const [side, alpha] of [[-1, .95], [1, .35]]) {
+      g.globalAlpha = alpha; g.beginPath(); g.moveTo(0, h / 2)
+      let x = 0, y = h / 2
+      for (let i = 0; i < N; i++) {
+        const nx = (i + .5) / N * w, ny = h / 2 + side * now[i] * tall / 2
+        g.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2); x = nx; y = ny
+      }
+      g.lineTo(w, h / 2); g.closePath(); g.fill()
+    }
+  }
+  g.globalAlpha = 1
+  if (time - heard > 400) goal.fill(0)
+  if (!still) requestAnimationFrame(draw); else awake = false
+}
+const wake = () => { if (!awake) { awake = true; requestAnimationFrame(draw) } }
+veil.on('ritmo', m => { goal.set(m.bandas); heard = performance.now(); if (still) wake() })
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+veil.on('tema', t => { Object.assign(theme, t); wake() })
+addEventListener('resize', size); size()
+</script></html>

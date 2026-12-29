@@ -1,0 +1,59 @@
+# Ayuda de VEIL
+
+## Quiero volver a la barra de Windows
+
+VEIL no toca tu barra de Windows hasta que elijas ocultarla. Para recuperarla, cualquiera de estas:
+
+1. **Ctrl + Alt + Mayús + T**. Funciona aunque VEIL no responda.
+2. Clic derecho en la flor → **Barra → Volver a mostrarla**.
+3. Doble clic en `Restaurar barra.cmd`, en la carpeta del programa.
+4. Salir de VEIL: la barra vuelve sola.
+
+Si VEIL se cierra por un error, un segundo proceso devuelve la barra enseguida. Si se cierran los dos a la vez, vuelve al abrir VEIL o con `Restaurar barra.cmd`.
+
+Si la barra se oculta sola y no lo querés: Configuración de Windows → Personalización → Barra de tareas → Comportamientos → **Ocultar automáticamente la barra de tareas**.
+
+## Dónde están mis datos
+
+| Copia | Programa | Ajustes y datos |
+|---|---|---|
+| Instalada | `%LOCALAPPDATA%\Programs\VEIL` | `%LOCALAPPDATA%\VEIL` |
+| Portable | La carpeta donde la descomprimiste | La misma carpeta |
+
+Pegá esa ruta en el Explorador para abrirla.
+
+| Archivo o carpeta | Qué guarda |
+|---|---|
+| `config.toml` | Todos tus ajustes |
+| `copias` | Versiones anteriores de tus ajustes |
+| `temas`, `perfiles`, `escenas`, `iconos` | Lo que creaste o agregaste |
+| `notas` | Notas y tareas de los widgets, en texto común |
+| `uso.toml` | Qué aplicaciones abrís más, para ordenar el buscador |
+| `cache` | Miniaturas y listas que se pueden volver a hacer |
+| `veil.log` | Fallos, si los hubo |
+
+Nada sale de tu equipo: VEIL no tiene cuenta ni envía estadísticas. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
+
+## Algo falla
+
+- **No abre.** Abrilo de nuevo desde el menú Inicio. Al segundo fallo en un minuto entra en modo seguro, con los ajustes de fábrica y sin tocar los tuyos. Al tercero deja de intentarlo.
+- **Un cambio quedó mal.** `Ctrl + Z` en Personalización. Si el archivo de ajustes se dañó, la flor muestra **!**: pulsala para recuperar la última copia válida.
+- **La flor muestra ! después de actualizar Windows.** Una parte de Windows cambió y VEIL dejó de usarla. En **Personalización → Avanzado** dice cuál es y qué usa en su lugar.
+- **No aparece la música, los avisos o la bandeja.** Revisá su interruptor en **Personalización → Privacidad**. Algunas aplicaciones no publican lo que reproducen.
+- **Quiero contarle a alguien qué pasó.** **Avanzado → Diagnóstico** muestra el texto antes de copiarlo. Nada se envía solo.
+- **Quiero empezar de cero.** Salí de VEIL y cambiale el nombre a `config.toml`. Al abrir vuelve la bienvenida.
+
+## Usarlo con teclado o con lector de pantalla
+
+- **Ctrl + Alt + F6** entra en la barra. Otra vez, o Tab, pasa al dock. Flechas para moverte, Enter para usar, la tecla Menú para sus opciones y Esc para volver a tu ventana.
+- **Ctrl + Alt + O** abre el buscador. Escribí y elegí con las flechas.
+- **Tab** recorre los controles de un panel. Un deslizador se cambia con sus botones − y +, o escribiendo el número.
+- **Ctrl + Alt + /** muestra todos los atajos. Podés cambiarlos en **Personalización → Atajos**.
+- El tamaño del texto está en **Personalización → Apariencia**. VEIL respeta el contraste alto, los efectos de animación y la transparencia de Windows.
+
+## Actualizar y quitar
+
+- **Actualizar:** abrí el instalador nuevo encima. Tus ajustes se conservan. En la portable, reemplazá `veil.exe` y `veil-scene.exe` con VEIL cerrado.
+- **Quitar:** Configuración de Windows → Aplicaciones → Aplicaciones instaladas → VEIL. Primero vuelve la barra de Windows. Tus ajustes se conservan si no decís lo contrario. La portable se quita borrando su carpeta después de salir de VEIL.
+
+VEIL no está firmado. Si lo descargaste, Windows puede avisar que no reconoce el programa: comprobá que el archivo coincida con `SHA256.txt`.

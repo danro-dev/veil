@@ -5,22 +5,33 @@ use crate::{
 };
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 type Snapshot = (Vec<Entry>, Status);
+/// Anclados, si se agrupan, ventana activa y si hace falta medir CPU y memoria.
+type Request = (Vec<Entry>, bool, isize, bool);
 pub struct Sampler {
-    request: SyncSender<(Vec<Entry>, bool, isize)>,
+    request: SyncSender<Request>,
     samples: Receiver<Snapshot>,
 }
 impl Sampler {
-    pub fn new() -> Self {
-        let (request, work) = sync_channel::<(Vec<Entry>, bool, isize)>(1);
+    pub fn new(dock: isize) -> Self {
+        let (request, work) = sync_channel::<Request>(1);
         let (out, samples) = sync_channel(1);
         std::thread::spawn(move || {
             use windows::Win32::System::Com::*;
             let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-            while let Ok((pins, group, hwnd)) = work.recv() {
-                let snapshot = (shell::running(&pins, group), Status::read(hwnd));
+            let mut meter = crate::system::Meter::default();
+            while let Ok((pins, group, hwnd, load)) = work.recv() {
+                if crate::events::paused() {
+                    continue;
+                }
+                let mut status = Status::read(hwnd);
+                if load {
+                    (status.cpu, status.memory) = meter.read()
+                }
+                let snapshot = (shell::running(&pins, group), status);
                 if out.send(snapshot).is_err() {
                     break;
                 }
+                crate::events::ready(dock);
             }
             if initialized {
                 unsafe { CoUninitialize() }
@@ -28,8 +39,8 @@ impl Sampler {
         });
         Self { request, samples }
     }
-    pub fn sample(&self, pins: &[Entry], group: bool, active: isize) {
-        let _ = self.request.try_send((pins.to_vec(), group, active));
+    pub fn sample(&self, pins: &[Entry], group: bool, active: isize, load: bool) {
+        let _ = self.request.try_send((pins.to_vec(), group, active, load));
     }
     pub fn take(&self) -> Option<Snapshot> {
         self.samples.try_recv().ok()

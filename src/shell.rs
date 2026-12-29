@@ -15,7 +15,10 @@ use windows_sys::Win32::{
     },
     Storage::Packaging::Appx::GetApplicationUserModelId,
     System::{Registry::*, Threading::*},
-    UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
+    UI::{
+        Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
+        WindowsAndMessaging::*,
+    },
 };
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -96,6 +99,16 @@ fn records(mut bytes: &[u8]) -> Vec<&[u8]> {
     }
     out
 }
+/// Los anclados tienen la forma que VEIL conoce y al menos uno se reconoce.
+pub fn sound(data: &[u8]) -> bool {
+    let found = records(data);
+    let read: usize = found.iter().map(|r| r.len() + 5).sum();
+    let known = |r: &&[u8]| {
+        let parts = decoded(r);
+        parts.iter().any(|s| s.to_lowercase().contains(".lnk")) || package(&parts).is_some()
+    };
+    data.get(read..) == Some(&[255]) && (found.is_empty() || found.iter().any(known))
+}
 fn decoded(data: &[u8]) -> [String; 2] {
     [0, 1].map(|offset| {
         String::from_utf16_lossy(
@@ -132,7 +145,7 @@ pub fn links(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
         }
     }
 }
-fn target(path: &str) -> Option<String> {
+pub fn target(path: &str) -> Option<String> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         let file: IPersistFile = link.cast().ok()?;
@@ -147,7 +160,7 @@ pub fn item(s: &str) -> Option<IShellItem> {
     unsafe { SHCreateItemFromParsingName(PCWSTR(wide(s).as_ptr()), None).ok() }
 }
 fn app_id(id: String) -> Option<Entry> {
-    let path = format!("shell:AppsFolder\\{id}");
+    let path = format!("{}{id}", crate::apps::STORE);
     let obj = item(&path)?;
     let name = unsafe {
         let raw = obj.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
@@ -170,7 +183,25 @@ pub fn stem(path: &str) -> String {
         .to_string_lossy()
         .into_owned()
 }
-pub fn shortcut(path: String) -> Entry {
+/// Entrada de algo fijado. Una aplicación empaquetada se reconoce por su identificador, igual que
+/// sus ventanas.
+pub fn pinned(path: &str) -> Entry {
+    if let Some(own) = crate::extras::entry(path) {
+        return own;
+    }
+    match crate::apps::packaged(path) {
+        Some(id) => app_id(id.into()).unwrap_or_else(|| Entry {
+            // Desinstalada: queda a la vista para poder quitarla.
+            name: id.split(['_', '!']).next().unwrap_or(id).into(),
+            path: path.into(),
+            key: id.to_lowercase(),
+            pinned: true,
+            ..Default::default()
+        }),
+        None => shortcut(path.into()),
+    }
+}
+fn shortcut(path: String) -> Entry {
     let key = if path.to_lowercase().ends_with(".lnk") {
         target(&path)
     } else {
@@ -221,7 +252,11 @@ pub fn pins(data: &[u8], extra: &[String]) -> Vec<Entry> {
     }
     for path in extra {
         if !apps.iter().any(|e| e.path == *path) {
-            apps.push(shortcut(path.clone()))
+            let own = pinned(path);
+            // Windows guarda la misma empaquetada con otra ruta.
+            if !apps.iter().any(|e| e.key == own.key && e.name == own.name) {
+                apps.push(own)
+            }
         }
     }
     apps
@@ -235,6 +270,43 @@ pub fn bitmap(path: &str) -> Option<*mut std::ffi::c_void> {
             .GetImage(size, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)
             .ok()
             .map(|b| b.0)
+    }
+}
+/// Vista de un archivo como la hace el explorador: medida y píxeles BGRA.
+pub fn thumbnail(path: &str, side: i32) -> Option<([i32; 2], Vec<u8>)> {
+    let factory: IShellItemImageFactory = item(path)?.cast().ok()?;
+    let size = windows::Win32::Foundation::SIZE { cx: side, cy: side };
+    let bitmap = unsafe {
+        factory
+            .GetImage(size, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK)
+            .ok()?
+    };
+    crate::draw::read_bitmap(bitmap.0)
+}
+pub fn class(h: HWND) -> String {
+    let mut text = [0; 64];
+    unsafe { GetClassNameW(h, text.as_mut_ptr(), 64) };
+    string(&text)
+}
+pub fn program(pid: u32) -> String {
+    identity(pid).map(|i| i.0).unwrap_or_default()
+}
+/// Marco visible de una ventana, sin el borde invisible de Windows. Nada si no estorba:
+/// minimizada, en otro escritorio virtual o una capa que deja pasar los clics.
+pub fn frame(id: WindowId) -> Option<RECT> {
+    let h = id.hwnd as HWND;
+    let (mut hidden, mut r) = (0u32, RECT::default());
+    unsafe {
+        if IsWindowVisible(h) == 0
+            || IsIconic(h) != 0
+            || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT != 0
+        {
+            return None;
+        }
+        DwmGetWindowAttribute(h, 14, (&mut hidden as *mut u32).cast(), 4);
+        let size = std::mem::size_of::<RECT>() as u32;
+        let ok = DwmGetWindowAttribute(h, 9, (&mut r as *mut RECT).cast(), size) == 0;
+        (hidden == 0 && ok).then_some(r)
     }
 }
 unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
@@ -263,21 +335,10 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
     if hidden != 0 {
         return 1;
     }
-    let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-    if handle.is_null() {
+    let Some((path, pack)) = identity(pid) else {
         return 1;
-    }
-    let mut buf = [0; 2048];
-    let mut n = 2048;
-    let valid = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut n);
-    let mut app_id = [0; 256];
-    let mut len = 256;
-    let packaged = GetApplicationUserModelId(handle, &mut len, app_id.as_mut_ptr()) == 0;
-    CloseHandle(handle);
-    if valid == 0 {
-        return 1;
-    }
-    let path = string(&buf);
+    };
+
     let name = stem(&path);
     if matches!(
         name.to_lowercase().as_str(),
@@ -300,11 +361,7 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
         }
     }
     let apps = &mut *(param as *mut Vec<Entry>);
-    let key = if packaged {
-        string(&app_id).to_lowercase()
-    } else {
-        path.to_lowercase()
-    };
+    let key = pack.as_ref().unwrap_or(&path).to_lowercase();
     let win = Window {
         id,
         title: string(&title),
@@ -327,8 +384,19 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
     }
     1
 }
+/// «Privacidad» la apaga: entonces no se piden la lista, los títulos ni los programas.
+static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+pub fn see(windows: bool) {
+    SEEN.store(windows, std::sync::atomic::Ordering::Relaxed)
+}
+pub fn seen() -> bool {
+    SEEN.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub fn running(pins: &[Entry], group: bool) -> Vec<Entry> {
     let mut apps = pins.to_vec();
+    if !seen() {
+        return apps;
+    }
     unsafe {
         EnumWindows(Some(collect), (&mut apps as *mut Vec<Entry>) as isize);
     }
@@ -386,7 +454,18 @@ fn separate_windows() {
 pub fn launch(path: &str) {
     execute(path, false)
 }
+/// Abre fuera del hilo de la interfaz: la Shell puede tardar y congelaría la animación.
 pub fn execute(path: &str, elevated: bool) {
+    let path = path.to_string();
+    std::thread::spawn(move || unsafe {
+        let ready = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        open(&path, elevated);
+        if ready {
+            CoUninitialize()
+        }
+    });
+}
+fn open(path: &str, elevated: bool) {
     unsafe {
         let verb = wide("runas");
         let file = if matches!(path, "explorer.exe" | "calc.exe" | "notepad.exe") {
@@ -399,16 +478,18 @@ pub fn execute(path: &str, elevated: bool) {
         } else {
             path.to_string()
         };
-        if ShellExecuteW(
-            null_mut(),
-            if elevated { verb.as_ptr() } else { null() },
-            wide(&file).as_ptr(),
-            null(),
-            null(),
-            SW_SHOWNORMAL,
-        ) as usize
-            <= 32
-        {
+        let file = wide(&file);
+        // NOASYNC: este hilo termina enseguida y no tiene bucle de mensajes.
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: if elevated { verb.as_ptr() } else { null() },
+            lpFile: file.as_ptr(),
+            nShow: SW_SHOWNORMAL,
+            ..Default::default()
+        };
+        // Cancelar el aviso de administrador es una decisión, no un error.
+        if ShellExecuteExW(&mut info) == 0 && GetLastError() != ERROR_CANCELLED {
             MessageBoxW(
                 null_mut(),
                 wide("Windows no pudo abrir este elemento.").as_ptr(),
@@ -494,4 +575,25 @@ fn malformed_records() {
         package(&["abc_test!App".into(), String::new()]).unwrap(),
         "abc_test!App"
     );
+}
+
+pub fn identity(pid: u32) -> Option<(String, Option<String>)> {
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buf = [0; 2048];
+        let mut n = 2048;
+        let valid = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut n);
+        let mut app_id = [0; 256];
+        let mut len = 256;
+        let packaged = GetApplicationUserModelId(handle, &mut len, app_id.as_mut_ptr()) == 0;
+        CloseHandle(handle);
+        if valid == 0 {
+            return None;
+        }
+        let path = string(&buf);
+        Some((path, packaged.then(|| string(&app_id))))
+    }
 }

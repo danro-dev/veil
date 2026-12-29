@@ -9,3 +9,15 @@ preview.png
 veil.local.toml
 /config.toml
 /veil.taskbar.state
+/veil.taskbar.auto
+/compatibilidad.toml
+/bienvenida.toml
+
+/config.nuevo.toml
+/copias/
+/cache/
+/medicion.toml
+/uso.toml
+/arranques.toml
+/notas/
+/VEIL reposo.scr

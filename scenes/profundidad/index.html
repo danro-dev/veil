@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Profundidad</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#16203a}
+div{position:absolute;inset:-6%;background-size:cover;background-position:center bottom;will-change:transform}</style>
+<div></div><div></div><div></div><div></div>
+<script>
+const layers = [...document.querySelectorAll('div')], own = ['', '', '', '']
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+// Sin capas propias: un valle al amanecer, dibujado acá.
+const ridge = (seed, base, tall, color, trees) => {
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  let d = `M0 1080V${base}`, tops = ''
+  const a = r() * 6, b = r() * 6
+  for (let x = 0; x <= 1920; x += 20) {
+    const y = base - tall * (.5 + .3 * Math.sin(x / 310 + a) + .2 * Math.sin(x / 117 + b)) - r() * tall * .05
+    d += `L${x} ${y.toFixed(1)}`
+    if (trees && r() > .35) {
+      const h = trees * (.6 + r()), w = h * .3
+      tops += `M${x - w} ${y + 8}L${x} ${y - h}L${x + w} ${y + 8}Z`
+    }
+  }
+  return `<path fill="${color}" d="${d}V1080Z${tops}"/>`
+}
+const svg = body => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice">${body}</svg>`)}")`
+const drawn = [
+  svg('<defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#1b2a52"/><stop offset=".45" stop-color="#7a5f8d"/><stop offset=".72" stop-color="#f2a07b"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient><radialGradient id="b"><stop stop-color="#fff3d6"/><stop offset=".25" stop-color="#ffe0a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffc98a" stop-opacity="0"/></radialGradient></defs><rect width="1920" height="1080" fill="url(#a)"/><circle cx="1240" cy="620" r="330" fill="url(#b)"/>'),
+  svg(ridge(5, 760, 260, '#a3748a') + ridge(9, 820, 200, '#7d5f84')),
+  svg(ridge(21, 900, 210, '#4d4570', 26)),
+  svg(ridge(33, 1010, 170, '#1d1f3b', 74))
+]
+const depth = [.12, .35, .65, 1.1]
+let force = 50, goal = [0, 0], now = [0, 0], running = false
+function show() { layers.forEach((l, i) => l.style.backgroundImage = own[i] ? `url("${own[i]}")` : own.some(Boolean) ? 'none' : drawn[i]) }
+function draw() {
+  let far = 0
+  for (const i of [0, 1]) { const d = goal[i] - now[i]; now[i] += d * .08; far = Math.max(far, Math.abs(d)) }
+  layers.forEach((l, i) => {
+    const k = depth[i] * force * .9
+    l.style.transform = `translate3d(${-now[0] * k}px,${-now[1] * k * .5}px,0)`
+  })
+  // Quieto el puntero, no se dibuja nada.
+  running = far > .0005
+  if (running) requestAnimationFrame(draw)
+}
+const wake = () => { if (!running) { running = true; requestAnimationFrame(draw) } }
+addEventListener('pointermove', e => { if (!still) { goal = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; wake() } })
+document.addEventListener('pointerleave', () => { goal = [0, 0]; wake() })
+veil.on('opcion', m => {
+  if (m.id === 'fuerza') { force = m.value; wake() } else { own[m.id.slice(4) - 1] = m.value; show() }
+})
+show()
+</script></html>

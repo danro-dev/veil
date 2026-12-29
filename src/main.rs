@@ -1,28 +1,98 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod adjust;
+mod ambient;
 mod appbar;
+mod apps;
+mod audio;
+mod backdrop;
 mod bar;
+mod brand;
+mod calc;
+mod catalog;
 #[cfg(debug_assertions)]
 mod check;
+mod clips;
+mod compat;
+mod config;
+mod control;
+mod corners;
+mod desk;
+mod dialogs;
 mod dock;
+mod dodge;
 mod drag;
 mod draw;
+mod dress;
+mod editor;
+mod events;
+mod extras;
+mod files;
+mod glass;
+mod hints;
 mod hotkey;
+mod icons;
+mod job;
+mod knob;
+mod launcher;
+mod leave;
+mod library;
+mod light;
+mod measure;
+mod media;
+mod menu;
+mod menus;
+mod mixer;
+mod modules;
 mod monitor;
+mod motion;
+mod notices;
+mod osd;
 mod overview;
 mod panel;
+mod paths;
 mod peek;
+mod picker;
+mod privacy;
+mod profiles;
+mod quick;
+mod quiet;
+mod rank;
+mod reach;
+mod reader;
+mod recent;
+mod recovery;
+mod rest;
+mod rules;
+mod scene;
 mod search;
+mod setup;
+mod shade;
 mod shell;
+mod short;
+#[cfg(debug_assertions)]
+mod shots;
+mod spaces;
+mod stage;
 mod system;
 mod taskbar;
 mod theme;
+mod themes;
 mod tray;
+mod uia;
+mod view;
+mod wallpaper;
+mod welcome;
 mod wifi;
-use dock::{Hit, Layout, Motion};
+use compat::Part;
+use dock::{Edge, Hit, Layout, Motion};
+use dodge::{Dodge, Scene};
 use draw::{Cache, Canvas};
-use overview::{Overview, Target};
-use panel::{Action, Page, Panel};
-use search::{Scope, SCOPES};
+use glass::Shape;
+use knob::Knob;
+use modules::Module;
+use motion::Presence;
+use overview::Overview;
+use panel::{section, Action, Page, Panel, Pick, View};
 use shell::{wide, Entry, WindowId};
 use std::{
     ptr::{null, null_mut},
@@ -30,10 +100,12 @@ use std::{
 };
 use theme::{Config, Theme};
 use windows_sys::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, DISPLAY_DEVICEW,
+    HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::{
     Foundation::*,
+    Media::{timeBeginPeriod, timeEndPeriod},
     System::{Com::CoInitializeEx, LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
@@ -93,11 +165,69 @@ fn displays() -> Vec<Display> {
     }
     list
 }
+#[test]
+fn neighbours_share_an_edge() {
+    let at = |left, top| Display {
+        id: 0,
+        work: RECT::default(),
+        bounds: RECT {
+            left,
+            top,
+            right: left + 1920,
+            bottom: top + 1080,
+        },
+        scale: 1.,
+    };
+    // Uno a la izquierda, corrido hacia abajo, y otro que apenas toca una esquina.
+    let screens = [at(0, 0), at(-1920, 400), at(1920, 1080)];
+    let own = screens[0].bounds;
+    assert!(shared(Edge::Left, own, &screens));
+    for edge in [Edge::Right, Edge::Top, Edge::Bottom] {
+        assert!(!shared(edge, own, &screens), "{edge:?}")
+    }
+}
+/// Si del otro lado de un borde sigue otro monitor.
+fn shared(edge: Edge, bounds: RECT, screens: &[Display]) -> bool {
+    let own = edge.flat_rect(bounds);
+    screens
+        .iter()
+        .map(|d| edge.flat_rect(d.bounds))
+        .any(|r| r.top == own.bottom && r.left.max(own.left) < r.right.min(own.right))
+}
 fn display(index: usize) -> Display {
     let list = displays();
     *list.get(index).unwrap_or(&list[0])
 }
+/// Identificador estable de un monitor: no cambia al reconectarlo ni al reordenar pantallas.
+fn monitor_key(id: isize) -> String {
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+    unsafe {
+        let data = (&mut info as *mut MONITORINFOEXW).cast();
+        if GetMonitorInfoW(id as HMONITOR, data) == 0 {
+            return String::new();
+        }
+        let mut device = DISPLAY_DEVICEW {
+            cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
+            ..Default::default()
+        };
+        let name = info.szDevice.as_ptr();
+        if EnumDisplayDevicesW(name, 0, &mut device, EDD_GET_DEVICE_INTERFACE_NAME) != 0
+            && device.DeviceID[0] != 0
+        {
+            return shell::string(&device.DeviceID);
+        }
+    }
+    shell::string(&info.szDevice)
+}
+fn monitor_at(p: POINT) -> isize {
+    unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) as isize }
+}
 fn cursor() -> POINT {
+    #[cfg(debug_assertions)]
+    if let Some(p) = check::pointer() {
+        return p;
+    }
     let mut p = POINT::default();
     unsafe {
         GetCursorPos(&mut p);
@@ -105,6 +235,10 @@ fn cursor() -> POINT {
     p
 }
 fn active() -> isize {
+    #[cfg(debug_assertions)]
+    if let Some(h) = check::front() {
+        return h;
+    }
     unsafe { GetForegroundWindow() as isize }
 }
 fn window(title: &str, interactive: bool, layered: bool) -> HWND {
@@ -116,7 +250,12 @@ fn window(title: &str, interactive: bool, layered: bool) -> HWND {
         let hwnd = CreateWindowExW(
             flags,
             wide("VeilNative").as_ptr(),
-            wide(title).as_ptr(),
+            wide(&if paths::isolated() {
+                format!("{title} · prueba")
+            } else {
+                title.to_owned()
+            })
+            .as_ptr(),
             WS_POPUP,
             0,
             0,
@@ -131,18 +270,77 @@ fn window(title: &str, interactive: bool, layered: bool) -> HWND {
         hwnd
     }
 }
+/// Ventana solo visual: los clics llegan a lo que haya debajo.
+fn overlay(title: &str) -> HWND {
+    let h = window(title, false, true);
+    unsafe {
+        let style = GetWindowLongW(h, GWL_EXSTYLE) | WS_EX_TRANSPARENT as i32;
+        SetWindowLongW(h, GWL_EXSTYLE, style);
+    }
+    h
+}
+/// La franja recibe clics; la curva cuelga sobre las ventanas y no puede taparlas.
+fn present_bar(canvas: &Canvas, m: &bar::Metrics, [bar, fold]: [HWND; 2], x: i32, y: i32) {
+    let face = m.face();
+    let (part, shape) = m.outline(canvas.w);
+    glass::place(bar, [x, y, canvas.w, canvas.h], part, shape, 255);
+    canvas.present_rows(bar, x, y, 0..face, 255);
+    if canvas.h > face {
+        canvas.present_rows(fold, x, y + face, face..canvas.h, 255)
+    }
+}
+fn show_bar(m: &bar::Metrics, [bar, fold]: [HWND; 2], show: bool) {
+    visible(bar, show);
+    visible(fold, show && m.surface() > m.face());
+}
+/// Vuelve a poner una ventana por encima de las demás de VEIL.
+fn raise(h: HWND) {
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    unsafe {
+        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, flags);
+    }
+}
+/// Pide el aviso de salida del ratón.
+fn track_leave(h: HWND) {
+    let mut tr = TRACKMOUSEEVENT {
+        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: h,
+        dwHoverTime: 0,
+    };
+    unsafe {
+        TrackMouseEvent(&mut tr);
+    }
+}
 fn visible(h: HWND, show: bool) {
     unsafe {
         if (IsWindowVisible(h) != 0) != show {
             ShowWindow(h, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
         }
     }
+    glass::show(h, show);
+}
+/// Enciende o apaga cristal y sombra según la configuración. Devuelve si hay cristal.
+fn surfaces(c: &Config) -> bool {
+    shade::refresh(c.shadow);
+    glass::refresh(c.blur)
+}
+/// El aspecto anterior de dock, barra y panel mientras se funde con el nuevo.
+struct Fade {
+    start: Instant,
+    old: [Vec<u8>; 3],
+}
+impl Fade {
+    const TIME: f32 = 0.17;
+    fn left(&self) -> f32 {
+        (1. - self.start.elapsed().as_secs_f32() / Self::TIME).max(0.)
+    }
 }
 fn pins(c: &Config, data: &[u8]) -> Vec<Entry> {
     let mut p = if c.sync_taskbar {
         shell::pins(data, &c.pinned)
     } else {
-        c.pinned.iter().cloned().map(shell::shortcut).collect()
+        c.pinned.iter().map(|p| shell::pinned(p)).collect()
     };
     p.retain(|a| !c.hidden.contains(&a.path));
     p.sort_by_key(|a| {
@@ -158,36 +356,111 @@ fn stamp(path: &str) -> Option<std::time::SystemTime> {
 }
 struct Ui {
     guard: Option<taskbar::Guard>,
+    /// Si las partes de Windows que usa VEIL siguen como las conoce.
+    compat: compat::Compat,
+    welcome: welcome::Welcome,
+    player: Option<media::Player>,
+    /// Borrado en curso: lo que no se pudo borrar.
+    wiped: Option<privacy::Wiped>,
+    media: media::State,
+    #[cfg(debug_assertions)]
+    music_paints: u64,
+    music_visible: bool,
+    media_in: motion::Presence,
+    last_music: Option<media::Session>,
     sampler: Option<monitor::Sampler>,
     bounds: RECT,
+    menu: menu::Menu,
     hint: HWND,
     hint_canvas: Canvas,
-    hovering: Option<(HWND, Action, Instant)>,
-    bar_pressed: Option<(HWND, Action)>,
+    hovering: Option<(hints::Spot, Instant)>,
+    /// Ventana, control y botón que se apretó. Un control de −1 es el fondo.
+    bar_pressed: Option<(HWND, i32, u32)>,
+    editor: Option<editor::Editor>,
+    history: config::History,
+    /// Última medida cambiada con la rueda o el teclado: una ráfaga se deshace junta.
+    nudged: Option<(Knob, Instant)>,
+    /// Identificador del monitor del dock y de la barra principal.
+    screen: (isize, String),
     targets: bar::Targets,
     networks: Option<std::sync::mpsc::Receiver<wifi::Networks>>,
     panel_screen: Option<isize>,
     panel_anchor: i32,
+    panel_scale: f32,
+    /// Desde dónde llega el panel: arriba si cuelga de la barra, abajo si sale del dock.
+    panel_from: [i32; 2],
+    dock_in: Presence,
+    panel_in: Presence,
+    view_in: Presence,
+    hint_in: Presence,
+    hint_at: POINT,
+    animating: bool,
+    dock_busy: bool,
+    glow: Option<(HWND, i32, f32, bool)>,
+    /// Ventana y control de la barra o del dock que tiene el teclado.
+    reach: Option<(isize, usize)>,
+    /// La ventana en la que estaba la persona antes de entrar.
+    reach_from: Option<WindowId>,
+    /// Última búsqueda anunciada y cuántos resultados tenía.
+    told: Option<(String, usize)>,
+    /// Deslizador en uso y configuración guardada antes de moverlo.
+    sliding: Option<(panel::Slider, Config)>,
     reservation: Option<appbar::Reservation>,
+    /// Lugar reservado para el dock, si la persona lo pidió.
+    dock_slot: Option<appbar::Reservation>,
+    /// El borde del dock da a otra pantalla.
+    dock_shared: bool,
     extra: Vec<appbar::Extra>,
     drag: drag::Drag,
     peek: peek::Peek,
     shell_msg: u32,
+    sleep_mask: usize,
+    queued: bool,
     dock: HWND,
     top: HWND,
+    fold: HWND,
     popup: HWND,
     view: Overview,
-    binding: hotkey::Binding,
+    binding: hotkey::Bindings,
     origin: Option<WindowId>,
-    catalog: Option<std::sync::mpsc::Receiver<Vec<(String, String)>>>,
+    sources: view::Sources,
     c: Config,
     t: Theme,
     wall: String,
+    fade: Option<Fade>,
+    /// Oscuro y tamaño de texto con los que se dibujó, para notar un cambio de Windows o de hora.
+    look: (bool, f32),
     modified: Option<std::time::SystemTime>,
     data: Vec<u8>,
     pins: Vec<Entry>,
     apps: Vec<Entry>,
     cache: Cache,
+    /// Los del dock, con su estilo.
+    dock_icons: Cache,
+    /// Medidas de las que partió la proporción del dock.
+    linked: Option<[i32; 4]>,
+    files: Option<dialogs::Answer>,
+    /// Escena HTML del escritorio y trabajo en segundo plano de Fondos.
+    stage: stage::Stage,
+    work_on: backdrop::Work,
+    /// Widgets del escritorio.
+    desk: desk::Desk,
+    /// Vista de reposo.
+    rest: rest::View,
+    control: control::Control,
+    notices: Option<notices::Reader>,
+    spaces: spaces::Spaces,
+    rules: rules::Rules,
+    /// Carpetas y Papelera del dock.
+    extras: extras::Extras,
+    short: short::Short,
+    corner: corners::Waiting,
+    dropper: Option<picker::Dropper>,
+    /// Un juego o una presentación: no se dibuja nada.
+    quiet: quiet::Calm,
+    /// Hay algo a pantalla completa.
+    full: bool,
+    pill: osd::Pill,
     m: Motion,
     l: Layout,
     canvas: Canvas,
@@ -202,7 +475,7 @@ struct Ui {
     active: isize,
     clock: String,
     invalid: bool,
-    hidden: bool,
+    dodge: Dodge,
     pressed: Option<Hit>,
     last: Instant,
     ticks: u32,
@@ -210,47 +483,107 @@ struct Ui {
 impl Ui {
     fn new(c: Config) -> Self {
         let Display { work, scale, .. } = display(c.monitor);
-        let data = shell::favorites();
+        let data = compat::favorites();
         let pins = pins(&c, &data);
-        let apps = shell::running(&pins, c.group_windows);
+        shell::see(c.privacy.windows);
+        let apps = icons::named(shell::running(&pins, c.group_windows), &c);
         let wall = draw::wallpaper();
         let t = Theme::new(&c, &wall);
+        draw::font(&t.font);
         let modified = stamp(&wall);
-        let l = Layout::new(&c, apps.len(), work.right - work.left - 12, scale);
+        // `layout` lo mide de nuevo con el lugar que de verdad tiene.
+        let l = Layout::new(&c, apps.len(), work.bottom - work.top - 12, scale);
         let canvas = Canvas::new(l.width, l.height);
-        let bar = Canvas::new(work.right - work.left, appbar::HEIGHT);
+        let bar = Canvas::new(
+            work.right - work.left,
+            bar::Metrics::new(&c, scale).surface(),
+        );
         let mut ui = Self {
             guard: None,
+            compat: compat::Compat::load(),
+            welcome: Default::default(),
+            player: None,
+            wiped: None,
+            media: media::State::default(),
+            #[cfg(debug_assertions)]
+            music_paints: 0,
+            music_visible: false,
+            media_in: Default::default(),
+            last_music: None,
             sampler: None,
             bounds: work,
+            menu: menu::Menu::new(),
             hint: window("VEIL · Ayuda", false, true),
             hint_canvas: Canvas::new(1, 1),
             hovering: None,
             bar_pressed: None,
+            editor: None,
+            history: Default::default(),
+            nudged: None,
+            screen: Default::default(),
             targets: bar::Targets::default(),
             networks: None,
             panel_screen: None,
             panel_anchor: 0,
+            panel_scale: 1.,
+            panel_from: [0; 2],
+            dock_in: Presence::default(),
+            panel_in: Presence::default(),
+            view_in: Presence::default(),
+            hint_in: Presence::default(),
+            hint_at: POINT::default(),
+            animating: false,
+            dock_busy: false,
+            glow: None,
+            reach: None,
+            reach_from: None,
+            told: None,
+            sliding: None,
             reservation: None,
+            dock_slot: None,
+            dock_shared: false,
             extra: vec![],
             drag: drag::Drag::default(),
             peek: peek::Peek::new(),
             shell_msg: 0,
+            sleep_mask: 0,
+            queued: false,
             dock: window("VEIL", false, true),
             top: window("VEIL · Barra", false, true),
+            fold: overlay("VEIL · Curva"),
             popup: window("VEIL · Panel", true, true),
-            view: Overview::new(window("VEIL · Vista general", true, false)),
-            binding: hotkey::Binding::default(),
+            view: Overview::new(window("VEIL · Vista general", true, true)),
+            binding: hotkey::Bindings::default(),
             origin: None,
-            catalog: None,
+            sources: Default::default(),
             c,
             t,
             wall,
+            fade: None,
+            look: Default::default(),
             modified,
             data,
             pins,
             apps,
             cache: Cache::default(),
+            dock_icons: Cache::default(),
+            linked: None,
+            files: None,
+            stage: Default::default(),
+            work_on: Default::default(),
+            desk: Default::default(),
+            rest: Default::default(),
+            control: Default::default(),
+            notices: None,
+            spaces: Default::default(),
+            rules: Default::default(),
+            extras: Default::default(),
+            short: Default::default(),
+            corner: Default::default(),
+            dropper: None,
+            quiet: Default::default(),
+            full: false,
+            pill: osd::Pill::new(),
             m: Motion::default(),
             l,
             canvas,
@@ -265,13 +598,31 @@ impl Ui {
             active: active(),
             clock: dock::time(),
             invalid: false,
-            hidden: false,
+            dodge: Dodge::default(),
             pressed: None,
             last: Instant::now(),
             ticks: 0,
         };
+        ui.stage.dock = ui.dock as isize;
+        uia::start(ui.dock as isize);
+        for h in [
+            ui.dock,
+            ui.top,
+            ui.popup,
+            ui.view.hwnd,
+            ui.menu.hwnd,
+            ui.menu.sub,
+        ] {
+            uia::own(h as isize)
+        }
+        ui.compat_view();
         ui.layout();
         ui
+    }
+    fn mark_slim(&mut self) {
+        let line = |a: &Entry| extras::face(&a.path) == Some(extras::Face::Line);
+        self.m.slim = self.apps.iter().map(line).collect();
+        self.l.trim(&self.m)
     }
     fn layout(&mut self) {
         self.peek.hide();
@@ -279,85 +630,255 @@ impl Ui {
         self.work = monitor.work;
         let a = self.work;
         self.scale = monitor.scale;
-        self.l = Layout::new(&self.c, self.apps.len(), a.right - a.left - 12, self.scale);
+        if self.screen.0 != monitor.id || self.screen.1.is_empty() {
+            self.screen = (monitor.id, monitor_key(monitor.id))
+        }
+        let edge = Edge::of(&self.c);
+        let mut room = a;
+        if edge.tall() && self.c.bar && !self.c.reserve_bar {
+            // La barra flota sobre el área útil y taparía la punta del dock.
+            room.top += self.metrics(self.scale).reserve()
+        }
+        if let Some(slot) = &self.dock_slot {
+            room = slot.reach(room)
+        }
+        let room = edge.flat_rect(room);
+        self.dock_shared = shared(edge, monitor.bounds, &displays());
+        // Lo que está en marcha se ve en la píldora, aunque el reloj del dock esté apagado.
+        let shown = (self.m.under.is_some() && !self.c.clock).then(|| Config {
+            clock: true,
+            ..self.c.clone()
+        });
+        self.l = Layout::new(
+            shown.as_ref().unwrap_or(&self.c),
+            self.apps.len(),
+            room.right - room.left - 12,
+            self.scale,
+        );
+        self.mark_slim();
         let l = &self.l;
         if (l.width, l.height) != (self.canvas.w, self.canvas.h) {
             self.canvas = Canvas::new(l.width, l.height)
         }
-        if self.bar.w != a.right - a.left {
-            self.bar = Canvas::new(a.right - a.left, appbar::HEIGHT)
+        let size = (a.right - a.left, self.metrics(self.scale).surface());
+        if (self.bar.w, self.bar.h) != size {
+            self.bar = Canvas::new(size.0, size.1)
         }
-        self.dock_origin = POINT {
-            x: match self.c.alignment.as_str() {
-                "left" => a.left + 6,
-                "right" => a.right - l.width - 6,
-                _ => (a.left + a.right - l.width) / 2,
-            },
-            y: a.bottom - l.height - (self.c.margin as f32 * self.scale) as i32,
+        let along = match self.c.alignment.as_str() {
+            "left" => room.left + 6,
+            "right" => room.right - l.long - 6,
+            _ => (room.left + room.right - l.long) / 2,
         };
+        let across = room.bottom - l.deep - (self.c.margin as f32 * self.scale) as i32 + l.sink();
+        let [x, y, ..] = edge.out([along, across, l.long, l.deep], 0);
+        self.dock_origin = POINT { x, y };
         self.m.offset = self.m.offset.min(self.apps.len().saturating_sub(l.count));
         self.l.tick(&mut self.m, &self.c, 1.);
-        self.card_layout();
+    }
+    fn metrics(&self, scale: f32) -> bar::Metrics {
+        bar::Metrics::new(&self.c, scale)
     }
     fn card_layout(&mut self) {
-        let (w, h) = self.panel.page.size();
-        if (self.card.w, self.card.h) != (w, h) {
-            self.card = Canvas::new(w, h)
-        }
+        self.panel.settle(&self.c);
         let screen = self
             .panel_screen
             .and_then(|id| displays().into_iter().find(|d| d.id == id));
         let a = screen.map_or(self.work, |d| d.work);
+        // Con pantalla táctil los botones de 32 pasan a 44. Personalización ya agranda sus filas.
+        let touch = if self.c.touch && !self.panel.page.rows() {
+            44. / 32.
+        } else {
+            1.
+        };
+        // Sigue el DPI del monitor, pero nunca supera el área útil.
+        // El panel entero acompaña al tamaño del texto: así nada se corta al agrandarlo.
+        let wanted = screen.map_or(self.scale, |d| d.scale) * touch;
+        let wanted = wanted * self.c.panel_scale * self.c.text();
+        let room = [a.right - a.left - 16, a.bottom - a.top - 16].map(|v| v.max(1) as f32);
+        let ([w, h], scale) = self.panel.measure(room, wanted);
+        let px = |v: i32| (v as f32 * scale).round() as i32;
+        let gap = px(8);
+        if (self.card.w, self.card.h) != (w, h) {
+            self.card = Canvas::new(w, h)
+        }
+        self.card.scale(scale);
+        self.panel_scale = scale;
+        let edge = self.l.edge;
+        self.panel_from = if screen.is_some() {
+            [0, -px(10)]
+        } else {
+            edge.push(px(12))
+        };
+        // Lo que el dock deja libre, con su aire.
+        let (dock, mut free) = (self.dock_rest(), a);
+        match edge {
+            Edge::Bottom => free.bottom = dock.top - gap,
+            Edge::Top => free.top = dock.bottom + gap,
+            Edge::Left => free.left = dock.right + gap,
+            Edge::Right => free.right = dock.left - gap,
+        }
+        let anchored = |low: i32, high: i32, size: i32| {
+            (self.panel_anchor - size / 2).clamp(low + gap, (high - size - gap).max(low + gap))
+        };
         self.pos = if screen.is_some() {
             POINT {
-                x: (self.panel_anchor - w / 2).clamp(a.left + 8, (a.right - w - 8).max(a.left + 8)),
+                x: anchored(a.left, a.right, w),
                 y: a.top
-                    + 8
+                    + gap
                     + if self.c.reserve_bar {
                         0
                     } else {
-                        appbar::HEIGHT
+                        self.metrics(scale).reserve()
                     },
             }
-        } else if self.panel.page == Page::Calendar {
+        } else if matches!(self.panel.page, Page::Calendar | Page::Folder) {
+            // Junto a lo que lo abrió: el reloj o la carpeta.
+            let (x, y) = match edge {
+                Edge::Bottom | Edge::Top => (anchored(a.left, a.right, w), free.bottom - h),
+                Edge::Left | Edge::Right => (free.left, anchored(a.top, a.bottom, h)),
+            };
             POINT {
-                x: (cursor().x - w / 2).clamp(a.left, (a.right - w).max(a.left)),
-                y: (self.dock_origin.y - h + 26).max(a.top),
+                x: if edge == Edge::Right {
+                    free.right - w
+                } else {
+                    x
+                },
+                y: if edge == Edge::Top { free.top } else { y }.max(a.top),
             }
         } else {
             POINT {
-                x: (a.right + a.left - w) / 2,
-                y: ((a.bottom + a.top - h) / 2).max(a.top),
+                x: ((a.right + a.left - w) / 2)
+                    .min(free.right - w)
+                    .max(free.left),
+                y: ((a.bottom + a.top - h) / 2)
+                    .min(free.bottom - h)
+                    .max(free.top),
             }
         };
     }
     fn render(&mut self) {
+        if self.quiet.on() {
+            return;
+        }
+        let _timing = measure::scope(0);
+        self.dress_icons();
+        self.mark_slim();
+        self.m.focus = self
+            .reach
+            .filter(|r| r.0 == self.dock as isize)
+            .and_then(|r| self.dock_stops().get(r.1).copied());
         self.l.paint(
             &self.canvas,
-            &mut self.cache,
+            &mut self.dock_icons,
             &self.m,
             &self.apps,
             &self.c,
             &self.t,
             self.active,
-            self.invalid,
+            self.invalid || self.compat.marked(),
         );
-        self.canvas
-            .display(self.dock, self.dock_origin.x, self.dock_origin.y);
+        self.melt(0, &self.canvas);
+        self.present_dock();
+    }
+    /// Funde lo recién dibujado con lo que había antes de cambiar de tema.
+    fn melt(&self, which: usize, canvas: &Canvas) {
+        if let Some(f) = &self.fade {
+            canvas.blend(&f.old[which], f.left())
+        }
+    }
+    fn present_dock(&self) {
+        let travel = if self.dock_shared {
+            // Deslizarse lo haría asomar en la pantalla de al lado.
+            0
+        } else {
+            self.l.travel() + (self.c.margin as f32 * self.scale) as i32
+        };
+        let [dx, dy] = self.l.edge.push(self.dock_in.offset(travel));
+        let (x, y) = (self.dock_origin.x + dx, self.dock_origin.y + dy);
+        let alpha = self.dock_in.alpha();
+        let (part, r) = self.l.back(&self.m, &self.c);
+        let area = [x, y, self.canvas.w, self.canvas.h];
+        glass::place(self.dock, area, part, Shape::Round(r), alpha);
+        self.canvas.present(self.dock, x, y, alpha);
+    }
+    fn present_panel(&self) {
+        let [dx, dy] = self.panel_from.map(|v| self.panel_in.offset(v));
+        let (x, y) = (self.pos.x + dx, self.pos.y + dy);
+        let alpha = self.panel_in.alpha();
+        let (w, h) = (self.card.w, self.card.h);
+        let r = (self.t.radius as f32 * self.panel_scale).round() as i32;
+        glass::place(
+            self.popup,
+            [x, y, w, h],
+            [0, 0, w, h],
+            Shape::Round(r),
+            alpha,
+        );
+        self.card.present(self.popup, x, y, alpha);
+    }
+    fn music_visible(&self) -> bool {
+        media::shown(
+            &self.c.bar_media,
+            self.media.select(&self.c),
+            std::time::Instant::now(),
+            self.c.media_rest,
+        )
     }
     fn topbar(&mut self) {
+        if self.quiet.on() {
+            return;
+        }
+        let _timing = measure::scope(1);
+        let show_music = self.music_visible();
+        if self.music_visible != show_music || !self.c.motion {
+            self.media_in.set(show_music, motion::allowed(&self.c));
+            if self.media_in.moving() {
+                self.animate()
+            }
+        }
+        self.music_visible = show_music;
+        if show_music {
+            self.last_music = self.media.select(&self.c).cloned()
+        } else if self.media_in.gone() {
+            self.last_music = None
+        }
+        let music = self.last_music.as_ref();
         if self.c.bar {
-            self.targets = bar::paint(
+            let glow = |h: HWND| self.glow.filter(|g| g.0 == h).map(|g| (g.1, g.2, g.3));
+            let reach = self.reach;
+            let focus = |h: HWND| reach.filter(|r| r.0 == h as isize).map(|r| r.1);
+            let zone = system::zone_time(&self.c.second_zone);
+            let editor = |id: isize| self.editor.as_ref().filter(|e| e.monitor == id);
+            let m = bar::Metrics::new(&self.c, self.scale);
+            self.targets = if let Some(e) = editor(self.screen.0) {
+                e.paint(&self.bar, &self.t, &m);
+                bar::Targets::default()
+            } else {
+                bar::paint(
+                    &self.bar,
+                    &self.t,
+                    &self.c,
+                    &m,
+                    bar::State {
+                        apps: &self.apps,
+                        active: self.active,
+                        status: &self.panel.system,
+                        glow: glow(self.top),
+                        focus: focus(self.top),
+                        media: music,
+                        visible: !self.media_in.gone(),
+                        media_in: self.media_in.amount(),
+                        lists: &modules::lists(&self.c, &self.screen.1),
+                        zone,
+                    },
+                    &mut self.cache,
+                )
+            };
+            self.melt(1, &self.bar);
+            present_bar(
                 &self.bar,
-                &self.t,
-                &self.apps,
-                self.active,
-                &self.panel.system,
-                self.c.seconds,
-                &mut self.cache,
-            );
-            self.bar.display(
-                self.top,
+                &m,
+                [self.top, self.fold],
                 self.work.left,
                 self.reservation
                     .as_ref()
@@ -365,22 +886,43 @@ impl Ui {
             );
             for extra in &mut self.extra {
                 let monitor = extra.display;
+                let m = bar::Metrics::new(&self.c, monitor.scale);
+                if extra.canvas.h != m.surface() {
+                    extra.canvas = Canvas::new(extra.canvas.w, m.surface())
+                }
                 let local = self
                     .apps
                     .iter()
                     .flat_map(|a| &a.windows)
                     .any(|w| w.id.hwnd == self.active && w.monitor == monitor.id);
-                extra.targets = bar::paint(
+                extra.targets = if let Some(e) = editor(monitor.id) {
+                    e.paint(&extra.canvas, &self.t, &m);
+                    bar::Targets::default()
+                } else {
+                    bar::paint(
+                        &extra.canvas,
+                        &self.t,
+                        &self.c,
+                        &m,
+                        bar::State {
+                            apps: &self.apps,
+                            active: if local { self.active } else { 0 },
+                            status: &self.panel.system,
+                            glow: glow(extra.hwnd),
+                            focus: focus(extra.hwnd),
+                            media: music,
+                            visible: !self.media_in.gone(),
+                            media_in: self.media_in.amount(),
+                            lists: &modules::lists(&self.c, &extra.key),
+                            zone,
+                        },
+                        &mut self.cache,
+                    )
+                };
+                present_bar(
                     &extra.canvas,
-                    &self.t,
-                    &self.apps,
-                    if local { self.active } else { 0 },
-                    &self.panel.system,
-                    self.c.seconds,
-                    &mut self.cache,
-                );
-                extra.canvas.display(
-                    extra.hwnd,
+                    &m,
+                    [extra.hwnd, extra.fold],
                     monitor.work.left,
                     extra
                         .slot
@@ -389,12 +931,38 @@ impl Ui {
                 );
             }
         }
+        uia::touch(uia::BAR)
     }
     fn update_bars(&mut self, monitor: Display) -> bool {
         let mut change = appbar::changed();
-        change.0 |= self.ticks.is_multiple_of(8);
+        change.0 |= self.ticks.is_multiple_of(2);
         let reserve = self.c.bar && self.c.reserve_bar;
-        appbar::update(&mut self.reservation, self.top, monitor, reserve, change);
+        let room =
+            |c: &Config, scale| reserve.then(|| (Edge::Top, bar::Metrics::new(c, scale).reserve()));
+        // Reservar en cada paso del deslizador redimensionaría todas las ventanas maximizadas.
+        if self.sliding.is_none() {
+            appbar::update(
+                &mut self.reservation,
+                self.top,
+                monitor,
+                room(&self.c, monitor.scale),
+                change,
+            );
+            // Un dock que se oculta solo no aparta a nadie.
+            let dock = self.c.dock_reserve && !self.c.auto_hide;
+            let depth = || {
+                let air = (self.c.margin as f32 * monitor.scale) as i32;
+                let gap = (4. * monitor.scale).round() as i32;
+                Layout::thickness(&self.c, monitor.scale) + air + gap
+            };
+            appbar::update(
+                &mut self.dock_slot,
+                self.dock,
+                monitor,
+                dock.then(|| (Edge::of(&self.c), depth())),
+                change,
+            );
+        }
         if !self.c.bar || !self.c.all_displays {
             self.extra.clear();
             return change.0 || change.1;
@@ -407,84 +975,118 @@ impl Ui {
         });
         for d in screens.into_iter().filter(|d| d.id != monitor.id) {
             let width = (d.work.right - d.work.left).max(1);
+            let m = self.metrics(d.scale);
+            let height = m.surface();
             if !self.extra.iter().any(|e| e.display.id == d.id) {
+                let hwnd = window("VEIL · Pantalla", false, true);
+                uia::own(hwnd as isize);
                 self.extra.push(appbar::Extra {
-                    hwnd: window("VEIL · Pantalla", false, true),
-                    canvas: Canvas::new(width, appbar::HEIGHT),
+                    hwnd,
+                    fold: overlay("VEIL · Curva"),
+                    canvas: Canvas::new(width, height),
                     targets: bar::Targets::default(),
                     display: d,
+                    key: monitor_key(d.id),
                     slot: None,
                 });
                 change.0 = true;
             }
+            let someones = self.someones(active());
             let e = self
                 .extra
                 .iter_mut()
                 .find(|e| e.display.id == d.id)
                 .unwrap();
-            if e.canvas.w != width {
-                e.canvas = Canvas::new(width, appbar::HEIGHT);
+            if (e.canvas.w, e.canvas.h) != (width, height) {
+                e.canvas = Canvas::new(width, height);
                 change.0 = true
             }
             e.display = d;
-            appbar::update(&mut e.slot, e.hwnd, d, reserve, change);
+            if self.sliding.is_none() {
+                appbar::update(&mut e.slot, e.hwnd, d, room(&self.c, d.scale), change);
+            }
             let mut r = RECT::default();
             let b = d.bounds;
             let full = unsafe { GetWindowRect(active() as HWND, &mut r) } != 0
                 && (r.left, r.top, r.right, r.bottom) == (b.left, b.top, b.right, b.bottom)
-                && self
-                    .apps
-                    .iter()
-                    .any(|a| a.windows.iter().any(|w| w.id.hwnd == active()));
-            let room = !reserve
-                || e.slot
-                    .as_ref()
-                    .is_some_and(|s| s.top() + appbar::HEIGHT <= d.work.top);
-            visible(e.hwnd, !full && room);
+                && someones;
+            let ready = !reserve || e.slot.as_ref().is_some_and(|s| s.settled(d.work));
+            show_bar(&m, [e.hwnd, e.fold], !full && ready);
         }
         change.0 || change.1
     }
-    fn bar_point(&self, h: HWND, x: i32, right: bool) -> Option<Action> {
+    /// Mapa de controles de una barra y posición horizontal dentro de ella.
+    fn bar_map(&self, h: HWND, p: POINT) -> Option<(&bar::Targets, i32)> {
         if h == self.top {
-            return self.targets.hit(x - self.work.left, right);
+            return Some((&self.targets, p.x - self.work.left));
         }
-        self.extra
-            .iter()
-            .find(|e| e.hwnd == h)
-            .and_then(|e| e.targets.hit(x - e.display.work.left, right))
+        let e = self.extra.iter().find(|e| e.hwnd == h)?;
+        Some((&e.targets, p.x - e.display.work.left))
     }
-    fn opened(&self) -> bool {
-        self.in_view() || unsafe { IsWindowVisible(self.popup) != 0 }
+    fn bar_target(&self, h: HWND, p: POINT) -> Option<bar::Target> {
+        let (targets, x) = self.bar_map(h, p)?;
+        targets.find(x).cloned()
     }
-    fn in_view(&self) -> bool {
-        unsafe { IsWindowVisible(self.view.hwnd) != 0 }
+    /// Esquina superior izquierda de una barra y su escala.
+    fn bar_place(&self, h: HWND) -> Option<(POINT, f32)> {
+        let (work, slot, scale) = if h == self.top {
+            (self.work, self.reservation.as_ref(), self.scale)
+        } else {
+            let e = self.extra.iter().find(|e| e.hwnd == h)?;
+            (e.display.work, e.slot.as_ref(), e.display.scale)
+        };
+        let y = slot.map_or(work.top, appbar::Reservation::top);
+        Some((POINT { x: work.left, y }, scale))
+    }
+    fn bar_monitor(&self, h: HWND) -> isize {
+        let extra = self.extra.iter().find(|e| e.hwnd == h);
+        extra.map_or(self.screen.0, |e| e.display.id)
+    }
+    /// Punto del panel en unidades lógicas.
+    fn local(&self, p: POINT) -> (i32, i32) {
+        (
+            ((p.x - self.pos.x) as f32 / self.panel_scale) as i32,
+            ((p.y - self.pos.y) as f32 / self.panel_scale) as i32,
+        )
+    }
+    fn is_bar(&self, h: HWND) -> bool {
+        h == self.top || self.extra.iter().any(|e| e.hwnd == h)
+    }
+    fn glow_at(&mut self, h: HWND, p: Option<POINT>) {
+        let slot = p
+            .and_then(|p| self.bar_map(h, p))
+            .and_then(|(targets, x)| targets.slot(x));
+        let down = |x: i32| self.bar_pressed.is_some_and(|b| (b.0, b.1) == (h, x));
+        let next = slot.map(|x| (h, x, down(x)));
+        if self.glow.map(|g| (g.0, g.1, g.3)) != next {
+            // Pulsar no reinicia el realce que ya estaba.
+            let start = match self.glow {
+                Some(g) if Some((g.0, g.1)) == slot.map(|x| (h, x)) => g.2,
+                _ if motion::allowed(&self.c) => 0.,
+                _ => 1.,
+            };
+            self.glow = next.map(|(h, x, down)| (h, x, start, down));
+            self.topbar();
+            self.animate();
+        }
     }
     fn bind(&mut self) {
-        self.binding.update(self.dock, &self.c.overview_hotkey);
+        self.binding.update(self.dock, &self.c.hotkeys);
         self.panel.binding = self.binding.label();
-    }
-    fn load_links(&mut self) {
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.catalog = Some(rx);
-        std::thread::spawn(move || {
-            let _ = tx.send(search::catalog());
-        });
-    }
-    fn place_view(&mut self) {
-        let monitors = displays();
-        let id = self.origin.map(WindowId::monitor);
-        let screen = monitors
-            .iter()
-            .find(|d| Some(d.id) == id)
-            .unwrap_or(&monitors[0]);
-        self.view.layout(screen.work, screen.scale);
-        self.view.search.monitors = monitors.iter().map(|d| d.id).collect();
-    }
-    fn draw_view(&mut self) {
-        self.view
-            .render(&mut self.cache, &self.t, self.c.live_previews);
+        self.panel.active_keys = self.binding.active();
     }
     fn dismiss(&mut self, restore: bool) {
+        self.leave_page(None);
+        self.menu.hide(restore);
+        self.end_slide(false);
+        self.untry(true);
+        self.leave_walls();
+        self.panel.moving = None;
+        self.commit_text();
+        self.commit_name();
+        self.hide_hint();
+        self.panel_in.set(false, false);
+        self.view_in.set(false, false);
         self.panel_screen = None;
         self.networks = None;
         self.panel.networks.clear();
@@ -494,6 +1096,7 @@ impl Ui {
         let had_focus = [self.popup as isize, self.view.hwnd as isize].contains(&active());
         visible(self.popup, false);
         self.view.close();
+        uia::touch(uia::PANEL);
         if restore && had_focus {
             if let Some(id) = origin {
                 if active() != id.hwnd {
@@ -503,57 +1106,106 @@ impl Ui {
         }
     }
     fn panel(&mut self) {
+        let _timing = measure::scope(2);
         if self.in_view() {
-            self.view.search.rebuild(&self.apps, false);
-            self.draw_view();
+            self.refill(false);
             return;
         }
+        self.panel.undo = self.history.can();
+        if self.panel.page == Page::Settings && self.panel.section == section::ADVANCED {
+            self.compat_seen()
+        }
         self.panel.paint(&self.card, &self.t, &self.c);
-        self.card.display(self.popup, self.pos.x, self.pos.y);
+        self.more_thumbs();
+        self.more_images();
+        self.melt(2, &self.card);
+        self.present_panel();
+    }
+    fn mix(&self, change: mixer::Change) {
+        if let (Some(p), Some(s)) = (&self.player, self.panel.song()) {
+            p.send(media::Order::Mix(s.app.clone(), change))
+        }
+    }
+    fn sync_music(&mut self) {
+        self.view.search.song = self.media.select(&self.c).cloned();
+        self.panel.music = self.media.clone();
+        self.panel.music.sessions.retain(|s| {
+            !self
+                .c
+                .media_ignore
+                .iter()
+                .any(|app| app.eq_ignore_ascii_case(&s.app))
+        });
     }
     fn open(&mut self, page: Page) {
+        let _timing = measure::scope(4);
+        self.end_slide(false);
+        self.untry(true);
+        self.leave_walls();
+        self.commit_text();
+        self.commit_name();
         self.hide_hint();
+        let fresh = !self.opened();
+        let animate = motion::allowed(&self.c);
+        if self.panel_screen.is_none() && fresh && page != Page::Folder {
+            let p = reader::anchor(self);
+            self.panel_anchor = if self.l.edge.tall() { p.y } else { p.x }
+        }
         self.peek.hide();
-        self.tray = (page == Page::Tray).then(tray::start);
+        let reads = page == Page::Tray && self.c.tray && self.compat.good(Part::Tray);
+        self.tray = reads.then(|| tray::start(self.dock as isize));
         self.panel.rows.clear();
         let fg = active();
-        if fg != self.popup as isize && fg != self.view.hwnd as isize {
+        if !self.own_window(fg) {
             self.origin = WindowId::get(fg);
             self.active = fg;
         }
         self.hover(None);
-        if matches!(page, Page::Overview | Page::Apps) {
-            self.place_view();
-            self.view.search.open(
-                self.origin,
-                &self.apps,
-                if page == Page::Overview {
-                    Scope::All
-                } else {
-                    Scope::Apps
-                },
-            );
-            visible(self.view.hwnd, true);
-            unsafe {
-                SetForegroundWindow(self.view.hwnd);
-                SetFocus(self.view.hwnd);
-            }
-            visible(self.popup, false);
-            self.view.pending_focus = (active() != self.view.hwnd as isize).then(Instant::now);
-            self.draw_view();
-            return;
+        if matches!(
+            page,
+            Page::Overview | Page::Apps | Page::Launcher | Page::Clips
+        ) {
+            return self.open_view(page, fresh);
         }
+        self.leave_page(Some(page));
         self.panel.open(page);
+        if page == Page::Settings {
+            self.fill_settings();
+            if self.panel.section == section::ADVANCED {
+                self.compat_seen()
+            }
+        }
+        if page == Page::Backgrounds {
+            self.enter_walls()
+        }
+        self.panel.undo = self.history.can();
+        self.schedule_clock();
+        self.sync_music();
+        if page == Page::Media {
+            self.panel.song_id = self.media.select(&self.c).map(|s| s.id.clone());
+            self.mix(mixer::Change::Read)
+        }
+        self.enter_page(page);
         self.card_layout();
         self.networks = None;
+        if page == Page::Settings && !self.invalid {
+            self.panel.status = config::warning()
+        }
         if page == Page::Network {
             self.scan();
         }
         if self.invalid {
-            self.panel.status = "Configuración inválida: revisá config.toml".into()
+            self.panel.status = "Configuración inválida".into()
         }
         self.panel.paint(&self.card, &self.t, &self.c);
-        self.card.display(self.popup, self.pos.x, self.pos.y);
+        self.more_thumbs();
+        self.more_images();
+        // Cambiar de pestaña no repite la entrada.
+        if fresh || self.in_view() {
+            self.panel_in.restart(animate);
+            self.animate();
+        }
+        self.present_panel();
         visible(self.popup, true);
         unsafe {
             SetForegroundWindow(self.popup);
@@ -565,16 +1217,34 @@ impl Ui {
         let (tx, rx) = std::sync::mpsc::channel();
         self.networks = Some(rx);
         self.panel.status = "Consultando redes…".into();
+        let dock = self.dock as isize;
         std::thread::spawn(move || {
             let _ = tx.send(wifi::list());
+            events::ready(dock);
         });
     }
     fn hover(&mut self, v: Option<f32>) {
         if self.m.hover != v {
             self.m.hover = v;
+            self.wake_dock();
+            // WM_TIMER cede ante el ratón: sin esto la ampliación se frena al recorrer el dock.
+            if self.last.elapsed().as_millis() >= 8 {
+                self.frame()
+            }
+        }
+    }
+    fn wake_dock(&mut self) {
+        self.dock_busy = true;
+        self.animate();
+    }
+    /// Un solo temporizador para todo. Volver a pedirlo no lo reinicia.
+    fn animate(&mut self) {
+        if !self.animating {
+            self.animating = true;
             self.last = Instant::now();
             unsafe {
-                SetTimer(self.dock, 2, 12, None);
+                timeBeginPeriod(1);
+                SetTimer(self.dock, 2, 10, None);
             }
         }
     }
@@ -589,57 +1259,313 @@ impl Ui {
         if self.m.hover.is_some() {
             self.m.hover = self.pointer().1
         }
-        let moving = self.l.tick(&mut self.m, &self.c, dt);
-        self.render();
-        if !moving {
+        let moving = self.l.tick(&mut self.m, &self.c, dt) | self.m.settle(dt);
+        if self.media_in.tick(dt) {
+            self.topbar()
+        }
+        let entering = self.dock_in.tick(dt);
+        // Un cuadro más al terminar: el último paso ajusta al valor exacto.
+        if moving || self.dock_busy {
+            self.render()
+        } else if entering {
+            self.present_dock()
+        }
+        self.dock_busy = moving;
+        if entering && self.dock_in.gone() {
+            visible(self.dock, false)
+        }
+        if self.panel_in.tick(dt) {
+            self.present_panel()
+        }
+        if self.view_in.tick(dt) {
+            self.present_view()
+        }
+        let rolling = self.scroll_view(dt);
+        if self.hint_in.tick(dt) {
+            self.present_hint()
+        }
+        self.osd_frame(dt);
+        if let Some(g) = self.glow.as_mut().filter(|g| g.2 < 1.) {
+            g.2 = (g.2 + dt / 0.09).min(1.);
+            self.topbar()
+        }
+        if let Some(o) = self.panel.over.as_mut().filter(|o| o.1 < 1.) {
+            o.1 = (o.1 + dt / 0.09).min(1.);
+            if unsafe { IsWindowVisible(self.popup) } != 0 {
+                self.panel()
+            }
+        }
+        if self.fade.is_some() {
+            if self.fade.as_ref().is_some_and(|f| f.left() == 0.) {
+                self.fade = None
+            }
+            self.repaint()
+        }
+        let resting = self.rest_frame(dt);
+        let editing = self.editor.is_some() && self.settle_editor(dt);
+        if editing {
+            self.topbar()
+        }
+        let busy = moving
+            || rolling
+            || self.fade.is_some()
+            || editing
+            || resting
+            || self.panel.over.is_some_and(|o| o.1 < 1.)
+            || self.media_in.moving()
+            || self.dock_in.moving()
+            || self.panel_in.moving()
+            || self.view_in.moving()
+            || self.hint_in.moving()
+            || self.pill.enter.moving()
+            || self.glow.is_some_and(|g| g.2 < 1.);
+        if !busy {
+            self.animating = false;
             unsafe {
                 KillTimer(self.dock, 2);
+                timeEndPeriod(1);
             }
         }
     }
-    fn save(&mut self, c: Config) {
-        if self.invalid || Config::load().as_ref() != Ok(&self.c) || c.save().is_err() {
-            self.panel.status = "No se pudo guardar. Revisá config.toml.".into();
-        } else {
-            self.apply(c);
-            self.panel.status = "Cambios guardados".into();
-        }
-        if self.opened() {
+    /// Dibuja de nuevo lo que está a la vista.
+    fn repaint(&mut self) {
+        self.render();
+        self.topbar();
+        if unsafe { IsWindowVisible(self.popup) } != 0 {
             self.panel()
         }
     }
-    fn apply(&mut self, c: Config) {
-        let switch = self.c.replace_taskbar != c.replace_taskbar;
-        let rebind = self.c.overview_hotkey != c.overview_hotkey;
-        if self.c.wallpaper != c.wallpaper
-            || self.c.dark != c.dark
-            || self.c.style != c.style
-            || self.c.seed != c.seed
-        {
-            self.t = Theme::new(&c, &self.wall);
+    /// Vuelve a calcular los colores y funde del aspecto anterior al nuevo.
+    fn recolor(&mut self) {
+        let animate = motion::allowed(&self.c) && unsafe { IsWindowVisible(self.dock) } != 0;
+        let old = animate.then(|| {
+            [
+                self.canvas.snapshot(),
+                self.bar.snapshot(),
+                self.card.snapshot(),
+            ]
+        });
+        surfaces(&self.c);
+        let own = self.painted();
+        self.t = Theme::new(own.as_ref().unwrap_or(&self.c), &self.wall);
+        draw::font(&self.t.font);
+        self.look = (self.c.dark(), self.c.text());
+        self.fade = old.map(|old| Fade {
+            start: Instant::now(),
+            old,
+        });
+        if self.fade.is_some() {
+            self.animate()
         }
-        self.c = c;
-        if switch {
-            self.manage_taskbar();
+        self.desk_repaint()
+    }
+    /// Windows o la hora pueden pedir otro modo u otro tamaño de texto.
+    fn look_again(&mut self) {
+        if self.look == (self.c.dark(), self.c.text()) {
+            return;
         }
-        self.sampler = Some(monitor::Sampler::new());
-        if rebind {
-            self.bind()
+        self.recolor();
+        self.layout();
+        self.card_layout();
+        if self.in_view() {
+            self.place_view();
+            self.refill(false)
         }
-        self.pins = pins(&self.c, &self.data);
-        self.apps = shell::running(&self.pins, self.c.group_windows);
-        self.m = Motion::default();
+        self.repaint();
+    }
+    /// Aplica una medida mientras se arrastra, sin escribir el archivo.
+    fn slide(&mut self, p: POINT) {
+        let Some((k, _)) = self.sliding else { return };
+        let x = (p.x - self.pos.x) as f32 / self.panel_scale;
+        if let Some(f) = self.panel.fraction(k, x) {
+            self.slide_to(k, f)
+        }
+    }
+    fn slide_to(&mut self, k: panel::Slider, f: f32) {
+        let before = self.c.clone();
+        match k {
+            panel::Slider::Size(k) => {
+                let mut c = before.clone();
+                k.place(&mut c, f);
+                self.follow(&before, &mut c);
+                self.c = c
+            }
+            panel::Slider::Seek => {
+                self.panel.destination = self.panel.song().map(|s| s.length * f as f64)
+            }
+            panel::Slider::App => self.mix(crate::mixer::Change::Set((100. * f).round() as u8)),
+            panel::Slider::Option(i) => self.slide_option(i, f),
+            k => self.slide_control(k, f),
+        }
+        if self.c != before && matches!(k, panel::Slider::Size(_)) {
+            self.resize();
+        }
+        self.panel();
+    }
+    /// Después de cambiar una medida sin guardarla.
+    fn resize(&mut self) {
+        surfaces(&self.c);
+        self.t.retint(&self.c);
+        draw::font(&self.t.font);
+        self.look = (self.c.dark(), self.c.text());
         self.layout();
         self.render();
         self.topbar();
-        visible(
-            self.top,
+        // Cambiar el tamaño del panel bajo el puntero movería el propio deslizador.
+        if self.sliding.is_none() && self.opened() {
+            self.card_layout()
+        }
+    }
+    fn end_slide(&mut self, keep: bool) {
+        let Some((slider, saved)) = self.sliding.take() else {
+            return;
+        };
+        self.panel.held = None;
+        unsafe {
+            ReleaseCapture();
+        }
+        if let Some(v) = self.panel.destination.take().filter(|_| keep) {
+            if let (Some(p), Some(s)) = (&self.player, self.panel.song()) {
+                p.send(media::Order::Seek(s.id.clone(), v))
+            }
+        }
+        if let Some(v) = self.panel.original_volume.take().filter(|_| !keep) {
+            match slider {
+                panel::Slider::App => self.mix(mixer::Change::Set(v)),
+                k => self.slide_control(k, v as f32 / 100.),
+            }
+        }
+        let chosen = std::mem::replace(&mut self.c, saved);
+        if keep && chosen != self.c {
+            self.save(chosen.clone())
+        }
+        // Cancelado o sin poder guardar: volver a lo que hay en el archivo.
+        if self.c != chosen {
+            self.tell_options(&chosen.scenes);
+            self.resize();
+        }
+        if keep {
+            self.card_layout();
+            self.panel()
+        }
+    }
+    fn nudge(&mut self, k: Knob, delta: i32) {
+        let mut c = self.c.clone();
+        k.step(&mut c, delta);
+        let before = self.c.clone();
+        self.follow(&before, &mut c);
+        if c != self.c {
+            let burst = |(last, at): (Knob, Instant)| last == k && at.elapsed().as_millis() < 900;
+            let record = !self.nudged.is_some_and(burst);
+            self.keep(c, record);
+            self.nudged = Some((k, Instant::now()))
+        }
+    }
+    fn launch(&mut self, app: &Entry, elevated: bool) {
+        if extras::is(&app.path) {
+            return self.open_extra(&app.path);
+        }
+        if motion::allowed(&self.c) {
+            self.m.hop = Some((app.key.clone(), 0.));
+            self.wake_dock();
+        }
+        shell::execute(&app.path, elevated);
+    }
+    fn apply(&mut self, c: Config) {
+        let switch = self.c.replace_taskbar != c.replace_taskbar;
+        let rebind = self.c.hotkeys != c.hotkeys;
+        let repin = self.c.sync_taskbar != c.sync_taskbar
+            || self.c.pinned != c.pinned
+            || self.c.hidden != c.hidden
+            || self.c.order != c.order;
+        shell::see(c.privacy.windows);
+        let regroup = repin
+            || self.c.group_windows != c.group_windows
+            || self.c.names != c.names
+            || self.c.privacy.windows != c.privacy.windows;
+        let colors = |c: &Config| {
+            (
+                [&c.theme, &c.accent_from, &c.mode, &c.style, &c.seed].map(String::clone),
+                [&c.light_from, &c.dark_from, &c.font].map(String::clone),
+                (c.wallpaper, c.blur),
+            )
+        };
+        let recolor = colors(&self.c) != colors(&c);
+        let resize = [knob::Knob::TextScale, knob::Knob::PanelScale]
+            .iter()
+            .any(|k| k.get(&self.c) != k.get(&c))
+            || self.c.density != c.density
+            || self.c.dock_edge != c.dock_edge
+            || self.c.touch != c.touch;
+        self.panel.saved = None;
+        self.panel.factory = themes::reference(&c, &Config::factory());
+        let before = std::mem::replace(&mut self.c, c);
+        if recolor {
+            self.recolor()
+        }
+        surfaces(&self.c);
+        self.sync_music();
+        self.sync_finder();
+        self.schedule_clock();
+        self.t.retint(&self.c);
+        if switch {
+            self.manage_taskbar();
+        }
+        if rebind {
+            self.bind()
+        }
+        // Resolver accesos directos es lento: solo cuando cambian.
+        if repin {
+            self.pins = pins(&self.c, &self.data);
+            self.sync_extras()
+        }
+        if regroup {
+            self.sampler = Some(monitor::Sampler::new(self.dock as isize));
+            self.apps = icons::named(shell::running(&self.pins, self.c.group_windows), &self.c);
+            self.m.grow.clear();
+        }
+        self.look = (self.c.dark(), self.c.text());
+        self.update_bars(display(self.c.monitor));
+        self.layout();
+        if resize && self.opened() {
+            self.card_layout()
+        }
+        self.render();
+        self.topbar();
+        show_bar(
+            &self.metrics(self.scale),
+            [self.top, self.fold],
             self.c.bar && (!self.c.reserve_bar || self.reservation.is_some()),
         );
+        if self.c.osd != before.osd {
+            self.control_changed()
+        }
+        if self.c.tiling != before.tiling {
+            self.arrow_keys()
+        }
+        if self.c.rules != before.rules {
+            self.rules_changed()
+        }
+        if self.c.spaces != before.spaces {
+            self.fill_spaces()
+        }
+        if self.c.corners != before.corners {
+            self.watch_corners()
+        }
+        if self.c.notices != before.notices {
+            self.notices_changed()
+        }
+        if self.c.privacy != before.privacy {
+            self.sync_player()
+        }
+        self.walls_changed(&before);
+        self.desk_changed(&before);
+        self.desk_moved()
     }
     fn manage_taskbar(&mut self) {
-        if self.c.replace_taskbar {
-            self.guard = taskbar::Guard::start().ok();
+        // Tras una actualización de Windows se espera la comprobación antes de ocultar nada.
+        if self.c.replace_taskbar && self.compat.good(Part::Taskbar) {
+            self.guard = taskbar::Guard::start(self.dock as isize).ok();
             if self.guard.is_none() {
                 self.restore_windows()
             }
@@ -650,16 +1576,17 @@ impl Ui {
     fn restore_windows(&mut self) {
         self.guard = None;
         taskbar::restore();
-        let unchanged = Config::load().as_ref() == Ok(&self.c);
+        let unchanged = Config::load().as_ref() == Ok(&self.rules.plain(&self.c));
         self.c.replace_taskbar = false;
         if unchanged {
-            let _ = self.c.save();
+            let _ = self.rules.plain(&self.c).save();
         }
         self.panel.status = "Barra de Windows restaurada".into();
     }
     fn set(&mut self, key: &str) {
         let mut c = self.c.clone();
         match key {
+            "auto" | "always" | "never" => c.bar_media = key.into(),
             "glass" | "material" | "minimal" => {
                 c.style = key.into();
                 c.radius = match key {
@@ -668,21 +1595,10 @@ impl Ui {
                     _ => 40,
                 };
                 c.opacity = if key == "glass" { 0.87 } else { 0.98 };
+                c.blur |= key == "glass";
+                self.replace(c);
+                return;
             }
-            "dark" => c.dark = !c.dark,
-            "wall" => c.wallpaper = !c.wallpaper,
-            "clock" => c.clock = !c.clock,
-            "motion" => c.motion = !c.motion,
-            "sync" => c.sync_taskbar = !c.sync_taskbar,
-            "hide" => c.auto_hide = !c.auto_hide,
-            "bar" => c.bar = !c.bar,
-            "taskbar" => c.replace_taskbar = !c.replace_taskbar,
-            "group" => c.group_windows = !c.group_windows,
-            "touch" => c.touch = !c.touch,
-            "seconds" => c.seconds = !c.seconds,
-            "reserve" => c.reserve_bar = !c.reserve_bar,
-            "displays" => c.all_displays = !c.all_displays,
-            "widgets" => c.widgets = !c.widgets,
             "align" => {
                 c.alignment = match c.alignment.as_str() {
                     "left" => "center",
@@ -697,19 +1613,63 @@ impl Ui {
                 c.seed = color.into();
                 c.wallpaper = false
             }
-            "smaller" => c.size = (c.size - 3).max(22),
-            "larger" => c.size = (c.size + 3).min(72),
-            "up" | "down" => {
-                c.zoom = ((c.zoom * 10.).round() + if key == "up" { 1. } else { -1. })
-                    .clamp(10., 23.)
-                    / 10.
-            }
             _ => return,
         }
         self.save(c);
     }
+    /// Estado del sistema ahora mismo, sin perder las medidas que toma el hilo aparte.
+    fn read_status(&mut self) {
+        let old = std::mem::take(&mut self.panel.system);
+        self.panel.system = system::Status {
+            cpu: old.cpu,
+            memory: old.memory,
+            ..system::Status::read(self.active)
+        }
+    }
+    /// Alguna barra muestra CPU y memoria.
+    fn needs_load(&self) -> bool {
+        let shown = |key: &String| {
+            let lists = modules::lists(&self.c, key);
+            lists.iter().flatten().any(|id| id == Module::Load.id())
+        };
+        self.c.bar && (shown(&self.screen.1) || self.extra.iter().any(|e| shown(&e.key)))
+            || self.stage_may(scene::Grant::System)
+            || !self.desk.stages.is_empty()
+    }
     fn action(&mut self, act: Action) {
+        // Lo que se estaba probando con el puntero no es lo guardado.
+        self.untry(!matches!(act, Action::Theme(_)));
+        let act = match act {
+            Action::Wall(w) => return self.wall(w),
+            Action::Desk(what) => return self.desk_do(what),
+            Action::Back if self.panel.page == Page::Backgrounds => {
+                self.back_to_list();
+                return;
+            }
+            act => act,
+        };
+        let Some(act) = self.adjust(act) else { return };
+        let Some(act) = self.seek(act) else { return };
         match act {
+            Action::Diagnostic => unsafe {
+                let text = recovery::diagnostic(self);
+                if MessageBoxW(
+                    self.popup,
+                    wide(&format!("{text}\n\n¿Copiar al portapapeles?")).as_ptr(),
+                    wide("Diagnóstico de VEIL").as_ptr(),
+                    MB_YESNO | MB_DEFBUTTON2,
+                ) == IDYES
+                {
+                    self.panel.status = if recovery::copy(self.popup, &text) {
+                        "Diagnóstico copiado"
+                    } else {
+                        "Portapapeles ocupado"
+                    }
+                    .into();
+                    self.panel()
+                }
+            },
+            Action::Disabled(_) => {}
             Action::System(system::Command::Quick) => self.open(Page::Controls),
             Action::Connect(i) => {
                 if let Some(n) = self.panel.networks.get(i) {
@@ -754,29 +1714,142 @@ impl Ui {
                 }
             }
             Action::Scroll(delta) => {
-                let (len, page) = if self.panel.page == Page::Network {
-                    (self.panel.networks.len(), 5)
-                } else {
-                    (self.panel.rows.len(), 12)
-                };
                 self.panel.keyboard = None;
                 self.panel.pressed = None;
-                self.panel.offset = (self.panel.offset as i32 + delta)
-                    .clamp(0, (len.saturating_sub(1) / page * page) as i32)
-                    as usize;
+                self.panel.scroll_by(match self.panel.page {
+                    Page::Network => delta * 48,
+                    page if page.scrolls() => delta * 72,
+                    _ => delta * 25,
+                });
                 self.panel();
             }
-            Action::Volume(delta) => {
-                if system::adjust(delta).is_ok() {
-                    self.panel.system = system::Status::read(self.active);
-                    self.topbar();
-                    if self.opened() {
-                        self.panel()
+            Action::Volume(delta) => self.volume(delta),
+            Action::Page(page) => self.open(page),
+            Action::Error => {
+                if let Some(error) = &self.panel.error {
+                    unsafe {
+                        MessageBoxW(
+                            self.popup,
+                            wide(error).as_ptr(),
+                            wide("Configuración de VEIL").as_ptr(),
+                            MB_ICONERROR,
+                        );
                     }
                 }
             }
-            Action::Page(page) => self.open(page),
-            Action::Set(key) => self.set(key),
+            Action::Recover(reset) => {
+                let result = if reset {
+                    Config::parse(include_str!("../config.example.toml"))
+                } else {
+                    config::load_file(&config::backup(), false)
+                };
+                match result.and_then(|mut c| {
+                    c.protect();
+                    c.save()?;
+                    Ok(c)
+                }) {
+                    Ok(c) => {
+                        self.invalid = false;
+                        self.panel.error = None;
+                        self.apply(c);
+                        self.open(Page::Settings)
+                    }
+                    Err(e) => {
+                        self.panel.error = Some(e);
+                        self.action(Action::Error)
+                    }
+                }
+            }
+            Action::Toggle(toggle) => {
+                let mut c = self.c.clone();
+                toggle.flip(&mut c);
+                self.save(c)
+            }
+            Action::Preference(key) => self.set(key),
+            Action::Step(k, delta) => self.nudge(k, delta),
+            Action::Shortcuts => {
+                let already = self.opened()
+                    && self.panel.page == Page::Settings
+                    && self.panel.section == section::KEYS;
+                self.panel.help_keys = !already || !self.panel.help_keys;
+                self.panel.section = section::KEYS;
+                self.open(Page::Settings)
+            }
+            Action::Reach => self.reach_enter(),
+            Action::Privacy(what) => self.privacy_do(what),
+            Action::Read(paper) => {
+                // Se vuelve a escribir cada vez: el de otra versión diría otra cosa.
+                let file = paths::root().join("cache").join(paper.file());
+                let done = std::fs::create_dir_all(file.parent().unwrap())
+                    .and_then(|_| std::fs::write(&file, paper.text()));
+                match done {
+                    Ok(()) if paths::isolated() => {
+                        self.panel.status = "No se abre en prueba".into()
+                    }
+                    Ok(()) => {
+                        let _ = std::process::Command::new("notepad.exe").arg(file).spawn();
+                    }
+                    Err(e) => self.panel.status = format!("No se pudo abrir · {e}"),
+                }
+                self.panel()
+            }
+            Action::DataFolder => {
+                let file = paths::config().display().to_string();
+                self.action(Action::Reveal(file))
+            }
+            Action::Record(id) => {
+                if paths::isolated() {
+                    self.panel.status = "Atajos desactivados en prueba".into()
+                } else {
+                    self.panel.recording = Some(id);
+                    self.panel.status = "Esc para cancelar".into()
+                }
+                self.panel()
+            }
+            Action::ClearKey(id) => {
+                if !paths::isolated() {
+                    let mut c = self.c.clone();
+                    if id == hotkey::ENTER {
+                        // Vacía: si faltara, volvería la de fábrica.
+                        c.hotkeys.insert(id.into(), String::new());
+                    } else {
+                        c.hotkeys.remove(id);
+                    }
+                    self.save(c)
+                }
+            }
+            Action::Align(side) => {
+                let mut c = self.c.clone();
+                c.alignment = side.into();
+                self.save(c)
+            }
+            Action::Shape(shape) => {
+                let mut c = self.c.clone();
+                c.bar_shape = shape.into();
+                self.save(c)
+            }
+            Action::Notice(what) => self.notice(what),
+            Action::Space(what) => self.space(what),
+            Action::Rule(what) => self.rule(what),
+            Action::Extra(what) => self.extra(what),
+            Action::Short(what) => self.short(what),
+            Action::Unquiet(i) => self.unquiet(i),
+            Action::Windows(what) => self.compat_do(what),
+            Action::Welcome(what) => self.welcome_do(what),
+            Action::Light(delta) => self.brighten(delta),
+            Action::Quick(what) => self.quick(what),
+            Action::Player(o) => {
+                if matches!(o, media::Order::Next(_) | media::Order::Previous(_)) {
+                    self.skipping()
+                }
+                if let media::Order::Choose(id) = &o {
+                    self.panel.song_id = id.clone();
+                    self.mix(mixer::Change::Read)
+                }
+                if let Some(p) = &self.player {
+                    p.send(o)
+                }
+            }
             Action::Media(k) => unsafe {
                 keybd_event(k, 0, 0, 0);
                 keybd_event(k, 0, KEYEVENTF_KEYUP, 0);
@@ -784,7 +1857,7 @@ impl Ui {
             Action::Exit => unsafe { PostQuitMessage(0) },
             Action::Close => self.dismiss(true),
             Action::Focus(id) if !id.valid() => {
-                self.apps = shell::running(&self.pins, self.c.group_windows);
+                self.apps = icons::named(shell::running(&self.pins, self.c.group_windows), &self.c);
                 self.layout();
                 self.render();
                 self.panel();
@@ -796,7 +1869,7 @@ impl Ui {
                     Action::Focus(id) => shell::focus(id, false),
                     Action::Edit => {
                         let _ = std::process::Command::new("notepad.exe")
-                            .arg("config.toml")
+                            .arg(paths::config())
                             .spawn();
                     }
                     _ => {}
@@ -804,192 +1877,247 @@ impl Ui {
             }
         }
     }
-    fn click(&mut self, hit: Hit, right: bool) {
-        self.panel_screen = None;
-        self.peek.hide();
-        match hit {
-            Hit::Logo => self.open(if right {
-                Page::Overview
-            } else {
-                Page::Settings
-            }),
-            Hit::Clock => self.open(if right {
-                Page::Controls
-            } else {
-                Page::Calendar
-            }),
+    /// Menú de lo que hay bajo el puntero en el dock.
+    fn dock_menu(&mut self, hit: Hit) {
+        let (kind, rows, app) = match hit {
+            Hit::Logo => ("flower", menus::flower(&self.c, &profiles::list()), None),
+            Hit::Clock => ("clock", menus::clock(&self.c, &system::zones()), None),
+            Hit::None => ("dock_back", menus::dock_back(&self.c), None),
             Hit::App(i) => {
                 let Some(app) = self.apps.get(i).cloned() else {
                     return;
                 };
-                let shift = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
-                let ctrl = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
-                if !right && shift {
-                    shell::execute(&app.path, ctrl);
+                if extras::is(&app.path) {
+                    ("", self.extra_menu(&app), None)
+                } else {
+                    ("dock", self.application_menu(&app), Some(app))
+                }
+            }
+        };
+        // Sale del icono pulsado, por encima del fondo del dock aunque esté ampliado.
+        let rest = self.dock_rest();
+        let (edge, o) = (self.l.edge, self.dock_origin);
+        let anchor = match self.l.slot(&self.m, hit) {
+            Some([x, y, w, h]) => [o.x + x, o.y + y, w, h],
+            None if edge.tall() => [rest.left, cursor().y, rest.right - rest.left, 0],
+            None => [cursor().x, rest.top, 0, rest.bottom - rest.top],
+        };
+        let from = menu::Origin {
+            anchor,
+            side: edge.inward(),
+            monitor: self.screen.0,
+            over: false,
+        };
+        self.hover(None);
+        self.open_menu(kind, rows, app, from)
+    }
+    fn click(&mut self, hit: Hit, right: bool) {
+        self.panel_screen = None;
+        self.peek.hide();
+        if right {
+            return self.dock_menu(hit);
+        }
+        match hit {
+            Hit::Logo => self.flower(),
+            Hit::Clock if self.m.under.is_some() => self.open(Page::Timer),
+            Hit::Clock => self.open(Page::Calendar),
+            Hit::App(i) => {
+                let Some(app) = self.apps.get(i).cloned() else {
                     return;
-                }
-                if !right && (ctrl || app.windows.len() > 1) {
-                    if let Some(id) = shell::cycle(&app.windows, active()) {
-                        shell::focus(id, false);
-                        return;
-                    }
-                }
-                if !right && app.windows.len() <= 1 {
-                    if let Some(win) = app.windows.first() {
-                        shell::focus(win.id, true)
-                    } else {
-                        shell::launch(&app.path)
-                    }
-                    return;
-                }
-                self.hover(None);
-                let p = cursor();
-                let cmd = unsafe {
-                    let menu = CreatePopupMenu();
-                    for (j, win) in app.windows.iter().enumerate() {
-                        AppendMenuW(
-                            menu,
-                            MF_STRING,
-                            j + 10,
-                            wide(&win.title.replace('&', "&&")).as_ptr(),
-                        );
-                    }
-                    if !app.windows.is_empty() {
-                        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-                        for (j, win) in app.windows.iter().enumerate() {
-                            let sub = CreatePopupMenu();
-                            let base = 10000 + j * 10;
-                            for (id, label) in [
-                                (5, "Minimizar"),
-                                (6, "Maximizar"),
-                                (7, "Restaurar"),
-                                (8, "Cerrar ventana"),
-                            ] {
-                                AppendMenuW(sub, MF_STRING, base + id, wide(label).as_ptr());
-                            }
-                            AppendMenuW(
-                                menu,
-                                MF_POPUP,
-                                sub as usize,
-                                wide(&format!("Opciones · {}", win.title.replace('&', "&&")))
-                                    .as_ptr(),
-                            );
-                        }
-                        if app.windows.len() > 1 {
-                            for (id, label) in [
-                                (5, "Minimizar grupo"),
-                                (6, "Maximizar grupo"),
-                                (7, "Restaurar grupo"),
-                                (8, "Cerrar todas…"),
-                            ] {
-                                AppendMenuW(menu, MF_STRING, id, wide(label).as_ptr());
-                            }
-                        }
-                        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-                    }
-                    AppendMenuW(
-                        menu,
-                        MF_STRING,
-                        9,
-                        wide("Abrir como administrador…").as_ptr(),
-                    );
-                    AppendMenuW(
-                        menu,
-                        MF_STRING,
-                        1,
-                        wide(&format!("Abrir · {}", app.name)).as_ptr(),
-                    );
-                    AppendMenuW(
-                        menu,
-                        MF_STRING,
-                        2,
-                        wide(if app.pinned {
-                            "Desanclar de VEIL"
-                        } else {
-                            "Anclar en VEIL"
-                        })
-                        .as_ptr(),
-                    );
-                    AppendMenuW(
-                        menu,
-                        MF_STRING,
-                        3,
-                        wide("Restaurar orden y anclados de Windows").as_ptr(),
-                    );
-                    AppendMenuW(menu, MF_STRING, 4, wide("Ajustes de VEIL").as_ptr());
-                    let cmd = TrackPopupMenu(
-                        menu,
-                        TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                        p.x,
-                        p.y,
-                        0,
-                        self.dock,
-                        null(),
-                    );
-                    DestroyMenu(menu);
-                    cmd
                 };
-                match cmd {
-                    1 => shell::launch(&app.path),
-                    2 | 3 => {
-                        let mut c = self.c.clone();
-                        if cmd == 3 {
-                            c.order.clear();
-                            c.hidden.clear();
-                            c.sync_taskbar = true
-                        } else if app.pinned {
-                            c.pinned.retain(|s| *s != app.path);
-                            c.hidden.push(app.path);
-                        } else {
-                            c.hidden.retain(|s| *s != app.path);
-                            if !self.pins.iter().any(|a| a.key == app.key) {
-                                c.pinned.push(app.path)
-                            }
-                        }
-                        self.save(c);
+                let held = |key: u16| unsafe { GetKeyState(key as i32) } < 0;
+                let (shift, ctrl) = (held(VK_SHIFT), held(VK_CONTROL));
+                if shift {
+                    self.launch(&app, ctrl);
+                } else if ctrl || app.windows.len() > 1 {
+                    match shell::cycle(&app.windows, active()) {
+                        Some(id) => shell::focus(id, false),
+                        None if app.windows.is_empty() => self.launch(&app, false),
+                        None => self.dock_menu(hit),
                     }
-                    4 => self.open(Page::Settings),
-                    5..=8 => {
-                        if cmd != 8
-                            || unsafe {
-                                MessageBoxW(
-                                    self.dock,
-                                    wide(&format!(
-                                        "¿Solicitar el cierre de {} ventanas de {}?",
-                                        app.windows.len(),
-                                        app.name
-                                    ))
-                                    .as_ptr(),
-                                    wide("VEIL").as_ptr(),
-                                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
-                                )
-                            } == IDYES
-                        {
-                            for w in app.windows {
-                                shell::control(w.id, cmd as usize)
-                            }
-                        }
+                } else if let Some(win) = app.windows.first() {
+                    shell::focus(win.id, true)
+                } else {
+                    self.launch(&app, false)
+                }
+            }
+            Hit::None => {}
+        }
+    }
+    /// Un control de la barra, con el botón que se soltó. Sin control, el fondo.
+    fn bar_click(&mut self, h: HWND, target: Option<bar::Target>, button: u32, p: POINT) {
+        let own = |field: fn(&modules::Options) -> &String| {
+            let t = target.as_ref()?;
+            catalog::action(field(self.c.modules.get(t.module.id())?))
+        };
+        let action = match button {
+            WM_LBUTTONUP => target.as_ref().map(|t| t.left.clone()),
+            WM_MBUTTONUP => own(|o| &o.middle),
+            _ => own(|o| &o.right),
+        };
+        if button == WM_RBUTTONUP && action.is_none() {
+            return self.bar_menu(h, target, p);
+        }
+        if let Some(a) = action {
+            self.bar_run(
+                h,
+                a,
+                target.map_or(p.x, |t| self.bar_left(h) + t.x + t.w / 2),
+            )
+        }
+    }
+    fn bar_left(&self, h: HWND) -> i32 {
+        self.bar_place(h).map_or(self.work.left, |b| b.0.x)
+    }
+    fn bar_run(&mut self, h: HWND, a: Action, center: i32) {
+        let shown = unsafe { IsWindowVisible(self.popup) } != 0;
+        if shown && matches!(a, Action::Page(page) if page == self.panel.page) {
+            self.dismiss(true);
+            return;
+        }
+        self.panel_anchor = center;
+        self.panel_screen = Some(self.bar_monitor(h));
+        self.action(a)
+    }
+    fn bar_menu(&mut self, h: HWND, target: Option<bar::Target>, p: POINT) {
+        let Some((at, scale)) = self.bar_place(h) else {
+            return;
+        };
+        let monitor = self.bar_monitor(h);
+        let (kind, rows) = match target.as_ref().map(|t| t.module) {
+            Some(Module::Clock | Module::Zone) => {
+                ("clock", menus::clock(&self.c, &system::zones()))
+            }
+            Some(Module::Sound) => ("sound", menus::sound()),
+            Some(Module::Music) => ("media", menus::media(&self.c, &self.media)),
+            None => {
+                let extra = self.extra.iter().find(|e| e.hwnd == h);
+                let key = extra.map_or(&self.screen.1, |e| &e.key);
+                ("bar_back", menus::bar_back(&self.c, key))
+            }
+            // El resto conserva su segunda acción.
+            Some(_) => {
+                let t = target.unwrap();
+                return self.bar_run(h, t.right, at.x + t.x + t.w / 2);
+            }
+        };
+        let (x, w) = target.map_or((p.x, 0), |t| (at.x + t.x, t.w));
+        let from = menu::Origin {
+            anchor: [x, at.y, w, self.metrics(scale).reserve()],
+            side: menu::Side::Below,
+            monitor,
+            over: false,
+        };
+        self.open_menu(kind, rows, None, from)
+    }
+    /// `up` es 1 hacia arriba y −1 hacia abajo.
+    fn bar_wheel(&mut self, target: &bar::Target, up: i32) {
+        let own = self.c.modules.get(target.module.id());
+        match own.and_then(|o| catalog::action(&o.wheel)) {
+            Some(Action::Step(k, _)) => self.nudge(k, up),
+            Some(Action::Volume(_)) => self.action(Action::Volume(2 * up)),
+            Some(_) => {}
+            None if target.module == Module::Sound => self.action(Action::Volume(2 * up)),
+            None if target.module == Module::Music => {
+                if let (Some(player), Some(s)) = (&self.player, &self.last_music) {
+                    let change = mixer::Change::Step(up * 2);
+                    player.send(media::Order::Mix(s.app.clone(), change))
+                }
+            }
+            None => {}
+        }
+    }
+    fn app_command(&mut self, app: Entry, cmd: u32) {
+        match cmd {
+            1 => self.launch(&app, false),
+            2 | 3 => {
+                let mut c = self.c.clone();
+                if cmd == 3 {
+                    c.order.clear();
+                    c.hidden.clear();
+                    c.sync_taskbar = true
+                } else if app.pinned {
+                    c.pinned.retain(|s| *s != app.path);
+                    c.hidden.push(app.path);
+                } else {
+                    let Some(path) = search::pin(&self.view.search, &app) else {
+                        self.view.note = "Windows no da una ruta fija para esta aplicación".into();
+                        return self.panel();
+                    };
+                    c.hidden.retain(|s| *s != app.path && *s != path);
+                    if !self.pins.iter().any(|a| a.path == path) {
+                        c.pinned.push(path)
                     }
-                    9 => shell::execute(&app.path, true),
-                    n if n >= 10000 => {
-                        if let Some(w) = app.windows.get((n as usize - 10000) / 10) {
-                            shell::control(w.id, n as usize % 10)
-                        }
+                }
+                self.save(c);
+            }
+            4 => self.open(Page::Settings),
+            5..=8 => {
+                for w in app.windows {
+                    if w.id.valid() {
+                        shell::control(w.id, cmd as usize)
                     }
-                    n if n >= 10 => {
-                        if let Some(w) = app.windows.get(n as usize - 10) {
-                            shell::focus(w.id, false)
-                        }
-                    }
-                    _ => {}
+                }
+            }
+            9 => self.launch(&app, true),
+            10 => {
+                if let Some(parent) = std::path::Path::new(&app.path).parent() {
+                    shell::launch(&parent.to_string_lossy())
                 }
             }
             _ => {}
         }
     }
-    fn refresh(&mut self) {
-        self.drag_tick();
-        self.ticks = self.ticks.wrapping_add(1);
+    fn second(&mut self) {
+        if self.music_visible != self.music_visible() {
+            self.topbar()
+        }
+        if self.opened() && self.panel.page == Page::Media {
+            if self.panel.song().is_none() {
+                if self
+                    .panel
+                    .missing
+                    .get_or_insert_with(Instant::now)
+                    .elapsed()
+                    .as_secs()
+                    >= 3
+                {
+                    self.dismiss(true)
+                }
+            } else {
+                self.panel.missing = None;
+                if self.sliding.is_none() {
+                    self.mix(mixer::Change::Read);
+                    self.panel()
+                }
+            }
+        }
+        let progress = self.last_music.as_ref().is_some_and(|s| {
+            s.playing
+                && s.length > 0.
+                && std::iter::once(&self.targets)
+                    .chain(self.extra.iter().map(|e| &e.targets))
+                    .any(|t| {
+                        t.progress.is_some_and(|(width, old)| {
+                            (width as f64 * s.at(Instant::now()) / s.length) as i32 != old
+                        })
+                    })
+        });
+
+        if progress || self.c.seconds {
+            self.topbar()
+        }
+        self.schedule_clock();
+    }
+    fn schedule_clock(&self) {
+        events::second(
+            self.dock,
+            self.c.seconds
+                || self.last_music.is_some()
+                || self.opened() && self.panel.page == Page::Media,
+        );
+    }
+    fn results(&mut self) -> bool {
         let mut dirty = false;
         if self.guard.as_mut().is_some_and(taskbar::Guard::ended) {
             self.restore_windows();
@@ -1012,20 +2140,37 @@ impl Ui {
         }
         if let Some((version, rows)) = self.tray.as_ref().and_then(|s| s.rows.try_recv().ok()) {
             self.panel.revision = version;
-            self.panel.offset = self
-                .panel
-                .offset
-                .min(rows.len().saturating_sub(1) / 12 * 12);
             self.panel.pressed = None;
             self.panel.rows = rows;
             self.panel.keyboard = None;
             dirty = true;
         }
-        if let Some(links) = self.catalog.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.view.search.set_links(links);
-            self.catalog = None;
-            dirty = true;
+        dirty |= self.sources_ready();
+        dirty |= self.compat_ready();
+        dirty |= self.welcome_ready();
+        dirty |= self.wipe_ready();
+        dirty |= self.colors_ready();
+        dirty |= self.file_answer();
+        dirty |= self.walls_ready();
+        self.desk_ready();
+        self.rest_ready();
+        self.control_ready();
+        dirty |= self.notices_ready();
+        self.spaces_ready();
+        self.extras_ready();
+        dirty |= self.panel.icons.settle();
+        dirty
+    }
+    fn refresh(&mut self) {
+        if self.music_visible != self.music_visible() {
+            self.topbar()
         }
+
+        self.drag_tick();
+        self.ticks = self.ticks.wrapping_add(1);
+        let mut dirty = false;
+        dirty |= self.results();
+        self.sources.apps.tick(self.dock as isize);
         let monitor = display(self.c.monitor);
         dirty |= self.update_bars(monitor);
         self.bounds = monitor.bounds;
@@ -1040,19 +2185,27 @@ impl Ui {
                 )
         {
             self.layout();
+            self.card_layout();
             if self.in_view() {
                 self.place_view()
             }
             dirty = true;
         }
-        if self.ticks.is_multiple_of(4) {
+        if self.sliding.is_none() && self.panel.saved.is_none() {
             let valid = Config::load();
+            self.panel.error = valid.as_ref().err().cloned();
+            if valid.is_ok() && self.invalid {
+                self.panel.status = config::warning()
+            }
             if valid.is_err() != self.invalid {
                 self.invalid = valid.is_err();
                 dirty = true
             }
             if let Ok(c) = valid {
-                if c != self.c {
+                if c != self.rules.plain(&self.c) {
+                    let c = self.rules.dressed(&c);
+                    // El archivo cambió por fuera: deshacer pisaría esa edición.
+                    self.history.clear();
                     self.apply(c);
                     dirty = true
                 }
@@ -1060,24 +2213,34 @@ impl Ui {
             let wall = draw::wallpaper();
             let modified = stamp(&wall);
             if self.wall != wall
+                || self.t.glass != surfaces(&self.c)
                 || self.modified != modified
                 || self.t.contrast != Theme::contrast()
             {
                 self.wall = wall;
                 self.modified = modified;
-                self.t = Theme::new(&self.c, &self.wall);
+                self.recolor();
                 dirty = true;
             }
             if self.c.sync_taskbar {
-                let data = shell::favorites();
+                let data = compat::favorites();
                 if data != self.data {
                     self.data = data;
                     self.pins = pins(&self.c, &self.data);
-                    self.sampler = Some(monitor::Sampler::new());
+                    self.sampler = Some(monitor::Sampler::new(self.dock as isize));
                     dirty = true
                 }
             }
         }
+        if self.c.mode == "schedule" {
+            self.look_again()
+        }
+        self.moment_tick();
+        self.stage_tick();
+        self.desk_moved();
+        self.desk_refresh();
+        self.rest_idle();
+        self.rules_tick();
         let fg = active();
         if fg == self.view.hwnd as isize && self.view.pending_focus.take().is_some() {
             dirty = true
@@ -1089,7 +2252,8 @@ impl Ui {
             && self.origin.is_some_and(|id| id.hwnd == fg);
         if !waiting
             && self.opened()
-            && fg != self.popup as isize
+            && !self.stays()
+            && !self.own_window(fg)
             && fg != self.view.hwnd as isize
             && fg != 0
         {
@@ -1105,26 +2269,41 @@ impl Ui {
             dirty = true
         }
         if let Some(worker) = &self.sampler {
-            worker.sample(&self.pins, self.c.group_windows, self.active)
+            let load = self.needs_load();
+            worker.sample(&self.pins, self.c.group_windows, self.active, load)
         }
         let before = self.m.attention.len();
         self.m.attention.retain(|id| id.hwnd != fg && id.valid());
         dirty |= before != self.m.attention.len();
         self.edge_tick();
+        if let Some(id) = self.editor.as_ref().map(|e| e.monitor) {
+            if !self.c.bar || !displays().iter().any(|d| d.id == id) {
+                self.close_editor(false)
+            }
+        }
         if dirty {
             self.render()
         }
-        if dirty || self.c.seconds && self.ticks.is_multiple_of(2) {
+        if dirty {
             self.topbar();
             if self.opened() {
                 self.panel()
             }
         }
+        self.quiet_look()
     }
     fn fast_tick(&mut self) {
+        if self.panel.fading() && self.opened() {
+            self.panel()
+        }
         self.show_hint();
+        self.desk_fast();
+        self.control_fast();
+        self.stage_tick();
         let fg = active();
-        let changed = fg != self.active && !self.opened() && fg != 0;
+        // Mientras se recorre la barra sigue activa la ventana de la persona.
+        let own = self.is_bar(fg as HWND) || fg == self.dock as isize;
+        let changed = fg != self.active && !self.opened() && fg != 0 && !own;
         if changed {
             self.active = fg
         }
@@ -1144,9 +2323,16 @@ impl Ui {
                     self.topbar()
                 }
             }
+            let apps = icons::named(apps, &self.c);
             if self.apps != apps && self.pressed.is_none() {
                 let resize = self.apps.len() != apps.len();
+                self.m.arrive(
+                    &self.apps,
+                    &apps,
+                    motion::allowed(&self.c) && !self.dodge.hidden(),
+                );
                 self.apps = apps;
+                self.wake_dock();
                 if resize {
                     self.layout()
                 }
@@ -1161,208 +2347,119 @@ impl Ui {
             self.render();
             self.topbar()
         }
+        self.quiet_look()
     }
-    fn hide_hint(&mut self) {
-        if self.hovering.take().is_some() {
-            visible(self.hint, false)
+    /// Sitio del dock en pantalla cuando está quieto, aunque ahora esté oculto.
+    fn dock_rest(&self) -> RECT {
+        let (r, o) = (self.l.rest(), self.dock_origin);
+        RECT {
+            left: o.x + r.left,
+            top: o.y + r.top,
+            right: o.x + r.right,
+            bottom: o.y + r.bottom,
         }
     }
-    fn show_hint(&mut self) {
-        let Some((h, a, since)) = &self.hovering else {
-            return;
+    fn scene(&self, full: bool) -> Scene {
+        let px = |v: f32| (v * self.scale).round() as i32;
+        // Se mira como si el dock estuviera abajo.
+        let edge = self.l.edge;
+        let (p, dock) = (cursor(), edge.flat_rect(self.dock_rest()));
+        let [x, y, ..] = edge.flat([p.x, p.y, 1, 1], 0);
+        let (work, bounds) = (edge.flat_rect(self.work), edge.flat_rect(self.bounds));
+        let windows = || self.apps.iter().flat_map(|a| &a.windows);
+        // Con el borde de la pantalla el puntero se frena solo: bastan dos píxeles.
+        let strip = if work.bottom == bounds.bottom && !self.dock_shared {
+            2
+        } else {
+            7
         };
-        let p = cursor();
-        if unsafe { WindowFromPoint(p) } != *h || self.bar_point(*h, p.x, false).as_ref() != Some(a)
-        {
-            self.hide_hint();
-            return;
-        }
-        if since.elapsed().as_millis() < 320 || unsafe { IsWindowVisible(self.hint) } != 0 {
-            return;
-        }
-        let label = match a {
-            Action::Focus(id) => self
-                .apps
-                .iter()
-                .flat_map(|app| &app.windows)
-                .find(|w| w.id == *id)
-                .map_or("", |w| w.title.as_str()),
-            Action::Page(Page::Network) => "Red e Internet",
-            Action::Media(177) => "Anterior",
-            Action::Media(179) => "Reproducir o pausar",
-            Action::Media(176) => "Siguiente",
-            Action::Page(Page::Settings) => "Personalización",
-            Action::Page(Page::System) => "Sistema y escritorios",
-            Action::Page(Page::Tray) => "Bandeja",
-            Action::Page(Page::Controls) => "Controles",
-            Action::Page(Page::Overview) => "Vista general",
-            Action::Page(Page::Calendar) => "Calendario",
-            Action::System(system::Command::Start) => "Inicio",
-            Action::System(system::Command::Language) => "Idioma del teclado",
-            Action::Volume(_) => &self.panel.system.sound,
-            _ => return,
+        let end = if self.guard.is_some() || self.dock_slot.is_some() {
+            bounds.bottom
+        } else {
+            work.bottom
         };
-        let width = (label.chars().count() as i32 * 8 + 26).clamp(80, 420);
-        self.hint_canvas = Canvas::new(width, 32);
-        self.hint_canvas.clear();
-        self.hint_canvas.rect(0, 0, width, 32, 12, self.t.bg);
-        self.hint_canvas
-            .text(label, [8, 0, width - 16, 32], 13, self.t.fg, false, true);
-        let mut r = RECT::default();
-        unsafe {
-            GetWindowRect(*h, &mut r);
+        let near = px(10.);
+        let over = !self.dodge.hidden()
+            && (self.m.hover.is_some()
+                || (dock.left - near..dock.right + near).contains(&x)
+                    && (dock.top - near..end).contains(&y));
+        // Un panel de la barra no necesita el dock, salvo para verlo mientras se ajusta.
+        let panel = self.menu.opened()
+            || self.opened() && (self.panel_screen.is_none() || self.panel.page == Page::Settings);
+        Scene {
+            full,
+            covered: self.c.auto_hide
+                && windows()
+                    .filter_map(|w| shell::frame(w.id))
+                    .any(|r| dodge::covers(&self.dock_rest(), &r, px(4.))),
+            edge: (work.left..work.right).contains(&x) && (work.bottom - strip..end).contains(&y),
+            shared: self.dock_shared,
+            dragging: unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0,
+            used: over
+                || panel
+                || self.peek.shown()
+                || self.pressed.is_some()
+                || self.reach.is_some_and(|r| r.0 == self.dock as isize),
         }
-        self.hint_canvas.display(
-            self.hint,
-            (p.x - width / 2).clamp(r.left, (r.right - width).max(r.left)),
-            r.bottom + 5,
-        );
-        visible(self.hint, true);
     }
-    fn edge_tick(&mut self) {
+    /// Una aplicación ocupa toda la pantalla del dock.
+    fn filled(&self) -> bool {
         let fg = active();
         let mut r = RECT::default();
-        let (full, max) = unsafe {
-            let h = fg as HWND;
-            let ok = GetWindowRect(h, &mut r) != 0
-                && self
-                    .apps
-                    .iter()
-                    .any(|a| a.windows.iter().any(|win| win.id.hwnd == fg));
-            let b = self.bounds;
-            (
-                ok && (r.left, r.top, r.right, r.bottom) == (b.left, b.top, b.right, b.bottom),
-                ok && IsZoomed(h) != 0
-                    && r.left < self.work.right
-                    && r.right > self.work.left
-                    && r.top < self.work.bottom
-                    && r.bottom > self.work.top,
-            )
-        };
-        let p = cursor();
-        let edge = if self.guard.is_some() {
-            self.bounds.bottom
-        } else {
-            self.work.bottom
-        };
-        let reveal = p.y
-            >= self.work.bottom
-                - if self.hidden {
-                    7
-                } else {
-                    self.l.height + (self.c.margin as f32 * self.scale) as i32
-                }
-            && p.y < edge
-            && p.x >= self.work.left
-            && p.x < self.work.right;
-        let hide = full
-            || (self.c.auto_hide
-                && max
-                && !reveal
-                && !self.opened()
-                && !self.peek.shown()
-                && self.pressed.is_none());
-        if self.hidden != hide {
-            self.hidden = hide;
-            visible(self.dock, !hide);
+        let mut b = self.bounds;
+        if self.quiet.on() {
+            // Un juego puede cambiar la resolución mientras no se miran las pantallas.
+            let now = displays().into_iter().find(|d| d.id == self.screen.0);
+            b = now.map_or(b, |d| d.bounds)
+        }
+        let read = unsafe { GetWindowRect(fg as HWND, &mut r) } != 0;
+        read && (r.left, r.top, r.right, r.bottom) == (b.left, b.top, b.right, b.bottom)
+            && self.someones(fg)
+    }
+    fn edge_tick(&mut self) {
+        let full = self.filled();
+        self.full = full;
+        let mut scene = self.scene(full);
+        // Vuelve al acercar el puntero, como cuando lo tapa una ventana.
+        scene.covered |= self.rules.hides_dock();
+        if self.dodge.step(scene, Instant::now()) {
+            let hide = self.dodge.hidden();
+            // Un juego a pantalla completa no espera a ninguna animación.
+            self.dock_in.set(!hide, !full && motion::allowed(&self.c));
             if !hide {
-                self.render()
+                self.render();
+                visible(self.dock, true)
+            } else {
+                // Oculto no recibe el aviso de salida del ratón.
+                self.m.hover = None;
+                if self.dock_in.gone() {
+                    visible(self.dock, false)
+                }
+            }
+            self.animate();
+            unsafe {
+                SetTimer(self.dock, 5, if hide && !full { 25 } else { 500 }, None);
+            }
+        }
+        unsafe {
+            KillTimer(self.dock, 8);
+            if let Some(wait) = self.dodge.pending() {
+                SetTimer(self.dock, 8, wait, None);
             }
         }
         let room = !self.c.reserve_bar
             || self
                 .reservation
                 .as_ref()
-                .is_some_and(|s| s.top() + appbar::HEIGHT <= self.work.top);
-        visible(self.top, self.c.bar && !full && room);
+                .is_some_and(|s| s.settled(self.work));
+        show_bar(
+            &self.metrics(self.scale),
+            [self.top, self.fold],
+            self.c.bar && !full && room,
+        );
     }
-    fn filter(&mut self, scope: Scope) {
-        self.view.search.filter(scope, &self.apps);
-        self.draw_view();
-    }
-    fn view_input(&mut self, msg: &MSG) -> bool {
-        if msg.message == WM_PAINT {
-            self.view.canvas.paint_window(self.view.hwnd);
-            return true;
-        }
-        if !self.in_view() {
-            return false;
-        }
-        match msg.message {
-            WM_LBUTTONDOWN => {
-                self.view.pressed = self.view.hit(msg.lParam);
-                if self.view.pending_focus.take().is_some() {
-                    self.draw_view()
-                }
-            }
-            WM_LBUTTONUP => {
-                let hit = self.view.hit(msg.lParam);
-                if hit == self.view.pressed.take() {
-                    match hit {
-                        Some(Target::Filter(scope)) => self.filter(scope),
-                        Some(Target::Run(a)) => self.action(a),
-                        None => {}
-                    }
-                }
-            }
-            WM_MOUSEWHEEL => {
-                let step = if self.view.search.grid() { 6 } else { 1 };
-                self.view.search.step(if (msg.wParam >> 16) as i16 > 0 {
-                    -step
-                } else {
-                    step
-                });
-                self.draw_view();
-            }
-            WM_KEYDOWN => {
-                let key = msg.wParam as u16;
-                match key {
-                    VK_ESCAPE => self.dismiss(true),
-                    VK_RETURN => {
-                        if msg.lParam & (1 << 30) == 0 {
-                            if let Some(action) = self.view.search.current() {
-                                self.action(action)
-                            }
-                        }
-                    }
-                    VK_TAB => {
-                        let i = SCOPES
-                            .iter()
-                            .position(|v| v.0 == self.view.search.scope)
-                            .unwrap_or(0);
-                        let add = if unsafe { GetKeyState(VK_SHIFT as i32) } < 0 {
-                            SCOPES.len() - 1
-                        } else {
-                            1
-                        };
-                        self.filter(SCOPES[(i + add) % SCOPES.len()].0);
-                    }
-                    VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_PRIOR | VK_NEXT => {
-                        let count = if self.view.search.grid() { 3 } else { 1 };
-                        let delta = match key {
-                            VK_UP => -count,
-                            VK_DOWN => count,
-                            VK_LEFT => -1,
-                            VK_RIGHT => 1,
-                            VK_PRIOR => -6,
-                            _ => 6,
-                        };
-                        self.view.search.step(delta);
-                        self.draw_view();
-                    }
-                    _ => return false,
-                }
-            }
-            WM_CHAR => {
-                if let Some(ch) = char::from_u32(msg.wParam as u32) {
-                    self.view.search.edit(ch, &self.apps);
-                    self.draw_view();
-                }
-            }
-            WM_CLOSE => self.dismiss(true),
-            _ => return false,
-        }
-        true
+    pub fn edge_again(&mut self) {
+        self.edge_tick()
     }
     fn native_menu(&mut self) {
         let mut items = vec![];
@@ -1375,12 +2472,7 @@ impl Ui {
             ] {
                 items.push((label.to_owned(), Action::Page(page)))
             }
-            for row in &self.view.search.rows {
-                items.push((
-                    format!("{} · {} · {}", row.verb(), row.title, row.detail),
-                    row.action.clone(),
-                ));
-            }
+            items.extend(self.view_items());
             self.view.hwnd
         } else {
             items.extend(
@@ -1400,7 +2492,12 @@ impl Ui {
             for (i, (name, _)) in items.iter().enumerate() {
                 AppendMenuW(
                     menu,
-                    MF_STRING,
+                    MF_STRING
+                        | if matches!(items[i].1, Action::Disabled(_)) {
+                            MF_GRAYED
+                        } else {
+                            0
+                        },
                     i + 1,
                     wide(&name.replace('&', "&&")).as_ptr(),
                 );
@@ -1425,6 +2522,177 @@ impl Ui {
         }
     }
     fn handle(&mut self, msg: &MSG) -> bool {
+        if self.rest_input(msg)
+            || self.menu_input(msg)
+            || self.editor_input(msg)
+            || self.reach_input(msg)
+            || self.desk_input(msg)
+        {
+            return true;
+        }
+        if msg.hwnd == self.popup
+            && matches!(msg.message, WM_KEYDOWN | WM_SYSKEYDOWN)
+            && self.panel.recording.is_some()
+        {
+            let key = msg.wParam as u16;
+            if key == VK_ESCAPE {
+                self.panel.recording = None;
+                self.panel.status.clear()
+            } else if let Some(value) = hotkey::capture(key) {
+                let mut c = self.c.clone();
+                c.hotkeys
+                    .insert(self.panel.recording.take().unwrap().into(), value);
+                match hotkey::validate(&c.hotkeys) {
+                    Err(e) => self.panel.status = e,
+                    Ok(()) => {
+                        self.binding.update(self.dock, &c.hotkeys);
+                        if self.binding.conflict {
+                            self.panel.status = "Atajo ocupado".into()
+                        } else {
+                            self.save(c)
+                        }
+                        self.bind();
+                    }
+                }
+            }
+            self.panel();
+            return true;
+        }
+        if msg.message == WM_APP + 3
+            && msg.hwnd == self.view.hwnd
+            && unsafe { GetCapture() } != self.view.hwnd
+        {
+            // Otra ventana se quedó con el puntero: lo arrastrado vuelve a su lugar.
+            if self.view.board.drag.take().is_some_and(|d| d.moving) {
+                self.view.calm();
+                self.draw_view()
+            }
+            return true;
+        }
+        if msg.message == WM_APP + 3
+            && msg.hwnd == self.popup
+            && unsafe { GetCapture() } != self.popup
+        {
+            self.drop_row(false);
+            self.note_touch(desk::Touch::Lost, (0, 0));
+            self.end_slide(self.panel.held != Some(panel::Slider::Seek));
+            return true;
+        }
+        if msg.message == events::SYSTEM {
+            let old = self.sleep_mask;
+            if msg.lParam != 0 {
+                self.sleep_mask |= msg.wParam
+            } else {
+                self.sleep_mask &= !msg.wParam
+            }
+            if old == 0 && self.sleep_mask != 0 {
+                events::pause(events::Pause::Asleep);
+                self.rest_sleep();
+                self.view.search.clips.forget();
+                self.halt("Cerrada con la sesión bloqueada")
+            } else if old != 0 && self.sleep_mask == 0 {
+                if self.quiet.on() {
+                    events::pause(events::Pause::Quiet);
+                    self.tempo_wait();
+                    self.quiet_look()
+                } else {
+                    self.wake()
+                }
+            }
+            return true;
+        }
+        if self.sleep_mask != 0
+            && msg.message != WM_CLOSE
+            && !(msg.message == WM_TIMER && matches!(msg.wParam, 9 | short::AWAKE))
+        {
+            return true;
+        }
+        if self.quiet.on() && self.hushed(msg) {
+            return true;
+        }
+        if msg.message == events::CHANGE {
+            if !self.queued {
+                self.queued = true;
+                unsafe {
+                    SetTimer(self.dock, 10, 50, None);
+                }
+            }
+            return true;
+        }
+        if msg.message == events::RESULT {
+            let changed = self.results();
+            self.fast_tick();
+            if changed && self.opened() {
+                self.panel()
+            }
+            return true;
+        }
+        if msg.message == events::APPS {
+            self.sources.apps.touched();
+            return true;
+        }
+        if msg.message == extras::CHANGED {
+            self.look_at_bin();
+            return true;
+        }
+        if msg.message == view::CLIPBOARD {
+            self.view.search.clips.changed();
+            return true;
+        }
+        if msg.message == events::LOOK {
+            self.look_again();
+            return true;
+        }
+        if msg.message == events::SHELL {
+            unsafe {
+                DeregisterShellHookWindow(self.dock);
+                RegisterShellHookWindow(self.dock);
+            }
+            self.reservation = None;
+            self.dock_slot = None;
+            for e in &mut self.extra {
+                e.slot = None
+            }
+            self.data = compat::favorites();
+            self.pins = pins(&self.c, &self.data);
+            self.compat_start();
+            self.watch_apps();
+            self.refresh();
+            self.topbar();
+            return true;
+        }
+        if msg.message == media::UPDATE {
+            if let Some(p) = &self.player {
+                let old = self.panel.size();
+                self.media = p.read();
+                self.sync_music();
+                if self.stage_may(scene::Grant::Media) {
+                    self.stage.music(self.media.select(&self.c))
+                }
+                self.desk_music();
+                self.rest_music();
+                self.song_changed();
+                draw::retain_covers(&self.media);
+                if self.in_view() || self.opened() && self.panel.page == Page::Controls {
+                    self.panel()
+                }
+                if self.opened() && self.panel.page == Page::Media {
+                    if old != self.panel.size() {
+                        self.card_layout()
+                    }
+                    self.panel()
+                }
+                if self.music_visible || self.music_visible() {
+                    #[cfg(debug_assertions)]
+                    {
+                        self.music_paints += 1;
+                    }
+                    self.topbar();
+                }
+            }
+            self.schedule_clock();
+            return true;
+        }
         if msg.message == WM_KEYDOWN
             && msg.wParam == VK_F6 as usize
             && [self.popup, self.view.hwnd].contains(&msg.hwnd)
@@ -1434,6 +2702,12 @@ impl Ui {
         }
         if msg.hwnd == self.peek.hwnd {
             return self.peek_input(msg);
+        }
+        if self.dropper.as_ref().is_some_and(|d| d.cover == msg.hwnd) {
+            return self.dropper_input(msg);
+        }
+        if msg.message == WM_KEYDOWN && self.commands_key(msg) {
+            return true;
         }
         if self.shell_msg != 0 && msg.message == self.shell_msg {
             if msg.wParam == 0x8006 {
@@ -1455,28 +2729,90 @@ impl Ui {
         }
         let p = cursor();
         let panel = msg.hwnd == self.popup;
+        // El panel se dibuja en unidades lógicas.
+        let at = self.local(p);
+        if panel && self.on_page(Page::Note) {
+            if let Some(done) = self.note_key(msg) {
+                return done;
+            }
+        }
         match msg.message {
-            WM_HOTKEY if self.binding.matches(msg.wParam) => {
-                if self.in_view() {
-                    self.dismiss(true)
-                } else {
-                    self.open(Page::Overview)
+            WM_HOTKEY if msg.wParam == view::SWITCH => self.switch_windows(),
+            WM_HOTKEY if spaces::arrow(msg.wParam).is_some() => {
+                if let Some(dir) = spaces::arrow(msg.wParam) {
+                    self.space(spaces::Do::Nudge(dir))
                 }
             }
+            WM_HOTKEY => match self.binding.action(msg.wParam) {
+                Some(Action::Page(page)) => self.toggle_view(page),
+                Some(a) => self.action(a),
+                None => {}
+            },
+            uia::ASKED if msg.hwnd == self.dock => self.answer_reader(),
+            WM_TIMER if msg.wParam == uia::TICK => self.reader_tick(),
+            WM_TIMER if msg.wParam == view::HELD => self.alt_tick(),
+            WM_TIMER if msg.wParam == view::LATE => self.late(),
+            WM_TIMER if msg.wParam == 10 => {
+                unsafe {
+                    KillTimer(self.dock, 10);
+                }
+                self.queued = false;
+                self.reach_check();
+                self.fast_tick();
+                if let Some(worker) = &self.sampler {
+                    let load = self.needs_load();
+                    worker.sample(&self.pins, self.c.group_windows, self.active, load)
+                }
+                if self.opened()
+                    && !self.stays()
+                    && !self.own_window(active())
+                    && self.view.pending_focus.is_none()
+                    && active() != 0
+                {
+                    self.dismiss(false)
+                }
+            }
+            WM_TIMER if msg.wParam == 6 => self.second(),
+            WM_TIMER if msg.wParam == 7 => {
+                unsafe {
+                    KillTimer(self.dock, 7);
+                }
+                self.show_hint()
+            }
+            WM_TIMER if msg.wParam == 8 => self.edge_tick(),
+            WM_TIMER if msg.wParam == 9 => unsafe { PostQuitMessage(0) },
             WM_TIMER if msg.wParam == 2 => self.frame(),
             WM_TIMER if msg.wParam == 4 => self.drag_tick(),
             WM_TIMER if msg.wParam == 1 => self.refresh(),
             WM_TIMER if msg.wParam == 5 => self.fast_tick(),
-            WM_MOUSEMOVE if msg.hwnd == self.dock => {
+            WM_TIMER if msg.wParam == backdrop::TICK => self.trial_tick(),
+            WM_TIMER if msg.wParam == desk::TICK => self.desk_tick(),
+            WM_TIMER if msg.wParam == desk::SAVE => self.desk_save(),
+            WM_TIMER if msg.wParam == rest::TICK => self.rest_tick(),
+            WM_TIMER if msg.wParam == osd::TICK => self.osd_tick(),
+            WM_TIMER if msg.wParam == spaces::TICK => self.space_tick(),
+            WM_TIMER if msg.wParam == corners::TICK => self.corner_tick(),
+            WM_TIMER if msg.wParam == short::AWAKE => self.awake_tick(),
+            WM_TIMER if msg.wParam == short::TEMPO => self.tempo_tick(),
+            WM_TIMER if msg.wParam == picker::TICK => self.dropper_tick(),
+            WM_TIMER if msg.wParam == control::LATE => self.control_late(),
+            WM_TIMER if msg.wParam == backdrop::SAID => self.end_announce(),
+            WM_TIMER if msg.wParam == dress::TRY => {
                 unsafe {
-                    let mut tr = TRACKMOUSEEVENT {
-                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-                        dwFlags: TME_LEAVE,
-                        hwndTrack: self.dock,
-                        dwHoverTime: 0,
-                    };
-                    TrackMouseEvent(&mut tr);
+                    KillTimer(self.dock, dress::TRY);
                 }
+                self.try_on()
+            }
+            WM_TIMER if msg.wParam == dress::THUMBS => {
+                unsafe {
+                    KillTimer(self.dock, dress::THUMBS);
+                }
+                if unsafe { IsWindowVisible(self.popup) } != 0 {
+                    self.panel()
+                }
+            }
+            WM_MOUSEMOVE if msg.hwnd == self.dock => {
+                track_leave(self.dock);
                 self.hover(self.pointer().1);
                 self.queue_peek();
             }
@@ -1507,75 +2843,119 @@ impl Ui {
                     }
                 }
             }
-            WM_RBUTTONUP if msg.hwnd == self.dock => self.click(self.pointer().0, true),
+            WM_RBUTTONUP if msg.hwnd == self.dock => {
+                let (x, y) = (p.x - self.dock_origin.x, p.y - self.dock_origin.y);
+                let hit = if self.l.rim(&self.m, x, y) {
+                    Hit::None
+                } else {
+                    self.pointer().0
+                };
+                self.click(hit, true)
+            }
             WM_MBUTTONUP if msg.hwnd == self.dock => {
                 self.peek.hide();
                 if let Hit::App(i) = self.pointer().0 {
-                    if let Some(a) = self.apps.get(i) {
-                        shell::launch(&a.path)
+                    if let Some(a) = self.apps.get(i).cloned() {
+                        self.launch(&a, false)
                     }
                 }
             }
-            WM_MOUSEMOVE
-                if msg.hwnd == self.top || self.extra.iter().any(|e| e.hwnd == msg.hwnd) =>
-            {
-                if let Some(a) = self.bar_point(msg.hwnd, p.x, false) {
-                    if !self
-                        .hovering
-                        .as_ref()
-                        .is_some_and(|(h, old, _)| *h == msg.hwnd && old == &a)
-                    {
-                        self.hide_hint();
-                        self.hovering = Some((msg.hwnd, a, Instant::now()))
-                    }
-                } else {
-                    self.hide_hint()
-                }
-            }
-            WM_LBUTTONDOWN | WM_RBUTTONDOWN
-                if msg.hwnd == self.top || self.extra.iter().any(|e| e.hwnd == msg.hwnd) =>
-            {
+            0x02a3 if self.is_bar(msg.hwnd) => {
+                self.glow_at(msg.hwnd, None);
                 self.hide_hint();
-                self.bar_pressed = self
-                    .bar_point(msg.hwnd, p.x, msg.message == WM_RBUTTONDOWN)
-                    .map(|a| (msg.hwnd, a));
             }
-            WM_LBUTTONUP | WM_RBUTTONUP
-                if msg.hwnd == self.top || self.extra.iter().any(|e| e.hwnd == msg.hwnd) =>
-            {
-                if let Some(a) = self.bar_point(msg.hwnd, p.x, msg.message == WM_RBUTTONUP) {
-                    if self.bar_pressed.take() != Some((msg.hwnd, a.clone())) {
-                        return true;
-                    }
-                    self.panel_anchor = p.x;
-                    self.panel_screen = Some(
-                        self.extra
-                            .iter()
-                            .find(|e| e.hwnd == msg.hwnd)
-                            .map_or_else(|| display(self.c.monitor).id, |e| e.display.id),
-                    );
-                    if matches!(a,Action::Page(page) if page==self.panel.page)
-                        && unsafe { IsWindowVisible(self.popup) } != 0
-                    {
-                        self.dismiss(true);
-                        return true;
-                    }
-                    self.action(a)
+            WM_MOUSEMOVE if self.is_bar(msg.hwnd) => {
+                track_leave(msg.hwnd);
+                // Soltar fuera de la barra no llega como mensaje.
+                if msg.wParam & 0x13 == 0 {
+                    self.bar_pressed = None
                 }
+                self.glow_at(msg.hwnd, Some(p));
+                self.queue_hint()
+            }
+            WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN if self.is_bar(msg.hwnd) => {
+                self.hide_hint();
+                let slot = self.bar_target(msg.hwnd, p).map_or(-1, |t| t.x);
+                // El mensaje de soltar es siempre el siguiente al de apretar.
+                self.bar_pressed = Some((msg.hwnd, slot, msg.message + 1));
+                self.glow_at(msg.hwnd, Some(p))
+            }
+            WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP if self.is_bar(msg.hwnd) => {
+                let pressed = self.bar_pressed.take();
+                self.glow_at(msg.hwnd, Some(p));
+                let target = self.bar_target(msg.hwnd, p);
+                let slot = target.as_ref().map_or(-1, |t| t.x);
+                if pressed == Some((msg.hwnd, slot, msg.message)) {
+                    self.bar_click(msg.hwnd, target, msg.message, p)
+                }
+            }
+            WM_MOUSEMOVE if panel && self.sliding.is_some() => {
+                // Si otra ventana robó la captura, el botón ya no figura pulsado.
+                if msg.wParam & 1 == 0 {
+                    self.end_slide(self.panel.held != Some(panel::Slider::Seek))
+                } else {
+                    self.slide(p)
+                }
+            }
+            WM_MOUSEMOVE if panel && self.panel.moving.is_some() => self.drag_row(at),
+            WM_MOUSEMOVE if panel && self.note_touch(desk::Touch::Drag, at) => {}
+            WM_LBUTTONUP if panel && self.note_touch(desk::Touch::Up, at) => {}
+            WM_LBUTTONDOWN if panel && self.note_touch(desk::Touch::Down, at) => {}
+            WM_MOUSEMOVE if panel => {
+                track_leave(self.popup);
+                self.hover_theme(Some(at));
+                self.hover_panel(Some(at), msg.wParam & 1 != 0);
+                self.queue_hint()
+            }
+            0x02a3 if panel => {
+                self.hover_theme(None);
+                self.hover_panel(None, false);
+                self.hide_hint()
+            }
+            WM_LBUTTONUP if panel && self.panel.moving.is_some() => self.drop_row(true),
+            WM_LBUTTONUP if panel && self.sliding.is_some() => self.end_slide(true),
+            WM_LBUTTONDOWN if panel && self.panel.track(at.0, at.1).is_some() => {
+                self.panel.held = self.panel.track(at.0, at.1);
+                self.panel.original_volume = self.panel.held.and_then(|k| self.level_of(k));
+                self.sliding = self.panel.held.map(|k| (k, self.c.clone()));
+                unsafe {
+                    SetCapture(self.popup);
+                }
+                self.slide(p);
+            }
+            WM_LBUTTONDOWN if panel && self.panel.handle(at.0, at.1).is_some() => {
+                self.hide_hint();
+                self.panel.keyboard = None;
+                self.panel.moving = self.panel.handle(at.0, at.1).map(|i| (i, i));
+                unsafe {
+                    SetCapture(self.popup);
+                }
+                self.panel()
             }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN if panel => {
-                self.panel.pressed = self.panel.hit(p.x - self.pos.x, p.y - self.pos.y);
+                self.hide_hint();
+                let hit = self.panel.hit(at.0, at.1);
+                // Pulsar otra cosa termina el texto que se estaba escribiendo.
+                let same = match (&hit, &self.panel.editing) {
+                    (Some(Action::Write(field)), Some((on, _))) => field == on,
+                    _ => false,
+                };
+                if !same {
+                    self.commit_text()
+                }
+                self.panel.pressed = hit;
+                self.hover_panel(Some(at), true)
             }
             WM_RBUTTONUP if panel => {
-                if let Some(Action::Tray(i, _)) = self.panel.hit(p.x - self.pos.x, p.y - self.pos.y)
-                {
+                if let Some(Action::Tray(i, _)) = self.panel.hit(at.0, at.1) {
                     if self.panel.pressed.take() == Some(Action::Tray(i, false)) {
                         self.action(Action::Tray(i, true))
                     }
                 }
             }
             WM_LBUTTONUP if panel => {
-                if let Some(a) = self.panel.hit(p.x - self.pos.x, p.y - self.pos.y) {
+                self.hover_panel(Some(at), false);
+                if let Some(a) = self.panel.hit(at.0, at.1) {
                     if self.panel.pressed.take() == Some(a.clone()) {
                         self.action(a)
                     }
@@ -1587,27 +2967,89 @@ impl Ui {
                 } else {
                     1
                 };
-                if let Some(a) = self.bar_point(msg.hwnd, p.x, false) {
-                    if matches!(a, Action::Volume(_)) {
-                        self.action(Action::Volume(-d * 2))
+                // Ctrl cambia el tamaño; Mayús, la altura del dock o los iconos de la barra.
+                let ctrl = msg.wParam & 8 != 0;
+                if !panel && (ctrl || msg.wParam & 4 != 0) {
+                    let k = match (self.is_bar(msg.hwnd), ctrl) {
+                        (true, true) => Knob::BarHeight,
+                        (true, false) => Knob::BarIcons,
+                        (false, true) => Knob::Size,
+                        (false, false) => Knob::Margin,
+                    };
+                    self.nudge(k, -d * if msg.hwnd == self.dock { 2 } else { 1 });
+                } else if let Some(target) = self.bar_target(msg.hwnd, p) {
+                    self.bar_wheel(&target, -d)
+                } else if let Some(k) = self.panel.track(at.0, at.1).filter(|_| panel) {
+                    match k {
+                        panel::Slider::Size(k) => self.nudge(k, -d),
+                        panel::Slider::App => self.mix(mixer::Change::Step(-d * 2)),
+                        k @ (panel::Slider::Volume
+                        | panel::Slider::Light(_)
+                        | panel::Slider::Mix(_)) => self.turn_control(k, -d),
+                        panel::Slider::Option(i) if self.panel.page == Page::Settings => {
+                            let kind = self.panel.placed(&self.c).map(|s| &s.kind);
+                            let all = kind.map(|k| desk::options(k)).unwrap_or_default();
+                            if let Some(o) = all.into_iter().nth(i) {
+                                self.desk_do(panel::Do::Nudge(o.id, -d))
+                            }
+                        }
+                        panel::Slider::Option(i) => {
+                            let k = self.panel.back.known();
+                            if let Some(o) = k.and_then(|k| k.scene.options.get(i)) {
+                                let id = o.id.clone();
+                                self.wall(panel::Wall::Nudge(id, -d))
+                            }
+                        }
+                        panel::Slider::Seek => {
+                            if let Some(s) = self.panel.song() {
+                                self.action(Action::Player(media::Order::Seek(
+                                    s.id.clone(),
+                                    (s.at(Instant::now()) - 10. * d as f64).clamp(0., s.length),
+                                )))
+                            }
+                        }
                     }
+                } else if let Some(i) = self.panel.voice_at(at.1).filter(|_| panel) {
+                    self.turn_control(panel::Slider::Mix(i), -d)
                 } else if panel && self.panel.page == Page::Calendar {
                     self.action(Action::Month(d))
                 } else if panel && self.panel.page == Page::Tray {
-                    self.action(Action::Scroll(12 * d))
-                } else if panel && self.panel.page == Page::Network {
-                    self.action(Action::Scroll(5 * d))
-                } else if !panel {
+                    self.action(Action::Scroll(2 * d))
+                } else if panel && self.panel.page == Page::Note {
+                    self.note_wheel(d)
+                } else if panel && self.panel.page.scrolls() {
+                    self.action(Action::Scroll(d))
+                } else if msg.hwnd == self.dock {
                     self.m.offset = (self.m.offset as i32 + d)
                         .clamp(0, self.apps.len().saturating_sub(self.l.count) as i32)
                         as usize;
                     self.render();
                 }
             }
+            WM_KEYDOWN if panel && self.tile_key(msg.wParam as u16) => {}
+            WM_KEYDOWN if panel && self.welcome_key(msg.wParam as u16) => {}
+            WM_KEYDOWN | WM_SYSKEYDOWN if panel && self.settings_key(msg) => {}
+            WM_CHAR if panel => {
+                if let Some(ch) = char::from_u32(msg.wParam as u32) {
+                    self.settings_char(ch)
+                }
+            }
             WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize => self.dismiss(true),
+            WM_KEYDOWN if panel && msg.wParam == VK_SPACE as usize && self.typing() => {
+                return false
+            }
             WM_KEYDOWN if panel => {
                 let n = self.panel.hits.len();
                 match msg.wParam as u16 {
+                    VK_PRIOR | VK_NEXT => {
+                        self.panel.keyboard = None;
+                        self.panel.scroll_by(if msg.wParam == VK_PRIOR as usize {
+                            -self.panel.height
+                        } else {
+                            self.panel.height
+                        });
+                        self.panel()
+                    }
                     VK_TAB | VK_RIGHT | VK_DOWN | VK_LEFT | VK_UP if n > 0 => {
                         let backwards = matches!(msg.wParam as u16, VK_LEFT | VK_UP)
                             || (msg.wParam as u16 == VK_TAB
@@ -1618,6 +3060,7 @@ impl Ui {
                             Some(i) if backwards => (i + n - 1) % n,
                             Some(i) => (i + 1) % n,
                         });
+                        self.panel.reveal();
                         self.panel();
                     }
                     VK_SPACE | VK_RETURN => {
@@ -1641,25 +3084,239 @@ impl Ui {
         }
         true
     }
+    /// El dock en cada borde y con contornos y radios extremos.
+    fn preview_docks(&mut self) {
+        let (saved, theme) = (self.c.clone(), self.t.clone());
+        let hover = self.m.hover;
+        for edge in ["left", "right", "top"] {
+            (self.c.dock_edge, self.c.bar) = (edge.into(), false);
+            self.layout();
+            self.m.hover = Some((self.l.count.saturating_sub(1) / 2) as f32);
+            self.l.tick(&mut self.m, &self.c, 1.);
+            self.render();
+            self.canvas.save(&format!("dock-{edge}.preview.png"));
+        }
+        self.c = saved.clone();
+        self.panel.open(Page::Controls);
+        for (border, radius) in [(0., 0.), (1., 1.), (4., 1.)] {
+            for k in [Knob::Radius, Knob::PanelRadius, Knob::InnerRadius] {
+                k.place(&mut self.c, radius)
+            }
+            self.c.border = border;
+            self.t.retint(&self.c);
+            self.layout();
+            self.render();
+            self.card_layout();
+            self.panel();
+            let name = format!("borde-{border}-{radius}");
+            self.canvas.save(&format!("{name}-dock.preview.png"));
+            self.card.save(&format!("{name}-panel.preview.png"));
+        }
+        (self.c, self.t) = (saved, theme);
+        self.layout();
+        self.m.hover = hover;
+        self.l.tick(&mut self.m, &self.c, 1.);
+        self.render();
+    }
+    /// Con algo apagado, preguntando antes de borrar y sin permiso para ver música ni ventanas.
+    fn preview_privacy(&mut self) {
+        let saved = self.c.clone();
+        self.panel.section = section::PRIVACY;
+        self.panel.open(Page::Settings);
+        self.card_layout();
+        self.panel();
+        self.card.save("Privacidad-0.preview.png");
+        self.c.read_nothing();
+        self.panel.wipe = privacy::Wipe::Ask;
+        self.panel();
+        self.card.save("Privacidad-1.preview.png");
+        self.panel.wipe = Default::default();
+        self.panel.section = section::ADVANCED;
+        self.panel.view = View::About;
+        self.panel();
+        self.card.save("Acerca.preview.png");
+        self.panel.view = View::Rows;
+        self.panel.open(Page::Media);
+        self.card_layout();
+        self.panel();
+        self.card.save("Privacidad-musica.preview.png");
+        self.panel.section = section::HOME;
+        self.c = saved
+    }
+    /// Con los colores del tema «Acuático» de Windows y el teclado en el dock y en la barra.
+    fn preview_contrast(&mut self) {
+        let theme = self.t.clone();
+        self.t = Theme::plain();
+        self.t.retint(&self.c);
+        let t = &mut self.t;
+        (t.bg, t.bar, t.panel, t.tile) = (0xff202020, 0xff202020, 0xff202020, 0xff515151);
+        (t.fg, t.muted, t.edge, t.rim) = (!0, !0, !0, !0);
+        (t.accent, t.alert) = (0xff75e9fc, 0xff75e9fc);
+        self.reach = Some((self.dock as isize, 2));
+        self.render();
+        self.canvas.save("contraste-dock.preview.png");
+        self.reach = Some((self.top as isize, 2));
+        self.topbar();
+        self.bar.save("contraste-bar.preview.png");
+        self.reach = None;
+        for (name, page, at) in [
+            ("inicio", Page::Settings, section::HOME),
+            ("medidas", Page::Settings, section::DOCK),
+            ("avanzado", Page::Settings, section::ADVANCED),
+            ("privacidad", Page::Settings, section::PRIVACY),
+            ("controles", Page::Controls, 0),
+            ("espacios", Page::Spaces, 0),
+        ] {
+            self.panel.section = at;
+            self.panel.open(page);
+            self.panel.keyboard = Some(5);
+            self.card_layout();
+            self.panel();
+            self.card.save(&format!("contraste-{name}.preview.png"))
+        }
+        self.panel.section = section::HOME;
+        self.show_page(Page::Launcher);
+        self.shoot("contraste-lanzador");
+        self.preview_editor("-contraste");
+        self.t = theme;
+        self.layout();
+        self.render();
+        self.topbar()
+    }
     fn preview(&mut self) {
-        self.panel.system = system::Status::read(self.active);
+        // Una parte sola, para mirar mientras se la trabaja.
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-controles") {
+            self.read_status();
+            return self.preview_control();
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--capturas") {
+            return self.take_shots();
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-final") {
+            self.preview_contrast();
+            self.preview_privacy();
+            return self.preview_welcome();
+        }
+        self.preview_contrast();
+        self.preview_privacy();
+        menu::preview(&self.c, &self.t, "");
+        menu::preview(&self.c, &Theme::plain(), "-contraste");
+        self.read_status();
         for app in &mut self.apps {
             for (i, w) in app.windows.iter_mut().enumerate() {
                 w.title = format!("Ventana {}", i + 1)
             }
         }
         self.preview_group();
+        let sample = Canvas::new(360, 160);
+        sample.clear();
+        sample.shadow([20, 20, 320, 120], 18, 14, self.t.soft(0.35));
+        sample.gradient([20, 20, 320, 120], 18, self.t.bg, self.t.tile, 35.);
+        sample.stroke([20, 20, 320, 120], 18, 2., self.t.accent);
+        sample.paragraph("VEIL permite ajustar el tamaño del dock y la posición de la barra desde Personalización.",[42,40,276,88],4,15,self.t.fg);
+        sample.save("lienzo.preview.png");
+        self.music_visible = true;
+        self.media_in.set(true, false);
+        let mut demo = media::sample();
+        let pixels = (0..65536)
+            .flat_map(|i| {
+                theme::mix(
+                    self.t.accent,
+                    self.t.bg,
+                    ((i % 256 + i / 256) as f32) / 512.,
+                )
+                .to_le_bytes()
+            })
+            .collect();
+        demo.cover = Some(std::sync::Arc::new(media::Cover {
+            pixels,
+            color: Some(self.t.accent),
+            key: 1,
+        }));
+        self.panel.song_id = Some(demo.id.clone());
+        self.media.volume = Some((
+            demo.app.clone(),
+            mixer::Level {
+                value: 64,
+                muted: false,
+            },
+        ));
+        self.media.sessions.push(demo);
+        self.sync_music();
+        self.dock_in.set(true, false);
+        self.panel_in.set(true, false);
         self.m.hover = Some((self.l.count.saturating_sub(1) / 2) as f32);
         self.l.tick(&mut self.m, &self.c, 1.);
         self.render();
         self.canvas.save("rust.preview.png");
-        self.panel();
-        self.card.save("panel.preview.png");
+        self.preview_docks();
+        self.panel.open(Page::Settings);
+        self.fill_settings();
+        self.panel.binding = "Buscar · Ctrl+Alt+O".into();
+        // Una imagen por sección; las miniaturas de temas se dibujan de a dos.
+        for i in 0..section::NAMES.len() + 8 {
+            let last = section::NAMES.len() - 1;
+            self.panel.section = i.min(last);
+            self.panel.scroll = 0;
+            self.panel.view = View::Rows;
+            self.panel.find.clear();
+            match i - i.min(last) {
+                1 => self.panel.find = "color".into(),
+                2 => self.panel.view = View::Pick(Pick::Zone),
+                3 => self.panel.view = View::Clicks(Module::Sound),
+                4 => {
+                    // Con cambios: marcas, deshacer y el final de la lista de menús.
+                    self.panel.section = section::MENUS;
+                    self.panel.jump(section::MENUS, 12);
+                    self.panel.factory.menus.delay = 60;
+                    self.panel.notice = Some(Instant::now())
+                }
+                5 => {
+                    self.panel.section = section::BAR;
+                    self.panel.jump(section::BAR, 14)
+                }
+                6 => {
+                    let text = include_str!("../themes/brasa.toml").replace("#ff9a76", "#7a3020");
+                    let (file, fixed) = themes::parse(&text).unwrap();
+                    self.panel.incoming = Some(panel::Incoming { file, fixed });
+                    self.panel.view = View::Incoming
+                }
+                7 => {
+                    self.panel.section = section::DOCK;
+                    self.panel.view = View::App(0)
+                }
+                8 => self.panel.view = View::About,
+                _ => {}
+            }
+            self.card_layout();
+            self.panel();
+            while self.panel.thumbs.pending {
+                self.panel()
+            }
+            assert_eq!(self.panel.labels.len(), self.panel.hits.len());
+            self.card.save(&format!("panel-{i}.preview.png"));
+            // Las secciones largas, también por la mitad y al final.
+            if i == section::LOOK || i == section::DOCK {
+                for part in 1..=2 {
+                    self.panel.scroll_by(self.panel.height);
+                    self.panel();
+                    self.card.save(&format!("panel-{i}-{part}.preview.png"));
+                }
+            }
+        }
+        self.preview_editor("");
+        self.preview_control();
+        self.preview_welcome();
         for page in [
             Page::Controls,
+            Page::Mixer,
             Page::Sidebar,
             Page::System,
             Page::Calendar,
+            Page::Media,
             Page::Tray,
             Page::Network,
         ] {
@@ -1672,52 +3329,32 @@ impl Ui {
             self.panel();
             assert_eq!(self.panel.labels.len(), self.panel.hits.len());
             self.card.save(&format!("{page:?}.preview.png"));
-            assert!(self.panel.hits.iter().all(|([x, y, w, h], _)| *x >= 0
-                && *y >= 0
-                && x + w <= self.card.w
-                && y + h <= self.card.h));
+            let (width, height) = self.panel.size();
+            assert!(self
+                .panel
+                .hits
+                .iter()
+                .all(|([x, y, w, h], _)| *x >= 0 && *y >= 0 && x + w <= width && y + h <= height));
         }
-        self.place_view();
-        self.view.search.open(None, &self.apps, Scope::All);
-        for (i, row) in self.view.search.rows.iter_mut().enumerate() {
-            row.title = format!("Ventana {}", i + 1)
+        self.preview_walls();
+        self.preview_desk();
+        self.preview_rest();
+        self.preview_views();
+        let chosen = self.c.bar_shape.clone();
+        for shape in ["curve", "float", "flat"] {
+            self.c.bar_shape = shape.into();
+            self.layout();
+            self.targets = bar::Targets::default();
+            self.topbar();
+            self.bar.save(&format!("bar-{shape}.preview.png"));
         }
-        self.view.render(&mut self.cache, &self.t, false);
-        self.view.canvas.save("overview.preview.png");
-        let requested = self
-            .view
-            .search
-            .rows
-            .iter()
-            .take(6)
-            .filter(|r| !r.minimized)
-            .count();
-        if self.c.live_previews {
-            self.draw_view();
-            println!(
-                "DWM: {} de {requested} miniaturas registradas en destino oculto",
-                self.view.live_count()
-            );
-        }
-        self.view.close();
-        assert_eq!(self.view.live_count(), 0);
-        self.view.search.query = "veil-no-match-9a7b".into();
-        self.view.search.rebuild(&self.apps, true);
-        assert!(self.view.search.rows.is_empty());
-        bar::paint(
-            &self.bar,
-            &self.t,
-            &self.apps,
-            self.active,
-            &self.panel.system,
-            self.c.seconds,
-            &mut self.cache,
-        );
-        self.bar.save("bar.preview.png");
+        self.c.bar_shape = chosen;
+        self.layout();
+        self.measure_frames();
         let count = self
             .apps
             .iter()
-            .filter(|a| self.cache.get(&a.path).is_some())
+            .filter(|a| self.cache.loaded(&a.path))
             .count();
         println!(
             "Anclados: {}, apps: {}, iconos: {}, visibles: {}",
@@ -1728,8 +3365,125 @@ impl Ui {
         );
     }
 }
+impl Ui {
+    /// Fondos con imágenes inventadas: cada pestaña, una imagen y una escena.
+    fn preview_walls(&mut self) {
+        self.panel.open(Page::Backgrounds);
+        self.fill_screens();
+        self.sample_walls();
+        let own = self.c.clone();
+        for (i, name) in [
+            "imagenes",
+            "imagen",
+            "escenas",
+            "escena",
+            "escena-2",
+            "presentacion",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let back = &mut self.panel.back;
+            back.tab = [0, 0, 1, 1, 1, 2][i];
+            back.tried = (i == 1).then(|| r"C:\Imágenes\Paisaje 3.jpg".into());
+            back.scene = [None, None, None, Some(2), Some(3), None][i];
+            self.c.scenes.active = "aurora".into();
+            self.panel.back.why = "En marcha · tardó 0,5 s".into();
+            if i == 5 {
+                self.c.wallpapers.slides = r"C:\Imágenes\Viajes".into();
+                self.c.wallpapers.schedule = true;
+                self.c.wallpapers.times = ["07:30", "20:00"]
+                    .map(|at| library::Moment {
+                        at: at.into(),
+                        file: format!(r"C:\Imágenes\Desde las {}.jpg", at.replace(':', " ")),
+                    })
+                    .into()
+            }
+            self.panel.scroll = 0;
+            self.tint_again();
+            self.card_layout();
+            self.panel();
+            self.card.save(&format!("fondos-{name}.preview.png"));
+            if i == 2 || i == 4 {
+                self.panel.scroll_by(4000);
+                self.panel();
+                self.card.save(&format!("fondos-{name}-fin.preview.png"))
+            }
+        }
+        self.panel.back.rest();
+        self.c = own;
+        self.tint_again()
+    }
+    /// Coste de un cuadro. A 60 por segundo hay 16,6 ms para todo.
+    fn measure_frames(&mut self) {
+        let mut time = |name: &str, f: &mut dyn FnMut(&mut Self)| {
+            let start = Instant::now();
+            for _ in 0..60 {
+                f(self)
+            }
+            println!(
+                "{name}: {:.2} ms por cuadro",
+                start.elapsed().as_secs_f32() * 1000. / 60.
+            );
+        };
+        time("Dock dibujado", &mut |ui| ui.render());
+        let mut at = 0.;
+        time("Dock con el ratón en marcha", &mut |ui| {
+            at = (at + 0.37) % ui.l.count.max(1) as f32;
+            ui.m.hover = Some(at);
+            ui.l.tick(&mut ui.m, &ui.c, 0.016);
+            ui.render()
+        });
+        time("Dock desplazado", &mut |ui| ui.present_dock());
+        time("Barra", &mut |ui| ui.topbar());
+        time("Panel", &mut |ui| ui.panel());
+        time("Cambio de medida", &mut |ui| ui.layout());
+        time("Ventanas sobre el dock", &mut |ui| {
+            ui.scene(false);
+        });
+        self.measure_shadow()
+    }
+    /// Lo que suma la sombra a un cuadro con el ratón en marcha, que es cuando cambia de forma.
+    /// Se alterna dentro del mismo proceso: entre dos arranques la diferencia es puro ruido.
+    fn measure_shadow(&mut self) {
+        let mut cost = vec![];
+        for _ in 0..12 {
+            let [with, without] = [self.c.shadow, 0.].map(|strength| {
+                shade::refresh(strength);
+                self.render();
+                let start = Instant::now();
+                for i in 0..40 {
+                    self.m.hover = Some((i as f32 * 0.37) % self.l.count.max(1) as f32);
+                    self.l.tick(&mut self.m, &self.c, 0.016);
+                    self.render()
+                }
+                start.elapsed().as_secs_f32() * 1000. / 40.
+            });
+            cost.push(with - without)
+        }
+        cost.sort_by(f32::total_cmp);
+        println!("Sombra del dock: {:.2} ms de más por cuadro", cost[6]);
+        shade::refresh(self.c.shadow)
+    }
+}
 unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     appbar::notify(msg, w);
+    events::notify(h, msg, w, l);
+    if msg == WM_SETCURSOR && picker::covers(h) {
+        SetCursor(LoadCursorW(null_mut(), IDC_CROSS));
+        return 1;
+    }
+    if msg == uia::MESSAGE {
+        if let Some(r) = uia::answer(h as isize, w, l) {
+            return r;
+        }
+    }
+    if msg == WM_DESTROY {
+        uia::gone_window(h as isize)
+    }
+    if msg == WM_CAPTURECHANGED {
+        PostMessageW(h, WM_APP + 3, 0, 0);
+    }
     if msg == WM_CLOSE {
         if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE != 0 {
             PostQuitMessage(0)
@@ -1741,20 +3495,18 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
     DefWindowProcW(h, msg, w, l)
 }
 fn main() {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let dir = if dir.parent().is_some_and(|p| p.ends_with("target")) {
-                dir.parent().unwrap().parent().unwrap_or(dir)
-            } else {
-                dir
-            };
-            if std::env::set_current_dir(dir).is_err() {
-                return;
-            }
+    if std::env::args().nth(1).as_deref() == Some("--desinstalar") {
+        unsafe {
+            CoInitializeEx(null(), 2);
         }
+        return leave::run();
+    }
+    if let Err(e) = paths::setup() {
+        eprintln!("No se pudo preparar la carpeta de datos: {e}");
+        std::process::exit(1)
     }
     match std::env::args().nth(1).as_deref() {
-        Some("--guard-taskbar") => {
+        Some("--guard-taskbar") if !taskbar::barred() => {
             if let Some(pid) = std::env::args().nth(2).and_then(|s| s.parse().ok()) {
                 let _ = taskbar::run(pid);
             }
@@ -1774,11 +3526,42 @@ fn main() {
         _ => {}
     }
     let preview = std::env::args().any(|s| s == "--preview");
+    let saver = {
+        let args: Vec<_> = std::env::args().collect();
+        rest::call(&args[0], &args[1..])
+    };
+    if saver == Some(rest::Call::Settings) {
+        return rest::explain();
+    }
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        if !preview {
-            let lock = CreateMutexW(null(), 0, wide("Local\\Veil.Native.Dock").as_ptr());
-            if lock.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
+        if !preview && saver.is_none() {
+            let restart = std::env::args_os().any(|s| s == "--tras-fallo");
+            let start = Instant::now();
+            loop {
+                let lock = CreateMutexW(
+                    null(),
+                    0,
+                    wide(if paths::isolated() {
+                        r"Local\Veil.Native.Dock.Aislado"
+                    } else {
+                        r"Local\Veil.Native.Dock"
+                    })
+                    .as_ptr(),
+                );
+                if lock.is_null() {
+                    return;
+                }
+                if GetLastError() != ERROR_ALREADY_EXISTS {
+                    break;
+                }
+                CloseHandle(lock);
+                if !restart || start.elapsed().as_secs() >= 3 {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            if !recovery::install(restart) {
                 return;
             }
         }
@@ -1793,19 +3576,29 @@ fn main() {
             ..Default::default()
         };
         RegisterClassW(&class);
-        if !preview {
+        // Sin ajustes de antes: es la primera vez.
+        let mut newcomer = false;
+        if !preview && saver.is_none() {
             use std::io::Write;
-            if let Ok(mut file) = std::fs::File::create_new("config.toml") {
-                let _ = file.write_all(include_bytes!("../config.example.toml"));
+            if let Ok(mut file) = std::fs::File::create_new(paths::config()) {
+                newcomer = file
+                    .write_all(include_bytes!("../config.example.toml"))
+                    .is_ok();
             }
         }
-        let loaded = if preview && !std::path::Path::new("config.toml").exists() {
+        let own = !preview && saver.is_none();
+        let loaded = if !own && !paths::config().exists() {
             Config::parse(include_str!("../config.example.toml"))
         } else {
-            Config::load()
+            config::load_file(&paths::config(), own)
         };
-        let config = match loaded {
+        let error = loaded.as_ref().err().cloned();
+        let loaded = loaded
+            .or_else(|_| config::load_file(&config::backup(), false))
+            .or_else(|_| Config::parse(include_str!("../config.example.toml")));
+        let mut config = match loaded {
             Ok(c) => c,
+            Err(_) if saver.is_some() => return,
             Err(e) => {
                 MessageBoxW(
                     null_mut(),
@@ -1816,31 +3609,97 @@ fn main() {
                 return;
             }
         };
+        config.protect();
+        if error.is_some() {
+            config.replace_taskbar = false;
+        }
+        if let Some(rest::Call::Sample(parent)) = saver {
+            return rest::sample(&config, parent);
+        }
+        surfaces(&config);
         let mut ui = Ui::new(config);
+        if saver == Some(rest::Call::Show) {
+            return ui.run_saver();
+        }
+        ui.invalid = error.is_some();
+        ui.panel.error = error;
+        ui.panel.status = config::warning();
         #[cfg(debug_assertions)]
         if std::env::args().any(|arg| arg == "--check-overview") {
             ui.check_overview();
             return;
         }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-controls") {
+            ui.check_controls();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-walls") {
+            ui.check_walls();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-desk") {
+            ui.check_desk();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-control") {
+            ui.check_control();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-final") {
+            ui.check_final();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-aguante") {
+            ui.check_long();
+            return;
+        }
         if preview {
-            ui.panel.binding = ui.c.overview_hotkey.clone();
+            ui.panel.binding = format!(
+                "Buscar · {}",
+                ui.c.hotkeys.get("vista.general").map_or("", String::as_str)
+            );
             ui.preview();
             return;
         }
+        let _events = events::Hooks::new(ui.dock);
+        ambient::watch(ui.dock);
+        ui.look_again();
         ui.bind();
         taskbar::restore();
         ui.manage_taskbar();
-        ui.sampler = Some(monitor::Sampler::new());
+        ui.compat_start();
+        ui.start_control();
+        ui.sampler = Some(monitor::Sampler::new(ui.dock as isize));
+        ui.sync_player();
         let _drag = ui.drag.register(ui.dock);
         ui.shell_msg = RegisterWindowMessageW(wide("SHELLHOOK").as_ptr());
         RegisterShellHookWindow(ui.dock);
-        ui.load_links();
+        ui.start_sources();
+        ui.sync_extras();
+        ui.watch_corners();
+        ui.dock_in.set(true, motion::allowed(&ui.c));
         ui.render();
         ui.topbar();
         visible(ui.dock, true);
+        ui.animate();
         ui.refresh();
-        SetTimer(ui.dock, 1, 500, None);
-        SetTimer(ui.dock, 5, 65, None);
+        SetTimer(ui.dock, 1, 2000, None);
+        ui.schedule_clock();
+        SetTimer(ui.dock, 5, 500, None);
+        if let Some(ms) = measure::start() {
+            SetTimer(ui.dock, 9, ms, None);
+            ui.desk_look(true);
+        }
+        let restarted = std::env::args_os().any(|s| s == "--tras-fallo");
+        if !ui.invalid && !restarted && !recovery::safe() && !paths::isolated() {
+            ui.greet(newcomer)
+        }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if !ui.handle(&msg) {
@@ -1848,7 +3707,23 @@ fn main() {
                 DispatchMessageW(&msg);
             }
         }
+        #[cfg(debug_assertions)]
+        if paths::isolated() {
+            println!("Repintados por avisos de música: {}", ui.music_paints);
+            for (id, used) in &ui.stage.used {
+                println!("Escena {id}: {} · {}", ui.stage.why, stage::describe(used))
+            }
+        }
+        ui.end_rules();
+        ui.close_note();
+        ui.desk.rest();
+        ui.rest.stage.close("");
+        ui.stage.stop_looking();
+        ui.stage.close("");
         ui.view.close();
+        shade::refresh(0.);
+        glass::refresh(false);
+        measure::finish();
         DeregisterShellHookWindow(ui.dock);
     }
 }

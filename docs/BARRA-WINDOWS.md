@@ -1,5 +1,9 @@
 # VEIL · Requisitos para sustituir la barra de Windows 11
 
+## Actualización 0.6
+
+- **37 y 39:** el alto deja de ser fijo. La reserva sigue a `bar_height` y a la escala del monitor. Las zonas de clic se comprueban sin solapes en tres formas, tres alturas y cinco combinaciones de ancho y escala. Las medidas de `y=36` de la sección 0.5 corresponden a esa versión.
+
 ## Actualización 0.5
 
 Se habilitó el ocultamiento reversible por petición explícita. La plantilla conserva la barra de tareas original hasta activar la opción. La matriz inferior mantiene el historial de 0.3 y 0.4. Ocultar la barra todavía puede impedir el acceso a controles de terceros: `Ctrl+Alt+Mayús+T` recupera la barra de Windows.

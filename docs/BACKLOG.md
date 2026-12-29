@@ -51,7 +51,7 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 | C03 | P0 · Falta | Escribir directamente sobre la vista general activa la búsqueda. Borrar el texto recupera la disposición y la selección anteriores. |
 | C04 | P0 · Investigar | Distinguir monitor, escritorio virtual de Windows y espacio del gestor. Detectar capacidades reales; sin proveedor, identificar el monitor y el escritorio actual sin inventar números. |
 | C05 | P1 · Falta | Representar espacios disponibles, ocupados, urgentes y activos por monitor. La barra y la vista general reflejan el mismo evento, incluso si el cambio se originó fuera de VEIL. |
-| C06 | P1 · Investigar | Arrastrar una ventana a otro monitor o espacio compatible. Mostrar destino válido, permitir cancelar y esperar confirmación antes de retirarla del origen. |
+| C06 | P1 · Parcial en 0.15: disposiciones y espacios guardados; falta arrastrar desde la vista general | Arrastrar una ventana a otro monitor o espacio compatible. Mostrar destino válido, permitir cancelar y esperar confirmación antes de retirarla del origen. |
 
 ## D · Mosaico y reglas
 
@@ -60,7 +60,7 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 | D01 | P0 · Investigar | Probar GlazeWM opcional en lectura. Comparar estado inicial y eventos con la pantalla. Detenerlo y reiniciarlo: VEIL sigue funcionando solo y recupera el estado una vez. |
 | D02 | P1 · Investigar | Probar disposición principal + pila con editor, terminal y documentación. Cambiar la proporción, intercambiar principal y restaurar geometría. Documentar si lo resuelve el gestor o VEIL. |
 | D03 | P1 · Falta | Foco e intercambio direccional. Probar dos monitores desalineados y una ventana flotante. Sin candidato, conservar el foco. |
-| D04 | P1 · Falta | Reglas por ejecutable, clase y título con vista previa. Enviar el editor a «Código» y dejar flotante el diálogo Guardar; deshacer sin perder ventanas. |
+| D04 | P1 · Parcial en 0.15: reglas por aplicación, hora, pantallas, batería y red, sin clase ni título | Reglas por ejecutable, clase y título con vista previa. Enviar el editor a «Código» y dejar flotante el diálogo Guardar; deshacer sin perder ventanas. |
 | D05 | P1 · Falta | Pausar el mosaico por app o sesión. Excluir juegos, elevación, diálogos modales y ventanas de VEIL; al reanudar, evitar dos gestores simultáneos. |
 | D06 | P2 · Investigar | Evaluar división recursiva, columnas desplazables y terminal temporal. Probar cada patrón con cinco ventanas, salida a pantalla completa y retorno al foco previo. |
 
@@ -80,7 +80,7 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 | ID | Prioridad · estado | Entrega y prueba de cierre |
 |---|---|---|
 | F01 | P0 · Parcial | Estabilizar clic y ampliación con 25 anclados. Barrer rápido, invertir dirección y pulsar en ambos extremos; verificar que se activa el objetivo visual. |
-| F02 | P0 · Parcial | Ocultar por solapamiento real, con retardo y zona de revelado configurables. Probar ventana restaurada, maximizada, F11, video y juego; no interceptar clics al ocultarse. |
+| F02 | P0 · Parcial | Ocultar por solapamiento real: hecho en 0.6.1 con tiempos fijos. Falta que el retardo y la zona de revelado sean configurables. Probar ventana restaurada, maximizada, F11, video y juego; no interceptar clics al ocultarse. |
 | F03 | P1 · Falta | Miniaturas al mantener el cursor con retardo ajustable. Cruzar del icono al panel sin perderlo; elegir, cerrar con confirmación de la aplicación o cancelar. Reutilizar C02. |
 | F04 | P1 · Parcial | Arrastre con hueco, destino marcado, desplazamiento al borde y cancelación. Persistir solo al soltar; reordenar VEIL sin escribir en la barra de Windows. |
 | F05 | P1 · Falta | Posición izquierda, abajo o derecha, alineación y magnificación independiente. Probar bordes con pantalla contigua sin saltos de monitor. |
@@ -92,21 +92,21 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 |---|---|---|
 | G01 | P0 · Parcial | Mezclar ventanas, aplicaciones y acciones, etiquetando «Cambiar a» y «Abrir». Con dos Chrome abiertos, elegir uno no lanza una tercera instancia. |
 | G02 | P0 · Parcial | Conservar el resultado por identidad. Cerrar una ventana mientras se navega con flechas; Enter no debe activar la que heredó su índice. |
-| G03 | P1 · Parcial | Búsqueda tolerante a espacios, acentos, iniciales y errores. Probar `cod`, `vsc`, `calculadora` y una consulta sin resultados con alternativas útiles. |
-| G04 | P1 · Parcial | Indexar Inicio y apps empaquetadas, actualizar al instalar/desinstalar. Preservar aplicaciones homónimas de rutas distintas con una etiqueta diferenciadora. |
-| G05 | P1 · Falta | Prefijos para acciones, cálculo local y emojis. `=12*8` muestra 96; Enter copia el resultado. El texto ordinario no se ejecuta como comando. |
-| G06 | P2 · Falta | Proveedores opcionales de archivos y portapapeles. Alcance explícito, pausa, borrado y exclusiones. El perfil predeterminado no registra el portapapeles. |
+| G03 | P1 · Hecho en 0.12 | Búsqueda tolerante a espacios, acentos, iniciales y errores. Probar `cod`, `vsc`, `calculadora` y una consulta sin resultados con alternativas útiles. |
+| G04 | P1 · Hecho en 0.12 | Indexar Inicio y apps empaquetadas, actualizar al instalar/desinstalar. Preservar aplicaciones homónimas de rutas distintas con una etiqueta diferenciadora. |
+| G05 | P1 · Hecho en 0.12 | Prefijos para acciones, cálculo local y emojis. `=12*8` muestra 96; Enter copia el resultado. El texto ordinario no se ejecuta como comando. |
+| G06 | P2 · Hecho en 0.12 | Proveedores opcionales de archivos y portapapeles. Alcance explícito, pausa, borrado y exclusiones. El perfil predeterminado no registra el portapapeles. |
 
 ## H · Centro de control y multimedia
 
 | ID | Prioridad · estado | Entrega y prueba de cierre |
 |---|---|---|
-| H01 | P1 · Parcial | Volumen y silencio reales mediante Core Audio. Mover el control de VEIL, usar el teclado físico y comprobar que ambos muestran el mismo valor. |
-| H02 | P1 · Investigar | Identificar dispositivos de salida y entradas disponibles. Desenchufar auriculares, actualizar nombre y disponibilidad; si el cambio requiere Windows, indicarlo. |
+| H01 | P1 · Hecho en 0.15; falta probarlo con el teclado físico | Volumen y silencio reales mediante Core Audio. Mover el control de VEIL, usar el teclado físico y comprobar que ambos muestran el mismo valor. |
+| H02 | P1 · Cerrado en 0.15: Windows no ofrece una vía pública; se abre su configuración | Identificar dispositivos de salida y entradas disponibles. Desenchufar auriculares, actualizar nombre y disponibilidad; si el cambio requiere Windows, indicarlo. |
 | H03 | P1 · Parcial | Tarjeta de sesión multimedia con portada, título, progreso y acciones compatibles. Con dos reproductores, controlar el elegido y ocultar acciones no admitidas. |
-| H04 | P1 · Investigar | Brillo por pantalla. Diferenciar panel integrado y monitor externo; si no se puede ajustar, deshabilitar el deslizador y explicar el motivo. |
-| H05 | P1 · Parcial | Wi-Fi, Bluetooth y batería con estado comprobable. Diferenciar «Conectado», «Sin permiso» y «Abrir ajustes». No mostrar como interruptor un enlace. |
-| H06 | P1 · Falta | Indicador temporal de volumen y brillo. Varias pulsaciones actualizan una sola superficie, respetan pantalla completa y no cambian el foco. |
+| H04 | P1 · Hecho en 0.15 para el panel; falta probar un monitor externo | Brillo por pantalla. Diferenciar panel integrado y monitor externo; si no se puede ajustar, deshabilitar el deslizador y explicar el motivo. |
+| H05 | P1 · Hecho en 0.15; falta probar el cambio de radios | Wi-Fi, Bluetooth y batería con estado comprobable. Diferenciar «Conectado», «Sin permiso» y «Abrir ajustes». No mostrar como interruptor un enlace. |
+| H06 | P1 · Hecho en 0.15 | Indicador temporal de volumen y brillo. Varias pulsaciones actualizan una sola superficie, respetan pantalla completa y no cambian el foco. |
 
 ## I · Paneles laterales y herramientas
 
@@ -114,9 +114,9 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 |---|---|---|
 | I01 | P1 · Parcial | Separar ajustes persistentes, controles rápidos y utilidades laterales. El reloj abre el panel junto al reloj; cambiar el volumen no presenta la configuración del dock. |
 | I02 | P1 · Falta | Calendario local desde la fecha, con inicio de semana configurable, mes anterior/siguiente y retorno a hoy. Probar cambio de año sin servicios externos. |
-| I03 | P1 · Investigar | Historial de notificaciones mediante capacidad y consentimiento. Probar acceso denegado, revocado y permitido; documentar si exige empaquetado. |
-| I04 | P1 · Falta | Agrupar avisos por aplicación, ocultar contenido sensible y respetar silencios. Evitar avisos duplicados con Windows. Depende de I03. |
-| I05 | P2 · Falta | Panel izquierdo desacoplable con notas, tareas y herramientas de captura. Cerrar y reabrir sin perder una nota; cancelar la selección de región sin guardar imagen. |
+| I03 | P1 · Hecho en 0.15 sin empaquetar; falta probar el acceso denegado | Historial de notificaciones mediante capacidad y consentimiento. Probar acceso denegado, revocado y permitido; documentar si exige empaquetado. |
+| I04 | P1 · Hecho en 0.15 | Agrupar avisos por aplicación, ocultar contenido sensible y respetar silencios. Evitar avisos duplicados con Windows. Depende de I03. |
+| I05 | P2 · Notas y tareas hechas en 0.14 como widgets; falta la captura | Panel izquierdo desacoplable con notas, tareas y herramientas de captura. Cerrar y reabrir sin perder una nota; cancelar la selección de región sin guardar imagen. |
 | I06 | P2 · Investigar | Traductor, OCR y asistente opcional con proveedor local. Mostrar qué contenido se comparte; sin proveedor o permiso, no enviar capturas ni texto. |
 
 ## J · Temas, movimiento y calidad visual
@@ -127,8 +127,8 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 | J02 | P0 · Parcial | Estados normal, hover, pulsado, foco, seleccionado, desactivado y error. Comparar flor, pestañas, acciones y menú contextual en claro y oscuro, con teclado y mouse. |
 | J03 | P1 · Parcial | Definir escalas de tipografía, espaciado, radios, elevación y densidad. Eliminar cortes en español con texto largo y escala 150 %. |
 | J04 | P1 · Parcial | Curvas y tiempos por familia: foco, paneles, reordenado y ampliación. Interrumpir una transición debe conservar posición; respetar movimiento reducido de Windows. |
-| J05 | P1 · Investigar | Comparar GDI+ actual con una prueba acotada de composición acelerada para desenfoque y animación. Medir nitidez, CPU/GPU, latencia y fondo sólido de reserva antes de cambiar el motor. |
-| J06 | P1 · Parcial | Prototipar Impulso, Cristal y Concentración de la [galería](REFERENCIAS.md). Cada perfil cambia disposición, densidad y gestos además del color; restaurar el anterior con un clic. |
+| J05 | P1 · Parcial | Desenfoque real con composición: hecho en 0.7 sin cambiar el dibujo, con CPU/GPU medidas y fondo sólido de reserva. Falta decidir si la animación también pasa a composición y medir el consumo con batería. |
+| J06 | P1 · Hecho en 0.11 | Prototipar Impulso, Cristal y Concentración de la [galería](REFERENCIAS.md). Cada perfil cambia disposición, densidad y gestos además del color; restaurar el anterior con un clic. |
 
 ## K · Personalización y extensiones
 
@@ -138,19 +138,19 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 | K02 | P1 · Parcial | Configuración versionada y migración desde v0.1/v0.2. Hacer copia antes de migrar, mostrar campo y línea del error y ofrecer volver al último archivo válido. |
 | K03 | P1 · Falta | Importar y exportar temas declarativos. Revisar diferencias y rechazar rutas personales, anclados, comandos o secretos incluidos en un tema. |
 | K04 | P1 · Falta | Sustituir iconos por aplicación, variantes clara/oscura y opción monocroma. Si falta un recurso, volver al icono de la Shell sin romper el anclado. |
-| K05 | P2 · Parcial | Galería de fondos con paleta previa y opción de bloquear acento. Probar LiveWall, fondo estático y archivo ausente sin parpadeo ni bloqueo del escritorio. |
-| K06 | P2 · Falta | Contrato de módulos con parámetros, eventos y permisos. Desactivar un módulo fallido sin reiniciar la barra ni perder los demás. |
+| K05 | P2 · Hecho en 0.13, falta probarlo en el escritorio real | Galería de fondos con paleta previa y opción de bloquear acento. Probar LiveWall, fondo estático y archivo ausente sin parpadeo ni bloqueo del escritorio. |
+| K06 | P2 · Hecho en 0.13 para escenas HTML y en 0.14 para widgets | Contrato de módulos con parámetros, eventos y permisos. Desactivar un módulo fallido sin reiniciar la barra ni perder los demás. |
 
 ## L · Accesibilidad, recuperación y distribución
 
 | ID | Prioridad · estado | Entrega y prueba de cierre |
 |---|---|---|
-| L01 | P0 · Falta | Salida y recuperación independientes del dock. Con el dock oculto o fuera de pantalla, abrir modo seguro, restablecer posición y salir sin tocar Explorer. |
+| L01 | P0 · Hecho en 1.0 | Salida y recuperación independientes del dock. Con el dock oculto o fuera de pantalla, abrir modo seguro, restablecer posición y salir sin tocar Explorer. |
 | L02 | P0 · Parcial | Ejecutar sin elevación y convivir con RustyFiles, Explorer y juegos. Comprobar que al salir no quedan zonas reservadas, atajos ni superficies invisibles. |
-| L03 | P1 · Falta | Exponer nombres, roles, estados y acciones a UI Automation. Con Narrador, abrir una app, cambiar de ventana y consultar volumen sin depender del color. |
-| L04 | P1 · Falta | Respetar contraste alto, tamaño de texto y transparencia reducida. Probar teclado, puntero grande y pantallas de altura limitada sin perder «Salir». |
-| L05 | P1 · Parcial | Diagnóstico local exportable sin títulos de ventanas, rutas privadas ni capturas por defecto. Incluir versiones, DPI, proveedor activo y fallos de registro de atajos. |
-| L06 | P2 · Parcial | Distribución portable e instalable, arranque voluntario, licencias y reversión. Probar actualización, restauración y desinstalación en una cuenta limpia. |
+| L03 | P1 · Hecho en 1.0, falta el recorrido con Narrador | Exponer nombres, roles, estados y acciones a UI Automation. Con Narrador, abrir una app, cambiar de ventana y consultar volumen sin depender del color. |
+| L04 | P1 · Hecho en 1.0 | Contraste alto, transparencia reducida y tamaño de texto: hechos. Probar teclado, puntero grande y pantallas de altura limitada sin perder «Salir». |
+| L05 | P1 · Hecho en 1.0 | Diagnóstico local exportable sin títulos de ventanas, rutas privadas ni capturas por defecto. Incluir versiones, DPI, proveedor activo y fallos de registro de atajos. |
+| L06 | P2 · Hecho en 1.0, falta la cuenta limpia | Distribución portable e instalable, arranque voluntario, licencias y reversión. Probar actualización, restauración y desinstalación en una cuenta limpia. |
 
 ## Cuándo marcar una tarea como cerrada
 

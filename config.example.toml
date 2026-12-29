@@ -1,24 +1,67 @@
 # Se copia a config.toml al iniciar por primera vez.
+version = 2
 size = 39
 gap = 8
 margin = 10
 radius = 22
 opacity = 0.92
+blur = true
+tint = 0.62
 motion = true
 clock = true
-dark = true
+theme = ""
+theme_shape = true
+accent_from = "theme"
+mode = "dark"
+light_from = "07:00"
+dark_from = "19:00"
 wallpaper = true
 seed = "#b29cff"
 style = "glass"
+font = "Segoe UI"
+border = 1.0
+border_alpha = 0.2
+border_color = "edge"
+border_glow = false
+shadow = 0.35
+panel_radius = 20
+inner_radius = 12
+text_scale = 1.0
+panel_scale = 1.0
+view_scale = 1.0
+density = "normal"
+link_sizes = true
+dot_size = 4
+dock_pad = 3
+dock_edge = "bottom"
+dock_reserve = false
+icon_style = "original"
+bar_gap = 8
+profile = ""
 zoom = 1.7
 spread = 2.6
 sync_taskbar = true
 replace_taskbar = false
+tray = true
 auto_hide = false
 bar = true
 reserve_bar = true
+bar_shape = "curve"
+bar_language = "auto"
+bar_battery = "auto"
+bar_media = "auto"
+media_rest = 5
+media_ignore = []
+media_accent = true
+media_title = 180
+bar_height = 22
+bar_icons = 13
+bar_curve = 14
 all_displays = false
 seconds = false
+clock12 = false
+recent_files = true
+show_date = true
 widgets = true
 alignment = "center"
 group_windows = true
@@ -27,5 +70,128 @@ pinned = []
 hidden = []
 order = []
 monitor = 0
-overview_hotkey = "Ctrl+Alt+O"
 live_previews = true
+show_desk = true
+bar_left = ["inicio", "buscar", "sistema", "titulo"]
+bar_center = ["musica", "ventanas", "reloj"]
+bar_right = ["idioma", "red", "sonido", "bateria", "bandeja", "ajustes"]
+bar_text = ""
+second_zone = ""
+
+[hotkeys]
+"vista.general" = "Ctrl+Alt+O"
+"veil.atajos" = "Ctrl+Alt+/"
+# Recorrer la barra y el dock con el teclado. Vacío lo quita.
+"veil.entrar" = "Ctrl+Alt+F6"
+
+[menus]
+density = "normal"
+icons = true
+shortcuts = true
+delay = 180
+radius = -1
+
+[wallpapers]
+folders = []
+files = []
+blur = 0
+dim = 0
+colors = true
+slides = ""
+minutes = 30
+shuffle = false
+schedule = false
+
+[scenes]
+active = ""
+desktop = true
+battery = "pause"
+place = "ask"
+clicks = false
+spectrum = false
+screens = []
+
+[search]
+history = true
+files = true
+web = "google"
+clipboard = false
+switcher = false
+
+[launcher]
+flower = "launcher"
+style = "card"
+position = "center"
+columns = 6
+icon = 48
+width = 720
+height = 600
+labels = true
+recent = true
+letters = true
+
+[rest]
+idle = 0
+lock = "after"
+grace = 5
+background = "wallpaper"
+folder = ""
+scene = ""
+blur = 0.3
+dim = 0.35
+blocks = ["hora", "fecha", "musica"]
+note = ""
+layout = "center"
+screens = "all"
+
+[quick]
+tiles = ["wifi", "bluetooth", "oscuro", "despierto", "avisos", "temporizador", "avion", "nocturna", "salida", "transmitir"]
+wide = ["wifi", "bluetooth"]
+
+[osd]
+on = true
+always = false
+place = "bottom"
+style = "bar"
+size = 1.0
+
+[notices]
+on = false
+hide = false
+count = true
+
+[privacy]
+windows = true
+music = true
+
+[tiling]
+gap = 8
+keys = false
+
+[corners]
+top_left = ""
+top_right = ""
+bottom_left = ""
+bottom_right = ""
+
+[quiet]
+on = true
+apps = []
+
+# Los espacios y las reglas se arman desde Personalización → Controles.
+# [[spaces]]
+# name = "Trabajo"
+# profile = ""
+# [[spaces.windows]]
+# app = "C:\\Windows\\notepad.exe"
+# screen = ""
+# area = [0.0, 0.0, 0.6, 1.0]
+
+# Un widget por tabla. Se agregan desde Personalización → Escritorio.
+# [[desk]]
+# id = "reloj"
+# kind = "clock"
+# cell = [0, 0]
+# size = "large"
+# [desk.options]
+# design = "hands"

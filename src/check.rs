@@ -1,11 +1,589 @@
 //! Local interactive smoke check. Dispatch only to VEIL; no simulated system input.
-use crate::{active, Action, Page, Ui, WindowId};
+mod control;
+mod desk;
+mod last;
+mod long;
+mod walls;
+use crate::{
+    active, dock::Hit, modules, overview::Target, panel::section, theme::Config, visible, Action,
+    Knob, Page, Ui, WindowId,
+};
+use std::cell::Cell;
 use windows_sys::Win32::{
-    Graphics::Dwm::DwmFlush,
+    Foundation::{HWND, POINT},
+    Graphics::{
+        Dwm::DwmFlush,
+        Gdi::{GetDC, GetPixel, ReleaseDC},
+    },
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
+thread_local! {
+    static POINTER: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    static FRONT: Cell<Option<isize>> = const { Cell::new(None) };
+}
+/// La ventana que la prueba finge tener al frente.
+pub fn front() -> Option<isize> {
+    FRONT.get()
+}
+/// Puntero ficticio: la prueba recorre los controles sin mover el ratón de nadie.
+pub fn pointer() -> Option<POINT> {
+    POINTER.get().map(|(x, y)| POINT { x, y })
+}
+/// El cristal solo se muestra si el hilo atiende mensajes. Los de VEIL los envía la prueba.
+fn pump() {
+    let mut msg = MSG::default();
+    unsafe {
+        while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+            DispatchMessageW(&msg);
+        }
+    }
+}
+/// Llevar solo una parte del lienzo deja en la ventana lo mismo que llevarlo todo. Se mira en una
+/// ventana propia y opaca: nada de lo que hay debajo entra en la lectura.
+fn parts_reach_the_window() {
+    let (hwnd, b) = (crate::overlay("VEIL · Partes"), crate::Canvas::new(400, 90));
+    let at = [60, 200];
+    b.rect(0, 0, 400, 90, 0, 0xff30_60a0);
+    b.present(hwnd, at[0], at[1], 255);
+    crate::visible(hwnd, true);
+    let seen = || {
+        for _ in 0..6 {
+            pump();
+            unsafe {
+                DwmFlush();
+            }
+        }
+        [30, 200, 320].map(|x| unsafe {
+            let dc = GetDC(std::ptr::null_mut());
+            let color = GetPixel(dc, at[0] + x, at[1] + 30);
+            ReleaseDC(std::ptr::null_mut(), dc);
+            color
+        })
+    };
+    let (base, left, right) = (0xa0_6030, 0x30_80e0, 0x60_d020);
+    assert_eq!(seen(), [base; 3]);
+    b.rect(20, 10, 60, 50, 8, 0xffe0_8030);
+    b.rect(300, 10, 60, 50, 8, 0xff20_d060);
+    b.present_part(hwnd, at, [10, 0, 80, 90], 255);
+    assert_eq!(seen(), [left, base, base]);
+    b.present_part(hwnd, at, [290, 0, 80, 90], 255);
+    assert_eq!(seen(), [left, base, right]);
+    unsafe {
+        DestroyWindow(hwnd);
+    }
+}
+fn middle([x, y, w, h]: [i32; 4]) -> (i32, i32) {
+    (x + w / 2, y + h / 2)
+}
 impl Ui {
+    fn send(&mut self, hwnd: HWND, message: u32, key: usize) -> bool {
+        self.handle(&MSG {
+            hwnd,
+            message,
+            wParam: key,
+            ..Default::default()
+        })
+    }
+    fn press(&mut self, hwnd: HWND, at: (i32, i32)) {
+        POINTER.set(Some(at));
+        self.send(hwnd, WM_MOUSEMOVE, 0);
+        self.send(hwnd, WM_LBUTTONDOWN, 1);
+        self.send(hwnd, WM_LBUTTONUP, 0);
+    }
+    fn right(&mut self, hwnd: HWND, at: (i32, i32)) {
+        POINTER.set(Some(at));
+        self.send(hwnd, WM_MOUSEMOVE, 0);
+        self.send(hwnd, WM_RBUTTONDOWN, 2);
+        self.send(hwnd, WM_RBUTTONUP, 0);
+    }
+    fn menu_row(&mut self, name: &str) -> [i32; 4] {
+        let rows = self.menu.places();
+        let row = rows.iter().find(|r| r.0 == name);
+        row.unwrap_or_else(|| panic!("falta «{name}» en {rows:?}"))
+            .1
+    }
+    /// Pulsa el control del panel que hace `action`.
+    fn press_panel(&mut self, action: &Action) {
+        let i = self.panel.hits.iter().position(|h| h.1 == *action);
+        let i = i.unwrap_or_else(|| panic!("falta {action:?} en {:?}", self.panel.hits));
+        let k = self.panel_scale;
+        let (x, y) = middle(self.panel.hits[i].0);
+        let at = |v: i32, from: i32| from + (v as f32 * k) as i32;
+        self.press(self.popup, (at(x, self.pos.x), at(y, self.pos.y)));
+    }
+    fn undo_to(&mut self, before: &Config) {
+        self.action(Action::Undo);
+        assert!(self.c == *before, "deshacer no volvió al estado anterior");
+        assert!(Config::load().as_ref() == Ok(before));
+    }
+    /// Menús, barra, Personalización y edición, con las ventanas de verdad y sin tocar el ratón.
+    /// Guarda en `config.toml`: solo en la copia aislada.
+    pub fn check_controls(&mut self) {
+        assert!(crate::paths::isolated(), "hace falta --aislado");
+        let start = std::time::Instant::now();
+        let factory = self.c.clone();
+        self.dock_in.set(true, false);
+        self.render();
+        self.topbar();
+        visible(self.dock, true);
+        let bars = [self.top, self.fold];
+        crate::show_bar(&self.metrics(self.scale), bars, true);
+        self.check_menus();
+        self.check_bar();
+        self.check_settings();
+        self.check_editor();
+        self.check_edges();
+        self.check_shadow();
+        self.check_themes();
+        assert!(self.c == factory);
+        POINTER.set(None);
+        crate::show_bar(&self.metrics(self.scale), bars, false);
+        visible(self.dock, false);
+        println!("Controles: {} ms", start.elapsed().as_millis());
+    }
+    fn check_menus(&mut self) {
+        let before = self.c.clone();
+        let rest = self.dock_rest();
+        let level = (rest.top + rest.bottom) / 2;
+        let o = self.dock_origin;
+        for hit in [Hit::Logo, Hit::App(0), Hit::Clock] {
+            let Some([x, y, w, h]) = self.l.slot(&self.m, hit) else {
+                continue;
+            };
+            self.right(self.dock, middle([o.x + x, o.y + y, w, h]));
+            assert!(self.menu.opened());
+            let rows = self.menu.places();
+            // Queda por encima del dock y dentro de la pantalla.
+            for (name, [x, y, w, h]) in &rows {
+                assert!(*y >= self.work.top && y + h <= rest.top, "{name}");
+                assert!(*x >= self.work.left && x + w <= self.work.right, "{name}");
+            }
+            println!("Menú del dock: {} filas", rows.len());
+            let menu = self.menu.hwnd;
+            self.send(menu, WM_KEYDOWN, VK_DOWN as usize);
+            self.send(menu, WM_KEYDOWN, VK_ESCAPE as usize);
+            assert!(!self.menu.opened());
+        }
+        // Los extremos no son ningún control: abren el menú del fondo.
+        self.right(self.dock, (rest.left + 2, level));
+        let [x, y, w, h] = self.menu_row("Tamaño de iconos");
+        let menu = self.menu.hwnd;
+        let k = self.scale;
+        let track = |v: f32| x + w + ((v * 104. - 158.) * k) as i32;
+        POINTER.set(Some((track(0.2), y + h / 2)));
+        self.send(menu, WM_LBUTTONDOWN, 1);
+        POINTER.set(Some((track(0.9), y + h / 2)));
+        self.send(menu, WM_MOUSEMOVE, 1);
+        assert!(self.c == before, "arrastrar no guarda hasta soltar");
+        self.send(menu, WM_LBUTTONUP, 0);
+        assert!(self.c.size > before.size);
+        println!("Deslizador del menú: {} → {}", before.size, self.c.size);
+        self.menu.hide(false);
+        self.undo_to(&before);
+    }
+    /// Con cada borde: el dock se apoya en él, el menú y el calendario se abren hacia adentro.
+    fn check_edges(&mut self) {
+        let before = self.c.clone();
+        for edge in ["left", "right", "top", "bottom"] {
+            let mut c = before.clone();
+            (c.dock_edge, c.bar, c.clock) = (edge.into(), false, true);
+            self.apply(c);
+            pump();
+            let rest = self.dock_rest();
+            let (own, work) = (
+                self.l.edge.flat_rect(rest),
+                self.l.edge.flat_rect(self.work),
+            );
+            let margin = (self.c.margin as f32 * self.scale) as i32;
+            assert_eq!(own.bottom, work.bottom - margin, "{edge}");
+            assert!(own.left >= work.left && own.right <= work.right, "{edge}");
+            let o = self.dock_origin;
+            let apart = |[x, y, w, h]: [i32; 4]| {
+                x >= rest.right || x + w <= rest.left || y >= rest.bottom || y + h <= rest.top
+            };
+            for hit in [Hit::Logo, Hit::App(0), Hit::Clock] {
+                let [x, y, w, h] = self.l.slot(&self.m, hit).unwrap();
+                self.right(self.dock, middle([o.x + x, o.y + y, w, h]));
+                for (name, area) in self.menu.places() {
+                    let [x, y, w, h] = area;
+                    assert!(apart(area), "{edge} {hit:?}: {name} sobre el dock");
+                    assert!(
+                        x >= self.work.left && x + w <= self.work.right,
+                        "{edge} {name}"
+                    );
+                    assert!(
+                        y >= self.work.top && y + h <= self.work.bottom,
+                        "{edge} {name}"
+                    );
+                }
+                self.menu.hide(false);
+            }
+            let [x, y, w, h] = self.l.slot(&self.m, Hit::Clock).unwrap();
+            self.press(self.dock, middle([o.x + x, o.y + y, w, h]));
+            assert!(self.panel.page == Page::Calendar && self.opened(), "{edge}");
+            let area = [self.pos.x, self.pos.y, self.card.w, self.card.h];
+            assert!(apart(area), "{edge}: el calendario tapa el dock");
+            self.play();
+            self.dismiss(false);
+            // Sale por su borde y vuelve al mismo lugar.
+            for shown in [false, true] {
+                self.dock_in.set(shown, true);
+                self.animate();
+                self.play();
+            }
+            assert_eq!((self.dock_in.offset(100), self.dock_in.alpha()), (0, 255));
+            println!("Dock en «{edge}»: menús, calendario y recorrido correctos");
+        }
+        self.apply(before);
+    }
+    /// Con la sombra al máximo, los clics al lado del dock son de la ventana de abajo y el centro
+    /// se ve igual que sin ella.
+    fn check_shadow(&mut self) {
+        let before = self.c.clone();
+        let mut seen = vec![];
+        for shadow in [0., 1.] {
+            let mut c = before.clone();
+            c.shadow = shadow;
+            self.apply(c);
+            for _ in 0..6 {
+                pump();
+                unsafe {
+                    DwmFlush();
+                }
+            }
+            let r = self.dock_rest();
+            let level = (r.top + r.bottom) / 2;
+            for (x, y) in [
+                ((r.left + r.right) / 2, r.top - 6),
+                (r.left - 6, level),
+                (r.right + 6, level),
+            ] {
+                let mut pid = 0;
+                unsafe {
+                    let under = WindowFromPoint(POINT { x, y });
+                    GetWindowThreadProcessId(under, &mut pid);
+                }
+                assert_ne!(pid, std::process::id(), "la sombra {shadow} recibe clics");
+            }
+            // El relleno entre la flor y los iconos: solo cristal.
+            let [x, _, w, _] = self.l.slot(&self.m, Hit::Logo).unwrap();
+            let x = self.dock_origin.x + x + w + 3;
+            seen.push(unsafe {
+                let dc = GetDC(std::ptr::null_mut());
+                let color = GetPixel(dc, x, level);
+                ReleaseDC(std::ptr::null_mut(), dc);
+                color
+            });
+        }
+        let far = (0..3).map(|i| {
+            let part = |c: u32| ((c >> (i * 8)) & 255) as i32;
+            (part(seen[0]) - part(seen[1])).abs()
+        });
+        assert!(
+            far.max() <= Some(2),
+            "la sombra ensucia el cristal: {seen:x?}"
+        );
+        self.apply(before);
+        parts_reach_the_window();
+        println!("Sombra: deja pasar los clics, no cambia el centro del dock y se lleva por partes")
+    }
+    /// Temas, perfiles, medidas rápidas y proporción, con deshacer.
+    fn check_themes(&mut self) {
+        let before = self.c.clone();
+        self.panel.section = section::LOOK;
+        self.open(Page::Settings);
+        self.play();
+        self.press_panel(&Action::Theme("brasa".into()));
+        assert!(self.c.theme == "brasa" && self.c.radius != before.radius);
+        self.play();
+        self.undo_to(&before);
+        // Mirar un tema no guarda nada, y salir de la tarjeta lo devuelve.
+        self.panel();
+        self.action(Action::Theme("papel".into()));
+        self.play();
+        self.undo_to(&before);
+        self.press_panel(&Action::Section(section::DOCK));
+        self.press_panel(&Action::Preset(52));
+        assert!(self.c.size == 52 && self.c.gap > before.gap);
+        self.undo_to(&before);
+        self.press_panel(&Action::Section(section::HOME));
+        self.press_panel(&Action::Profile("concentracion".into()));
+        assert!(self.c.profile == "concentracion" && self.c.pinned == before.pinned);
+        self.play();
+        self.undo_to(&before);
+        self.dismiss(false);
+        println!("Temas, medidas rápidas y perfiles: aplicar y deshacer correctos");
+    }
+    fn check_bar(&mut self) {
+        let before = self.c.clone();
+        let (at, _) = self.bar_place(self.top).unwrap();
+        let y = at.y + self.metrics(self.scale).face() / 2;
+        let spot = |ui: &Ui, m: modules::Module| {
+            let t = ui.targets.list.iter().find(|t| t.module == m).unwrap();
+            (at.x + t.x + t.w / 2, y)
+        };
+        POINTER.set(Some(spot(self, modules::Module::Search)));
+        self.send(self.top, WM_MOUSEMOVE, 0);
+        std::thread::sleep(std::time::Duration::from_millis(330));
+        self.send(self.dock, WM_TIMER, 7);
+        assert_ne!(unsafe { IsWindowVisible(self.hint) }, 0, "falta la ayuda");
+        self.play();
+        let clock = spot(self, modules::Module::Clock);
+        self.right(self.top, clock);
+        assert_eq!(unsafe { IsWindowVisible(self.hint) }, 0);
+        let row = self.menu_row("Segundos");
+        assert!(row[1] >= at.y + self.metrics(self.scale).face());
+        self.press(self.menu.hwnd, middle(row));
+        assert!(self.c.seconds != before.seconds);
+        self.undo_to(&before);
+        self.menu.hide(false);
+        // Entre módulos no hay control: menú de la barra, y su submenú con el teclado.
+        let last = self.targets.list.iter().filter(|t| t.x < self.bar.w / 3);
+        let free = last.map(|t| t.x + t.w).max().unwrap_or(0) + 40;
+        self.right(self.top, (at.x + free, y));
+        let (menu, row) = (self.menu.hwnd, self.menu_row("Módulos"));
+        POINTER.set(Some(middle(row)));
+        self.send(menu, WM_MOUSEMOVE, 0);
+        self.send(menu, WM_KEYDOWN, VK_RIGHT as usize);
+        let rows = self.menu.places();
+        assert!(rows.iter().any(|r| r.0 == "Reloj"), "{rows:?}");
+        println!("Menú de la barra: {} módulos en el submenú", rows.len());
+        self.send(menu, WM_KEYDOWN, VK_ESCAPE as usize);
+        self.menu.hide(false);
+        assert!(self.c == before);
+    }
+    fn check_settings(&mut self) {
+        let before = self.c.clone();
+        self.panel.section = section::DOCK;
+        self.open(Page::Settings);
+        self.play();
+        for n in (0..section::NAMES.len()).rev() {
+            self.press_panel(&Action::Section(n));
+            assert_eq!(self.panel.section, n);
+            assert!(self.panel.hits.len() > section::NAMES.len());
+        }
+        self.press_panel(&Action::Section(section::DOCK));
+        self.press_panel(&Action::Preset(28));
+        assert!(self.c.size == 28);
+        self.press_panel(&Action::Undo);
+        assert!(self.c == before);
+        self.press_panel(&Action::Redo);
+        assert!(self.c.size == 28);
+        self.undo_to(&before);
+        self.press_panel(&Action::Find);
+        for ch in "ampliación".chars() {
+            self.send(self.popup, WM_CHAR, ch as usize);
+        }
+        self.send(self.popup, WM_KEYDOWN, VK_RETURN as usize);
+        assert_eq!(self.panel.section, section::DOCK);
+        assert!(self.panel.find.is_empty());
+        self.dismiss(false);
+        println!("Personalización: secciones, deshacer, rehacer y buscador correctos");
+    }
+    fn check_editor(&mut self) {
+        let before = self.c.clone();
+        let own = |ui: &Ui| modules::lists(&ui.c, &ui.screen.1);
+        let id = "reloj".to_owned();
+        assert!(own(self)[1].contains(&id));
+        let (at, _) = self.bar_place(self.top).unwrap();
+        let y = at.y + self.metrics(self.scale).face() / 2;
+        for save in [false, true] {
+            self.edit_bar(self.screen.0);
+            self.play();
+            let e = self.editor.as_ref().unwrap();
+            let (window, spans) = (e.hwnd, e.spans());
+            let chip = spans.iter().find(|s| s.0 == id).unwrap();
+            let from = (at.x + chip.1 + chip.2 / 2, y);
+            POINTER.set(Some(from));
+            self.send(self.top, WM_LBUTTONDOWN, 1);
+            for step in 1..=6 {
+                let to = at.x + self.bar.w - 4;
+                POINTER.set(Some((from.0 + (to - from.0) * step / 6, y)));
+                self.send(self.top, WM_MOUSEMOVE, 1);
+                self.play();
+            }
+            self.send(self.top, WM_LBUTTONUP, 0);
+            self.play();
+            let key = if save { VK_RETURN } else { VK_ESCAPE };
+            self.send(window, WM_KEYDOWN, key as usize);
+            assert!(self.editor.is_none());
+            assert_eq!(own(self)[2].last() == Some(&id), save);
+        }
+        assert!(!own(self)[1].contains(&id));
+        self.undo_to(&before);
+        println!("Editar barra: arrastrar, guardar, cancelar y deshacer correctos");
+    }
+    /// Avanza la animación como lo haría el temporizador y devuelve sus cuadros.
+    fn play(&mut self) -> usize {
+        let mut frames = 0;
+        while self.animating {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            pump();
+            self.frame();
+            frames += 1;
+            assert!(frames < 200, "la animación no termina");
+        }
+        frames
+    }
+    fn check_motion(&mut self) {
+        self.play();
+        let start = std::time::Instant::now();
+        self.open(Page::Settings);
+        let first = self.panel_in.alpha();
+        let frames = self.play();
+        println!(
+            "Panel: opacidad inicial {first}, {frames} cuadros en {} ms",
+            start.elapsed().as_millis()
+        );
+        assert_eq!(self.panel_in.alpha(), 255);
+        // Cambiar de pestaña no repite la entrada.
+        self.action(Action::Page(Page::System));
+        assert_eq!(self.panel_in.alpha(), 255);
+        self.dock_in.set(true, true);
+        self.animate();
+        self.play();
+        assert_eq!((self.dock_in.offset(100), self.dock_in.alpha()), (0, 255));
+        self.dock_in.set(false, true);
+        self.animate();
+        let frames = self.play();
+        println!("Dock: se oculta en {frames} cuadros");
+        assert!(self.dock_in.gone());
+        self.dismiss(false);
+    }
+    /// Arrastra la distancia al borde y cancela: no debe quedar nada cambiado.
+    fn check_slider(&mut self) {
+        self.panel.section = section::DOCK;
+        self.open(Page::Settings);
+        let (saved, origin) = (self.c.clone(), self.dock_origin.y);
+        self.sliding = Some((crate::panel::Slider::Size(Knob::Margin), saved.clone()));
+        for edge in [self.pos.x, self.pos.x + self.card.w] {
+            self.slide(POINT {
+                x: edge,
+                y: self.pos.y,
+            });
+            println!(
+                "Distancia al borde {}: el dock empieza en y={}",
+                self.c.margin, self.dock_origin.y
+            );
+        }
+        assert!(self.dock_origin.y < origin);
+        self.end_slide(false);
+        assert!(self.c == saved && self.dock_origin.y == origin);
+        self.dismiss(false);
+    }
+    /// Mensaje de ratón sobre la vista, en unidades lógicas.
+    fn at_view(&mut self, message: u32, key: usize, target: &Target) {
+        let [x, y, w, h] = self.view.place(target).unwrap();
+        let (x, y) = middle([x, y, w, h]);
+        POINTER.set(Some((x, y)));
+        let o = self.view.origin;
+        let point = ((y - o.y) << 16) | ((x - o.x) & 0xffff);
+        self.handle(&MSG {
+            hwnd: self.view.hwnd,
+            message,
+            wParam: key,
+            lParam: point as isize,
+            ..Default::default()
+        });
+    }
+    /// Lanzador de punta a punta. No abre ninguna aplicación ni toca el portapapeles.
+    fn check_launcher(&mut self) {
+        let before = self.c.clone();
+        let hw = self.view.hwnd;
+        let apps: Vec<_> = (0..220)
+            .map(|i| crate::apps::App {
+                name: format!("{} prueba {i}", (b'A' + (i * 26 / 220) as u8) as char),
+                path: format!("veil:{i}"),
+                key: format!("veil:{i}"),
+                folder: String::new(),
+            })
+            .collect();
+        self.view.search.set_apps(&apps);
+        self.sources.apps.list = apps;
+        // La lista de prueba no se reemplaza por la del equipo.
+        self.sources.apps.fresh();
+        self.click(Hit::Logo, false);
+        assert!(self.showing(Page::Launcher) && self.view.search.tiles());
+        self.play();
+        let tile = |ui: &Ui, i: usize| Target::Tile(i, ui.view.board.tiles[i].kind.clone());
+        let all = self.view.board.tiles.len();
+        let base = all - 220;
+        for key in [VK_DOWN, VK_RIGHT, VK_UP, VK_LEFT] {
+            self.send(hw, WM_KEYDOWN, key as usize);
+        }
+        self.send(hw, WM_KEYDOWN, VK_END as usize);
+        self.play();
+        assert_eq!(self.view.board.selected, Some(all - 1));
+        assert!(self.view.place(&tile(self, all - 1)).is_some());
+        self.send(hw, WM_KEYDOWN, VK_HOME as usize);
+        self.play();
+        assert_eq!(self.view.board.selected, Some(0));
+        self.send(hw, WM_SYSKEYDOWN, b'M' as usize);
+        self.play();
+        let chosen = self.view.board.current().unwrap().name.clone();
+        assert!(chosen.starts_with('M'), "{chosen}");
+        // Buscar y borrar vuelve a la misma ficha.
+        for c in "prueba 7".chars() {
+            self.send(hw, WM_CHAR, c as usize);
+        }
+        assert!(!self.view.search.tiles() && !self.view.search.rows.is_empty());
+        for _ in 0..8 {
+            self.send(hw, WM_CHAR, 8);
+        }
+        assert_eq!(self.view.board.current().unwrap().name, chosen);
+        // Menú de la ficha sin perder la vista.
+        self.send(hw, WM_KEYDOWN, VK_APPS as usize);
+        assert!(self.menu.opened() && self.in_view());
+        let menu = self.menu.hwnd;
+        self.send(menu, WM_KEYDOWN, VK_ESCAPE as usize);
+        assert!(!self.menu.opened() && self.in_view());
+        // Arrastrar una sobre otra hace una carpeta y pide el nombre.
+        let i = self.view.board.selected.unwrap();
+        let (from, onto) = (tile(self, i), tile(self, i + 1));
+        self.at_view(WM_LBUTTONDOWN, 1, &from);
+        self.at_view(WM_MOUSEMOVE, 1, &onto);
+        self.at_view(WM_MOUSEMOVE, 1, &onto);
+        self.at_view(WM_LBUTTONUP, 0, &onto);
+        assert_eq!(self.c.launcher.groups.len(), 1);
+        assert_eq!(self.view.board.naming.as_deref(), Some(""));
+        for c in "Trabajo".chars() {
+            self.send(hw, WM_CHAR, c as usize);
+        }
+        self.send(hw, WM_KEYDOWN, VK_RETURN as usize);
+        assert_eq!(self.c.launcher.groups[0].name, "Trabajo");
+        assert_eq!(self.view.board.tiles.len(), 2);
+        self.send(hw, WM_KEYDOWN, VK_ESCAPE as usize);
+        assert!(self.in_view() && self.view.board.folder.is_none());
+        let folder = self.view.board.current().unwrap();
+        assert_eq!((folder.name.as_str(), folder.inside.len()), ("Trabajo", 2));
+        // Apagar pide una segunda pulsación. En la prueba no se da.
+        self.at_view(WM_LBUTTONDOWN, 1, &Target::Power(3));
+        self.at_view(WM_LBUTTONUP, 0, &Target::Power(3));
+        assert!(self.in_view() && self.view.confirm.is_some());
+        self.click(Hit::Logo, false);
+        assert!(!self.in_view());
+        self.c.launcher.style = "full".into();
+        self.open(Page::Launcher);
+        self.play();
+        assert!(self.view.full);
+        self.send(hw, WM_KEYDOWN, VK_ESCAPE as usize);
+        assert!(!self.in_view());
+        self.c.launcher.style = "card".into();
+        self.action(Action::Undo);
+        self.undo_to(&before);
+        // El cambiador empieza en la ventana anterior. Se cancela: no cambia el foco de nadie.
+        self.switch_windows();
+        let count = self.view.search.rows.len();
+        assert_eq!(
+            self.view.search.selected,
+            (count > 0).then_some(1.min(count.max(1) - 1))
+        );
+        self.send(hw, WM_SYSKEYDOWN, VK_ESCAPE as usize);
+        assert!(!self.in_view());
+        POINTER.set(None);
+        println!("Lanzador: {base} fichas propias y 220 de prueba; teclado, letras, menú, carpeta y cierre correctos");
+    }
     pub fn check_overview(&mut self) {
         self.bind();
         println!("Registro: {}", self.binding.label());
@@ -21,13 +599,9 @@ impl Ui {
             wParam: key,
             ..Default::default()
         };
-        let mut paint = MSG::default();
+        self.play();
+        assert_eq!(self.view_in.alpha(), 255);
         unsafe {
-            assert_ne!(
-                PeekMessageW(&mut paint, hw, WM_PAINT, WM_PAINT, PM_REMOVE),
-                0
-            );
-            assert!(self.handle(&paint));
             DwmFlush();
         }
         let granted = active() == hw as isize;
@@ -57,36 +631,21 @@ impl Ui {
             "Foco original conservado o restaurado: {}",
             active() == previous
         );
-        let _registration = self.drag.register(self.dock).unwrap();
-        for width in [640, 800, 1024, 1366, 1920, 3840] {
-            let canvas = crate::Canvas::new(width, crate::appbar::HEIGHT);
-            let targets = crate::bar::paint(
-                &canvas,
-                &self.t,
-                &self.apps,
-                self.active,
-                &self.panel.system,
-                true,
-                &mut self.cache,
-            );
-            let mut occupied = vec![false; width as usize];
-            for (x, w, a, _) in &targets.0 {
-                assert!(*x >= 0 && *w > 0 && x + w <= width);
-                for i in *x..x + w {
-                    assert!(
-                        !occupied[i as usize],
-                        "Dos controles en x={i}, ancho {width}"
-                    );
-                    occupied[i as usize] = true;
-                    assert_eq!(targets.hit(i, false).as_ref(), Some(a));
-                }
-            }
-            assert!(targets
-                .0
-                .iter()
-                .any(|(_, _, a, _)| *a == Action::Page(Page::Network)));
+        self.check_launcher();
+        self.topbar();
+        crate::show_bar(&self.metrics(self.scale), [self.top, self.fold], true);
+        let corner = POINT {
+            x: self.work.left,
+            y: self.work.top + self.metrics(self.scale).face() + 1,
+        };
+        unsafe {
+            DwmFlush();
+            assert_ne!(IsWindowVisible(self.fold), 0);
+            assert!(![self.top, self.fold].contains(&WindowFromPoint(corner)));
         }
-        println!("Barra: áreas de clic sin solapamiento desde 640 hasta 3840 px");
+        println!("Curva visible; los clics llegan a la ventana de debajo");
+        crate::show_bar(&self.metrics(self.scale), [self.top, self.fold], false);
+        let _registration = self.drag.register(self.dock).unwrap();
         self.open(Page::System);
         let panel = self.popup;
         let key = |vk: u16| MSG {
@@ -107,6 +666,17 @@ impl Ui {
         assert_eq!(self.panel.month, 0);
         self.handle(&key(VK_ESCAPE));
         assert!(!self.opened());
+        self.media.sessions.push(crate::media::sample());
+        self.open(Page::Media);
+        assert_eq!(self.panel.song().unwrap().id, "demo#0");
+        for i in 0..self.panel.hits.len() {
+            assert!(self.handle(&key(VK_TAB)));
+            assert_eq!(self.panel.keyboard, Some(i));
+        }
+        self.handle(&key(VK_ESCAPE));
+        self.media.sessions.clear();
+        self.check_motion();
+        self.check_slider();
         println!("Paneles: navegación, calendario y cierre correctos; registro de arrastre activo");
     }
 }

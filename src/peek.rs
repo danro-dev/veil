@@ -2,14 +2,13 @@
 use crate::{
     cursor,
     draw::Canvas,
+    glass::{self, Shape},
     overview::Thumbnail,
     shell::{Entry, WindowId},
     visible, Hit, Ui,
 };
 use std::time::Instant;
-use windows_sys::Win32::{
-    Foundation::*, Graphics::Gdi::InvalidateRect, UI::WindowsAndMessaging::*,
-};
+use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
 pub struct Peek {
     pub hwnd: HWND,
@@ -20,13 +19,14 @@ pub struct Peek {
     thumbs: Vec<Thumbnail>,
     offset: usize,
     count: usize,
+    scale: f32,
     position: POINT,
     pressed: Option<(WindowId, bool)>,
 }
 impl Peek {
     pub fn new() -> Self {
         Self {
-            hwnd: crate::window("VEIL · Grupo", false, false),
+            hwnd: crate::window("VEIL · Grupo", false, true),
             canvas: Canvas::new(1, 1),
             candidate: None,
             outside: None,
@@ -34,6 +34,7 @@ impl Peek {
             thumbs: vec![],
             offset: 0,
             count: 0,
+            scale: 1.,
             position: POINT::default(),
             pressed: None,
         }
@@ -47,6 +48,8 @@ impl Peek {
         if !(0..self.canvas.w).contains(&x) || !(0..self.canvas.h).contains(&y) {
             return None;
         }
+        let logical = |v: i32| (v as f32 / self.scale) as i32;
+        let (x, y) = (logical(x), logical(y));
         let id = self
             .group
             .as_ref()?
@@ -54,6 +57,12 @@ impl Peek {
             .get(self.offset + (x / 240) as usize)?
             .id;
         Some((id, x % 240 >= 202 && y < 36))
+    }
+    fn resize(&mut self, cards: i32, scale: f32) {
+        let px = |v: i32| (v as f32 * scale).round() as i32;
+        self.scale = scale;
+        self.canvas = Canvas::new(px(240 * cards), px(194));
+        self.canvas.scale(scale);
     }
     pub fn hide(&mut self) {
         visible(self.hwnd, false);
@@ -106,7 +115,7 @@ impl Ui {
         let above = self.peek.shown() && self.peek.hit().is_some();
         let over = matches!(self.pointer().0,Hit::App(i) if self.apps.get(i).is_some_and(|a|a.windows.iter().any(|w|w.id==target)))
             && unsafe { WindowFromPoint(p) } == self.dock;
-        if self.opened() || self.hidden || self.pressed.is_some() {
+        if self.opened() || self.dodge.hidden() || self.pressed.is_some() {
             self.peek.hide();
             return;
         }
@@ -144,17 +153,28 @@ impl Ui {
             return;
         }
         self.peek.group = Some(app.clone());
-        self.peek.count = ((self.work.right - self.work.left) / 240).clamp(1, 4) as usize;
-        let width = 240 * self.peek.count.min(app.windows.len()) as i32;
-        self.peek.canvas = Canvas::new(width, 194);
-        self.peek.position = POINT {
-            x: (p.x - width / 2).clamp(
-                self.work.left,
-                (self.work.right - width).max(self.work.left),
-            ),
-            y: self.dock_origin.y - 158,
-        };
+        let edge = self.l.edge;
+        let dock = if edge.tall() { self.l.width } else { 0 };
+        let room = ((self.work.right - self.work.left - dock) as f32 / self.scale) as i32;
+        self.peek.count = (room / 240).clamp(1, 4) as usize;
+        let cards = self.peek.count.min(app.windows.len()) as i32;
+        self.peek.resize(cards, self.scale);
+        let (w, h) = (self.peek.canvas.w, self.peek.canvas.h);
+        let [_, _, long, deep] = edge.flat([0, 0, w, h], 0);
+        let [at, ..] = edge.flat([p.x, p.y, 1, 1], 0);
+        let work = edge.flat_rect(self.work);
+        let along = (at - long / 2).clamp(work.left, (work.right - long).max(work.left));
+        let [x, y, ..] = edge.out([along, self.peek_line() - deep, long, deep], 0);
+        self.peek.position = POINT { x, y };
         self.paint_peek(true);
+    }
+    /// Hasta dónde llega la vista de grupo a través: deja ver el icono ampliado.
+    fn peek_line(&self) -> i32 {
+        let px = |v: f32| (v * self.scale).round() as i32;
+        let (l, o) = (&self.l, self.dock_origin);
+        let [_, dock, ..] = l.edge.flat([o.x, o.y, l.width, l.height], 0);
+        let peak = (l.size as f32 * self.c.zoom).ceil() as i32;
+        dock + l.deep - peak - px(80.) + px(194.) - (158. * self.scale) as i32
     }
     pub fn preview_group(&mut self) {
         let Some(mut app) = self
@@ -170,7 +190,7 @@ impl Ui {
             w.title = format!("Ventana {}", i + 1)
         }
         self.peek.count = app.windows.len().min(4);
-        self.peek.canvas = Canvas::new(240 * self.peek.count as i32, 194);
+        self.peek.resize(self.peek.count as i32, self.scale);
         self.peek.group = Some(app);
         self.paint_peek(false);
         self.peek.canvas.save("group.preview.png");
@@ -189,7 +209,10 @@ impl Ui {
         peek.thumbs.clear();
         let b = &peek.canvas;
         b.clear();
-        b.rect(0, 0, b.w, b.h, 0, self.t.bg);
+        let whole = [0, 0, 240 * peek.count as i32, 194];
+        let radius = self.t.menu;
+        b.rect(0, 0, whole[2], whole[3], radius, self.t.panel);
+        b.frame(whole, radius, &self.t, 1.);
         for (i, w) in app
             .windows
             .iter()
@@ -199,10 +222,11 @@ impl Ui {
         {
             let x = i as i32 * 240;
             b.text(&w.title, [x + 12, 0, 184, 36], 13, self.t.fg, true, false);
-            b.text("×", [x + 202, 0, 38, 36], 20, self.t.accent, true, true);
-            b.rect(x + 8, 37, 224, 122, 10, self.t.tile);
+            b.glyph("\u{e711}", [x + 202, 0, 38, 36], 11, self.t.accent);
+            b.rect(x + 8, 37, 224, 122, (radius - 8).clamp(4, 10), self.t.tile);
             let thumb = if self.c.live_previews && !w.minimized {
-                Thumbnail::new(peek.hwnd, w.id).filter(|t| t.place([x + 12, 40, 216, 116], 1.))
+                Thumbnail::new(peek.hwnd, w.id)
+                    .filter(|t| t.place([x + 12, 40, 216, 116], peek.scale))
             } else {
                 None
             };
@@ -225,22 +249,16 @@ impl Ui {
                 true,
             );
         }
-        unsafe {
-            SetWindowPos(
-                peek.hwnd,
-                HWND_TOPMOST,
-                peek.position.x,
-                peek.position.y,
-                b.w,
-                b.h,
-                SWP_NOACTIVATE | if show { SWP_SHOWWINDOW } else { SWP_NOZORDER },
-            );
-            InvalidateRect(peek.hwnd, std::ptr::null(), 0);
+        let (x, y) = (peek.position.x, peek.position.y);
+        let r = Shape::Round((radius as f32 * peek.scale).round() as i32);
+        glass::place(peek.hwnd, [x, y, b.w, b.h], [0, 0, b.w, b.h], r, 255);
+        b.present(peek.hwnd, x, y, 255);
+        if show {
+            visible(peek.hwnd, true)
         }
     }
     pub fn peek_input(&mut self, msg: &MSG) -> bool {
         match msg.message {
-            WM_PAINT => self.peek.canvas.paint_window(self.peek.hwnd),
             WM_TIMER => self.update_peek(),
             WM_LBUTTONDOWN => self.peek.pressed = self.peek.hit(),
             WM_LBUTTONUP => {

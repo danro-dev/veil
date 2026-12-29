@@ -1,5 +1,4 @@
 use crate::shell;
-use std::ptr::null;
 use windows::{
     core::Result,
     Networking::Connectivity::{NetworkConnectivityLevel as Level, NetworkInformation},
@@ -11,7 +10,7 @@ use windows::{
 use windows_sys::Win32::{
     Foundation::{HWND, SYSTEMTIME},
     Globalization::LCIDToLocaleName,
-    System::{Power::*, SystemInformation::*},
+    System::{Power::*, SystemInformation::*, Threading::GetSystemTimes, Time::*},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::GetWindowThreadProcessId},
 };
 
@@ -38,6 +37,8 @@ pub enum Command {
     NewDesktop,
     Touch,
     TaskButtons,
+    /// El historial del portapapeles de Windows.
+    Clipboard,
 }
 impl Command {
     fn keys(self) -> Vec<u16> {
@@ -46,6 +47,7 @@ impl Command {
             Start => vec![VK_CONTROL, VK_ESCAPE],
             TaskManager => vec![VK_CONTROL, VK_SHIFT, VK_ESCAPE],
             Sound => vec![VK_LWIN, VK_CONTROL, b'V' as u16],
+            Clipboard => vec![VK_LWIN, b'V' as u16],
             Previous => vec![VK_LWIN, VK_CONTROL, VK_LEFT],
             Next => vec![VK_LWIN, VK_CONTROL, VK_RIGHT],
             NewDesktop => vec![VK_LWIN, VK_CONTROL, b'D' as u16],
@@ -112,28 +114,6 @@ impl Command {
         }
     }
 }
-pub const LINKS: [(&str, Command); 20] = [
-    ("Inicio", Command::Start),
-    ("Buscar en Windows", Command::Search),
-    ("Vista de tareas", Command::Tasks),
-    ("Escritorio anterior", Command::Previous),
-    ("Nuevo escritorio", Command::NewDesktop),
-    ("Escritorio siguiente", Command::Next),
-    ("Mostrar escritorio", Command::Desktop),
-    ("Widgets", Command::Widgets),
-    ("Menú avanzado", Command::Advanced),
-    ("Ajustes rápidos", Command::Quick),
-    ("Notificaciones", Command::Notifications),
-    ("Mezclador y salida", Command::Sound),
-    ("Cambiar idioma", Command::Language),
-    ("Teclado en pantalla", Command::Touch),
-    ("Emojis", Command::Emoji),
-    ("Proyectar", Command::Project),
-    ("Transmitir", Command::Cast),
-    ("Accesibilidad", Command::Accessibility),
-    ("Administrador de tareas", Command::TaskManager),
-    ("Botones de Windows", Command::TaskButtons),
-];
 fn endpoint() -> Result<IAudioEndpointVolume> {
     unsafe {
         let enumerator: IMMDeviceEnumerator =
@@ -152,28 +132,28 @@ pub fn volume() -> Result<(u8, bool)> {
         ))
     }
 }
-pub fn adjust(delta: i32) -> Result<()> {
-    unsafe {
-        let d = endpoint()?;
-        if delta == 0 {
-            return d.SetMute(!d.GetMute()?.as_bool(), null());
-        }
-        let n = d.GetMasterVolumeLevelScalar()? + delta as f32 / 100.;
-        d.SetMasterVolumeLevelScalar(n.clamp(0., 1.), null())
-    }
-}
-fn network() -> &'static str {
+/// Estado y nombre de la red en uso.
+fn network() -> (&'static str, String) {
     let Ok(profile) = NetworkInformation::GetInternetConnectionProfile() else {
-        return "Sin red";
+        return ("Sin red", String::new());
     };
-    match profile.GetNetworkConnectivityLevel() {
+    let name = profile.ProfileName().map(|n| n.to_string());
+    let state = match profile.GetNetworkConnectivityLevel() {
         Ok(Level::InternetAccess) if profile.IsWlanConnectionProfile().unwrap_or(false) => "Wi-Fi",
         Ok(Level::InternetAccess) => "Internet",
         Ok(Level::LocalAccess) => "Red local",
         Ok(Level::ConstrainedInternetAccess) => "Limitada",
         Ok(_) => "Sin red",
         Err(_) => "Red",
-    }
+    };
+    (state, name.unwrap_or_default())
+}
+/// Carga y si está enchufado. Nada en un equipo sin batería.
+pub fn battery() -> Option<(u8, bool)> {
+    let mut p = SYSTEM_POWER_STATUS::default();
+    let read = unsafe { GetSystemPowerStatus(&mut p) } != 0;
+    let real = p.BatteryLifePercent <= 100 && p.BatteryFlag & 128 == 0;
+    (read && real).then_some((p.BatteryLifePercent, p.ACLineStatus != 0))
 }
 fn language(hwnd: isize) -> String {
     unsafe {
@@ -190,15 +170,29 @@ fn language(hwnd: isize) -> String {
             .to_uppercase()
     }
 }
+pub fn level(value: u8, muted: bool) -> String {
+    if muted {
+        "Silencio".into()
+    } else {
+        format!("Vol {value}%")
+    }
+}
 #[derive(Default, Clone, PartialEq)]
 pub struct Status {
     pub sound: String,
     pub net: &'static str,
+    /// Nombre de la red en uso.
+    pub network: String,
     pub power: String,
     pub language: String,
+    pub layouts: i32,
+    /// Porcentajes. Se miden solo si la barra los muestra.
+    pub cpu: u8,
+    pub memory: u8,
 }
 impl Status {
     pub fn read(hwnd: isize) -> Self {
+        let (net, network) = network();
         let mut p = SYSTEM_POWER_STATUS::default();
         let power = if unsafe { GetSystemPowerStatus(&mut p) } == 0 {
             "Energía".into()
@@ -211,23 +205,142 @@ impl Status {
                 p.BatteryLifePercent
             )
         };
-        let sound = volume().map_or_else(
-            |_| "Audio".into(),
-            |(v, m)| {
-                if m {
-                    "Silencio".into()
-                } else {
-                    format!("Vol {v}%")
-                }
-            },
-        );
+        let sound = volume().map_or_else(|_| "Audio".into(), |(v, m)| level(v, m));
         Self {
             power,
             sound,
-            net: network(),
+            net,
+            network,
             language: language(hwnd),
+            layouts: unsafe { GetKeyboardLayoutList(0, std::ptr::null_mut()) },
+            cpu: 0,
+            memory: 0,
         }
     }
+}
+/// Uso del procesador entre dos lecturas y memoria ocupada.
+#[derive(Default)]
+pub struct Meter {
+    last: Option<(std::time::Instant, u64, u64)>,
+    cpu: u8,
+}
+impl Meter {
+    pub fn read(&mut self) -> (u8, u8) {
+        // Un intervalo muy corto da valores sin sentido.
+        if self.last.is_none_or(|l| l.0.elapsed().as_millis() > 900) {
+            let zero = windows_sys::Win32::Foundation::FILETIME::default;
+            let (mut idle, mut kernel, mut user) = (zero(), zero(), zero());
+            if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } != 0 {
+                let join = |t: windows_sys::Win32::Foundation::FILETIME| {
+                    (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
+                };
+                // El tiempo del núcleo ya incluye el inactivo.
+                let (idle, total) = (join(idle), join(kernel) + join(user));
+                if let Some((_, i, t)) = self.last {
+                    self.cpu = usage(idle.saturating_sub(i), total.saturating_sub(t))
+                }
+                self.last = Some((std::time::Instant::now(), idle, total));
+            }
+        }
+        let mut m = MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        let memory = if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 {
+            m.dwMemoryLoad.min(100) as u8
+        } else {
+            0
+        };
+        (self.cpu, memory)
+    }
+}
+fn usage(idle: u64, total: u64) -> u8 {
+    if total == 0 {
+        return 0;
+    }
+    (100 * total.saturating_sub(idle) / total).min(100) as u8
+}
+#[test]
+fn processor_usage() {
+    assert_eq!((usage(0, 0), usage(50, 200), usage(0, 10)), (0, 75, 100));
+    assert_eq!(usage(30, 10), 0);
+    let mut m = Meter::default();
+    let (cpu, memory) = m.read();
+    assert!(cpu == 0 && (1..=100).contains(&memory));
+}
+struct Zone {
+    key: String,
+    name: String,
+    data: DYNAMIC_TIME_ZONE_INFORMATION,
+}
+/// Zonas horarias que trae Windows, de oeste a este. Se leen una sola vez.
+fn all_zones() -> &'static [Zone] {
+    static LIST: std::sync::OnceLock<Vec<Zone>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| {
+        let mut list = vec![];
+        for i in 0..400 {
+            let mut data = DYNAMIC_TIME_ZONE_INFORMATION::default();
+            if unsafe { EnumDynamicTimeZoneInformation(i, &mut data) } != 0 {
+                break;
+            }
+            let mut name = shell::string(&data.StandardName);
+            for (start, end) in [
+                ("Hora estándar de ", ""),
+                ("Hora est. ", ""),
+                ("", " Standard Time"),
+            ] {
+                if let Some(short) = name.strip_prefix(start).and_then(|n| n.strip_suffix(end)) {
+                    name = short.into();
+                    break;
+                }
+            }
+            let shift = -data.Bias;
+            let sign = if shift < 0 { '−' } else { '+' };
+            let mut offset = format!("UTC{sign}{}", shift.abs() / 60);
+            if shift % 60 != 0 {
+                offset += &format!(":{:02}", shift.abs() % 60)
+            }
+            list.push(Zone {
+                key: shell::string(&data.TimeZoneKeyName),
+                name: format!("{name} · {offset}"),
+                data,
+            })
+        }
+        list.sort_by(|a, b| (b.data.Bias, &a.name).cmp(&(a.data.Bias, &b.name)));
+        list
+    })
+}
+/// Clave para config.toml y nombre visible.
+pub fn zones() -> Vec<(String, String)> {
+    all_zones()
+        .iter()
+        .map(|z| (z.key.clone(), z.name.clone()))
+        .collect()
+}
+/// Hora y minuto en otra zona. Nada si la clave está vacía o Windows no la conoce.
+pub fn zone_time(key: &str) -> Option<(u16, u16)> {
+    if key.is_empty() {
+        return None;
+    }
+    let zone = all_zones().iter().find(|z| z.key == key)?;
+    let mut utc = SYSTEMTIME::default();
+    let mut local = SYSTEMTIME::default();
+    unsafe {
+        GetSystemTime(&mut utc);
+        (SystemTimeToTzSpecificLocalTimeEx(&zone.data, &utc, &mut local) != 0)
+            .then_some((local.wHour, local.wMinute))
+    }
+}
+#[test]
+fn other_zones() {
+    let list = zones();
+    assert!(list.len() > 50);
+    let (h, m) = zone_time("UTC").unwrap();
+    assert!(h < 24 && m < 60);
+    // Tokio no cambia de hora en verano.
+    let (tokyo, _) = zone_time("Tokyo Standard Time").unwrap();
+    assert!([(h + 9) % 24, (h + 10) % 24].contains(&tokyo));
+    assert!(zone_time("").is_none() && zone_time("Inventada").is_none());
 }
 pub fn now() -> SYSTEMTIME {
     let mut t = SYSTEMTIME::default();
@@ -282,7 +395,25 @@ fn calendar_boundaries() {
 #[test]
 fn system_shortcuts() {
     assert_eq!(Command::Tasks.keys(), [VK_LWIN, VK_TAB]);
-    for (_, command) in LINKS {
+    for (_, command) in crate::catalog::LINKS {
         assert!(command.keys().len() >= 2)
+    }
+}
+
+pub fn power(n: usize) {
+    use windows_sys::Win32::System::Shutdown::LockWorkStation;
+    match n {
+        0 => unsafe {
+            LockWorkStation();
+        },
+        1 => unsafe {
+            SetSuspendState(false, false, false);
+        },
+        2 | 3 => {
+            let _ = std::process::Command::new("shutdown.exe")
+                .args([if n == 2 { "/r" } else { "/s" }, "/t", "0"])
+                .spawn();
+        }
+        _ => {}
     }
 }

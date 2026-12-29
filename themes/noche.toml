@@ -1,0 +1,19 @@
+format = 1
+name = "Noche"
+author = "VEIL"
+
+[dark]
+background = "#14161f"
+text = "#f4f5fb"
+accent = "#a5c5f5"
+alert = "#ff9a98"
+
+[shape]
+radius = 22
+panel_radius = 20
+border = 1.0
+border_color = "edge"
+border_alpha = 0.2
+shadow = 0.35
+glass = true
+tint = 0.62

@@ -1,0 +1,30 @@
+format = 1
+id = "video"
+name = "Video"
+author = "VEIL"
+version = "1.0"
+fps = 60
+
+[[option]]
+id = "archivo"
+label = "Video MP4 o WebM"
+kind = "video"
+value = ""
+
+[[option]]
+id = "ajuste"
+label = "Ajuste"
+kind = "choice"
+value = "cover"
+items = [
+    { value = "cover", label = "Cubrir" },
+    { value = "contain", label = "Entero" },
+]
+
+[[option]]
+id = "sombra"
+label = "Oscurecer"
+kind = "range"
+max = 80
+step = 5
+value = 0

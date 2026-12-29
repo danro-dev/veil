@@ -1,0 +1,17 @@
+format = 1
+id = "hostil"
+name = "Escena hostil"
+permissions = ["mouse"]
+fps = 60
+
+[[option]]
+id = "ataque"
+label = "Ataque"
+kind = "choice"
+value = "nada"
+items = [
+    { value = "nada", label = "Nada" },
+    { value = "salir", label = "Salir" },
+    { value = "bucle", label = "Bucle" },
+    { value = "memoria", label = "Memoria" },
+]

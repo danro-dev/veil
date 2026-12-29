@@ -1,0 +1,19 @@
+format = 1
+name = "Papel"
+author = "VEIL"
+
+[light]
+background = "#f6f3ec"
+text = "#22201c"
+accent = "#7f3812"
+alert = "#992228"
+
+[shape]
+radius = 18
+panel_radius = 16
+border = 1.0
+border_color = "edge"
+border_alpha = 0.16
+shadow = 0.25
+glass = true
+tint = 0.7

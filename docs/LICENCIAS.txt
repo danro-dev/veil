@@ -1,0 +1,135 @@
+VEIL usa estas bibliotecas de código abierto. Gracias a quienes las hacen.
+
+adler2 2.0.1 · 0BSD o MIT o Apache-2.0
+bitflags 2.13.2 · MIT o Apache-2.0
+cfg-if 1.0.5 · MIT o Apache-2.0
+crc32fast 1.5.6 · MIT o Apache-2.0
+fdeflate 0.3.7 · MIT o Apache-2.0
+flate2 1.1.11 · MIT o Apache-2.0
+itoa 1.0.19 · MIT o Apache-2.0
+memchr 2.8.4 · Unlicense o MIT
+miniz_oxide 0.8.9 · MIT o Zlib o Apache-2.0
+miniz_oxide 0.9.1 · MIT o Zlib o Apache-2.0
+png 0.18.1 · MIT o Apache-2.0
+serde 1.0.230 · MIT o Apache-2.0
+serde_core 1.0.230 · MIT o Apache-2.0
+serde_json 1.0.157 · MIT o Apache-2.0
+serde_spanned 1.1.3 · MIT o Apache-2.0
+simd-adler32 0.3.10 · MIT
+toml 1.2.3+spec-1.1.0 · MIT o Apache-2.0
+toml_datetime 1.1.3+spec-1.1.0 · MIT o Apache-2.0
+toml_parser 1.1.7+spec-1.1.0 · MIT o Apache-2.0
+toml_writer 1.2.0+spec-1.1.0 · MIT o Apache-2.0
+webview2-com 0.39.1 · MIT
+webview2-com-sys 0.39.1 · MIT
+windows 0.62.2 · MIT o Apache-2.0
+windows-collections 0.3.2 · MIT o Apache-2.0
+windows-core 0.62.2 · MIT o Apache-2.0
+windows-future 0.3.2 · MIT o Apache-2.0
+windows-link 0.2.1 · MIT o Apache-2.0
+windows-numerics 0.3.1 · MIT o Apache-2.0
+windows-result 0.4.1 · MIT o Apache-2.0
+windows-strings 0.5.1 · MIT o Apache-2.0
+windows-sys 0.61.2 · MIT o Apache-2.0
+windows-threading 0.2.1 · MIT o Apache-2.0
+winnow 1.0.5 · MIT
+zmij 1.0.23 · MIT
+biblioteca estándar de Rust · MIT o Apache-2.0
+WebView2 Loader · BSD de tres cláusulas, Microsoft
+
+VEIL las usa con la licencia MIT cuando dan a elegir. Los iconos y la letra son de Windows y no se
+incluyen.
+
+========================================================================
+Licencia MIT
+
+adler2 2.0.1: Copyright (c) Jonas Schievink, oyvindln
+bitflags 2.13.2: Copyright (c) 2014 The Rust Project Developers
+cfg-if 1.0.5: Copyright (c) 2014 Alex Crichton
+crc32fast 1.5.6: Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
+fdeflate 0.3.7: Copyright (c) The image-rs Developers
+flate2 1.1.11: Copyright (c) 2014-2026 Alex Crichton
+itoa 1.0.19: Copyright (c) David Tolnay
+memchr 2.8.4: Copyright (c) 2015 Andrew Gallant
+miniz_oxide 0.8.9: Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright (c) 2017 Frommi; Copyright (c) 2017-2024 oyvindln
+miniz_oxide 0.9.1: Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright (c) 2017 Frommi; Copyright (c) 2017-2024 oyvindln
+png 0.18.1: Copyright (c) 2015 nwin
+serde 1.0.230: Copyright (c) Erick Tryzelaar, David Tolnay
+serde_core 1.0.230: Copyright (c) Erick Tryzelaar, David Tolnay
+serde_json 1.0.157: sin aviso propio
+serde_spanned 1.1.3: Copyright (c) Individual contributors
+simd-adler32 0.3.10: Copyright (c) [2021] [Marvin Countryman]
+toml 1.2.3+spec-1.1.0: Copyright (c) Individual contributors
+toml_datetime 1.1.3+spec-1.1.0: Copyright (c) Individual contributors
+toml_parser 1.1.7+spec-1.1.0: Copyright (c) Individual contributors
+toml_writer 1.2.0+spec-1.1.0: Copyright (c) Individual contributors
+webview2-com 0.39.1: sin aviso propio
+webview2-com-sys 0.39.1: sin aviso propio
+windows 0.62.2: Copyright (c) Microsoft Corporation.
+windows-collections 0.3.2: Copyright (c) Microsoft Corporation.
+windows-core 0.62.2: Copyright (c) Microsoft Corporation.
+windows-future 0.3.2: Copyright (c) Microsoft Corporation.
+windows-link 0.2.1: Copyright (c) Microsoft Corporation.
+windows-numerics 0.3.1: Copyright (c) Microsoft Corporation.
+windows-result 0.4.1: Copyright (c) Microsoft Corporation.
+windows-strings 0.5.1: Copyright (c) Microsoft Corporation.
+windows-sys 0.61.2: Copyright (c) Microsoft Corporation.
+windows-threading 0.2.1: Copyright (c) Microsoft Corporation.
+winnow 1.0.5: sin aviso propio
+zmij 1.0.23: Copyright (c) David Tolnay
+Biblioteca estándar de Rust: Copyright (c) The Rust Project Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+WebView2 Loader, en veil-scene.exe
+
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

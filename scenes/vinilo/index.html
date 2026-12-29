@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Vinilo</title>
+<style>
+:root{--fondo:#12151c;--texto:#f4f6fb;--acento:#ffb38a;--k:65}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--fondo);color:var(--texto);font-family:"Segoe UI Variable Display","Segoe UI",sans-serif}
+#tapa{position:absolute;inset:-8%;background-size:cover;background-position:center;filter:blur(60px) saturate(1.2);opacity:0;transition:opacity 1.2s}
+#sombra{position:absolute;inset:0;background:color-mix(in srgb,var(--fondo) 62%,transparent)}
+main{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6vmin}
+#disco{--d:calc(var(--k)*1vmin);width:var(--d);height:var(--d);border-radius:50%;flex:none;position:relative;box-shadow:0 3vmin 9vmin #0009;
+background:radial-gradient(circle,transparent 0 18.4%,#0c0c0e 18.6% 19.4%,transparent 19.6%),repeating-radial-gradient(circle,#17171a 0 .22vmin,#0d0d0f .22vmin .5vmin)}
+#disco::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 25deg,transparent 0 8%,#fff2 13%,transparent 19% 56%,#fff2 62%,transparent 68%)}
+#gira{position:absolute;inset:0;border-radius:50%;will-change:transform}
+#centro{position:absolute;inset:31%;border-radius:50%;background:var(--acento) center/cover}
+#centro::after{content:"";position:absolute;inset:47%;border-radius:50%;background:var(--fondo)}
+#marca{position:absolute;left:50%;top:4%;width:.3vmin;height:12%;background:#fff1;border-radius:9px}
+svg{position:absolute;inset:-3.2%;width:106.4%;height:106.4%;transform:rotate(-90deg)}
+circle{fill:none;stroke-width:.7;stroke-linecap:round}
+#texto{max-width:34vw}
+#texto b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:min(3.6vw,6.4vh);line-height:1.12;font-weight:700}
+#texto span{display:block;margin-top:.7em;font-size:min(1.7vw,3.1vh);opacity:.78}
+.vacio #disco{opacity:.55}.vacio svg{display:none}
+</style>
+<div id="tapa"></div><div id="sombra"></div>
+<main class="vacio" id="m"><div id="disco"><div id="gira"><div id="marca"></div><div id="centro"></div></div>
+<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48.6" stroke="#fff2"/><circle id="arco" cx="50" cy="50" r="48.6" stroke="var(--acento)" pathLength="100" stroke-dasharray="0 100"/></svg></div>
+<div id="texto"><b></b><span></span></div></main>
+<script>
+const el = id => document.getElementById(id), root = document.documentElement.style
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+let song = null, angle = 0, speed = 0, last = 0, stamp = 0, running = false, cover
+const [title, artist] = el('texto').children
+function progress(now) {
+  if (!song || !song.duracion) return 0
+  return Math.min(1, (song.avance + (song.sonando ? (now - stamp) / 1000 : 0)) / song.duracion)
+}
+function draw(now) {
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  // Arranca y frena como un plato: 33 vueltas y un tercio por minuto.
+  speed += ((song && song.sonando ? 200 : 0) - speed) * Math.min(1, dt * 1.6)
+  if (!still) { angle = (angle + speed * dt) % 360; el('gira').style.transform = `rotate(${angle}deg)` }
+  el('arco').setAttribute('stroke-dasharray', `${progress(now) * 100} 100`)
+  running = !still && (speed > .5 || song && song.sonando)
+  if (running) requestAnimationFrame(draw)
+}
+const wake = () => { if (!running) { running = true; last = performance.now(); requestAnimationFrame(draw) } }
+veil.on('musica', m => {
+  song = m.titulo ? m : null; stamp = performance.now()
+  el('m').className = song ? '' : 'vacio'
+  title.textContent = song ? m.titulo : 'Nada en reproducción'
+  artist.textContent = song ? m.artista : 'Poné música y el disco empieza a girar'
+  if (m.portada !== undefined && m.portada !== cover) {
+    cover = m.portada
+    const image = cover ? `url("${cover}")` : ''
+    el('centro').style.backgroundImage = el('tapa').style.backgroundImage = image
+    el('tapa').style.opacity = cover ? .8 : 0
+  }
+  wake()
+})
+veil.on('opcion', m => {
+  if (m.id === 'tamano') root.setProperty('--k', m.value)
+  if (m.id === 'titulo') el('texto').style.display = m.value ? '' : 'none'
+})
+veil.on('tema', t => { for (const k of ['fondo', 'texto', 'acento']) root.setProperty('--' + k, t[k]) })
+title.textContent = 'Nada en reproducción'; artist.textContent = 'Poné música y el disco empieza a girar'
+wake()
+</script></html>

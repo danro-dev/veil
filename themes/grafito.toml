@@ -1,0 +1,19 @@
+format = 1
+name = "Grafito"
+author = "VEIL"
+
+[dark]
+background = "#17181a"
+text = "#f2f2f0"
+accent = "#d6d3cc"
+alert = "#ff9a8f"
+
+[shape]
+radius = 14
+panel_radius = 14
+border = 1.0
+border_color = "edge"
+border_alpha = 0.18
+shadow = 0.3
+glass = true
+tint = 0.66

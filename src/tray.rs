@@ -12,6 +12,27 @@ pub struct Item {
     pub button: bool,
     element: IUIAutomationElement,
 }
+/// Cuántos controles tiene la bandeja, aunque no se vean.
+pub fn count() -> Option<usize> {
+    unsafe {
+        let client: IUIAutomation =
+            CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+        let handle = FindWindowW(wide("Shell_TrayWnd").as_ptr(), std::ptr::null());
+        if handle.is_null() {
+            return Some(0);
+        }
+        let root = client.ElementFromHandle(HWND(handle)).ok()?;
+        let any = client.CreateTrueCondition().ok()?;
+        let all = root.FindAll(TreeScope_Descendants, &any).ok()?;
+        let tray = |i: i32| {
+            let e = all.GetElement(i).ok()?;
+            let class = e.CurrentClassName().ok()?.to_string();
+            Some(class.starts_with("SystemTray."))
+        };
+        let all = 0..all.Length().ok()?;
+        Some(all.filter(|&i| tray(i) == Some(true)).count())
+    }
+}
 fn list() -> Result<Vec<Item>> {
     unsafe {
         let client: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
@@ -70,7 +91,7 @@ pub struct Session {
     pub rows: Receiver<(u64, Vec<String>)>,
     pub select: Sender<(u64, usize, bool)>,
 }
-pub fn start() -> Session {
+pub fn start(dock: isize) -> Session {
     let (tx, rows) = channel();
     let (select, rx) = channel::<(u64, usize, bool)>();
     std::thread::spawn(move || unsafe {
@@ -100,6 +121,7 @@ pub fn start() -> Session {
                     if tx.send((version, labels)).is_err() {
                         break;
                     }
+                    crate::events::ready(dock);
                 }
                 match rx.recv_timeout(std::time::Duration::from_secs(4)) {
                     Ok((requested, index, menu)) => {
@@ -128,7 +150,7 @@ pub fn start() -> Session {
 }
 #[test]
 fn inspect_without_invoking() {
-    let session = start();
+    let session = start(0);
     let (_, rows) = session
         .rows
         .recv_timeout(std::time::Duration::from_secs(10))

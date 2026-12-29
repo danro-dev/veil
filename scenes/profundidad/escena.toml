@@ -1,0 +1,39 @@
+format = 1
+id = "profundidad"
+name = "Profundidad"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse"]
+fps = 60
+
+[[option]]
+id = "fuerza"
+label = "Movimiento"
+kind = "range"
+max = 100
+step = 5
+value = 50
+
+[[option]]
+id = "capa1"
+label = "Fondo"
+kind = "image"
+value = ""
+
+[[option]]
+id = "capa2"
+label = "Capa lejana"
+kind = "image"
+value = ""
+
+[[option]]
+id = "capa3"
+label = "Capa media"
+kind = "image"
+value = ""
+
+[[option]]
+id = "capa4"
+label = "Capa cercana"
+kind = "image"
+value = ""

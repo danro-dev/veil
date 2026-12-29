@@ -1,0 +1,19 @@
+format = 1
+name = "Bosque"
+author = "VEIL"
+
+[dark]
+background = "#10201a"
+text = "#eef5ef"
+accent = "#8fd6a8"
+alert = "#ff9d94"
+
+[shape]
+radius = 24
+panel_radius = 20
+border = 1.0
+border_color = "accent"
+border_alpha = 0.24
+shadow = 0.35
+glass = true
+tint = 0.66

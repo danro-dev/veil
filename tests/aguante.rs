@@ -1,0 +1,288 @@
+//! Se mata cada proceso de VEIL en distintos momentos y la barra de Windows tiene que volver.
+//! La barra es de mentira y la pone esta prueba: la de verdad no se toca.
+//! `cargo test --test aguante -- --ignored --nocapture`
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Child, Command},
+    ptr::{null, null_mut},
+    sync::mpsc::{channel, Sender},
+    time::{Duration, Instant},
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    System::{Diagnostics::ToolHelp::*, Threading::*},
+    UI::WindowsAndMessaging::*,
+};
+
+const MAIN: &str = "Veil.Prueba.Barra";
+const OTHER: &str = "Veil.Prueba.Barra2";
+/// Lo que la persona tenía puesto antes: ABS_ALWAYSONTOP.
+const OWN: usize = 2;
+const LIMIT: Duration = Duration::from_secs(2);
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+/// El Explorer de mentira: dos barras fuera de la pantalla, con su propio hilo de mensajes.
+struct Explorer {
+    thread: u32,
+    bars: [isize; 2],
+}
+impl Explorer {
+    fn open() -> Self {
+        let (send, back) = channel();
+        std::thread::spawn(move || Self::live(send));
+        let (thread, bars) = back.recv().unwrap();
+        Self { thread, bars }
+    }
+    fn live(send: Sender<(u32, [isize; 2])>) {
+        unsafe {
+            let bars = [MAIN, OTHER].map(|name| {
+                let name = wide(name);
+                let class = WNDCLASSW {
+                    lpfnWndProc: Some(DefWindowProcW),
+                    lpszClassName: name.as_ptr(),
+                    ..Default::default()
+                };
+                RegisterClassW(&class);
+                let h = CreateWindowExW(
+                    WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                    name.as_ptr(),
+                    null(),
+                    WS_POPUP | WS_VISIBLE,
+                    -4000,
+                    -4000,
+                    200,
+                    48,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    null(),
+                );
+                assert!(!h.is_null());
+                SetPropW(h, wide("estado").as_ptr(), OWN as HANDLE);
+                h as isize
+            });
+            send.send((GetCurrentThreadId(), bars)).unwrap();
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+                DispatchMessageW(&msg);
+            }
+            for h in bars {
+                DestroyWindow(h as HWND);
+            }
+        }
+    }
+    fn hidden(&self) -> bool {
+        self.bars
+            .iter()
+            .all(|&h| unsafe { IsWindowVisible(h as HWND) } == 0)
+    }
+    /// A la vista y como la tenía la persona.
+    fn back(&self) -> bool {
+        self.bars
+            .iter()
+            .all(|&h| unsafe { IsWindowVisible(h as HWND) } != 0)
+            && unsafe { GetPropW(self.bars[0] as HWND, wide("estado").as_ptr()) } as usize == OWN
+    }
+    /// Se cae y vuelve con barras nuevas, como cuando Windows reinicia Explorer.
+    fn restart(self) -> Self {
+        let old = self.bars;
+        drop(self);
+        until("cerrar Explorer", LIMIT, || unsafe {
+            old.iter().all(|&h| IsWindow(h as HWND) == 0)
+        });
+        Self::open()
+    }
+}
+impl Drop for Explorer {
+    fn drop(&mut self) {
+        unsafe {
+            PostThreadMessageW(self.thread, WM_QUIT, 0, 0);
+        }
+    }
+}
+fn until(what: &str, limit: Duration, mut done: impl FnMut() -> bool) -> Duration {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < limit, "{what}: más de {limit:?}");
+        std::thread::sleep(Duration::from_millis(5))
+    }
+    start.elapsed()
+}
+struct Veil {
+    child: Child,
+    folder: PathBuf,
+}
+impl Veil {
+    fn open() -> Self {
+        let folder = std::env::temp_dir().join(format!("veil-aguante-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let text = include_str!("../config.example.toml");
+        let own = text.replace("replace_taskbar = false", "replace_taskbar = true");
+        assert_ne!(own, text);
+        fs::write(folder.join("config.toml"), own).unwrap();
+        let child = Command::new(env!("CARGO_BIN_EXE_veil"))
+            .arg("--aislado")
+            .arg(&folder)
+            .env("VEIL_BARRA_DE_PRUEBA", "1")
+            .spawn()
+            .unwrap();
+        Self { child, folder }
+    }
+    /// El acompañante: un `veil.exe` que abrió este VEIL.
+    fn guard(&self) -> Option<u32> {
+        unsafe {
+            let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            let mut p = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut found = None;
+            let mut more = Process32FirstW(all, &mut p) != 0;
+            while more && found.is_none() {
+                let end = p.szExeFile.iter().position(|c| *c == 0).unwrap_or(0);
+                let name = String::from_utf16_lossy(&p.szExeFile[..end]);
+                let own = p.th32ParentProcessID == self.child.id();
+                found = (own && name == "veil.exe").then_some(p.th32ProcessID);
+                more = Process32NextW(all, &mut p) != 0
+            }
+            CloseHandle(all);
+            found
+        }
+    }
+    fn kill_guard(&self) {
+        let pid = self.guard().expect("no hay acompañante");
+        unsafe {
+            let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+            assert!(!h.is_null() && TerminateProcess(h, 1) != 0);
+            CloseHandle(h);
+        }
+    }
+    fn state(&self) -> bool {
+        self.folder.join("veil.taskbar.state").exists()
+    }
+    fn wait_hidden(&self, e: &Explorer) {
+        until("ocultar la barra", Duration::from_secs(15), || {
+            e.hidden() && self.state()
+        });
+    }
+    fn restore_file(&self) {
+        // Lo mismo que hace «Restaurar barra.cmd».
+        let done = Command::new(env!("CARGO_BIN_EXE_veil"))
+            .arg("--restore-taskbar")
+            .arg("--aislado")
+            .arg(&self.folder)
+            .env("VEIL_BARRA_DE_PRUEBA", "1")
+            .status()
+            .unwrap();
+        assert!(done.success())
+    }
+}
+impl Drop for Veil {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+/// Mata el proceso principal, también a mitad del arranque.
+fn kill_main() {
+    let e = Explorer::open();
+    let mut worst = Duration::ZERO;
+    for i in 0..10 {
+        let mut veil = Veil::open();
+        if i % 2 == 0 {
+            veil.wait_hidden(&e);
+            std::thread::sleep(Duration::from_millis(i * 37))
+        } else {
+            std::thread::sleep(Duration::from_millis(150 * i))
+        }
+        veil.child.kill().unwrap();
+        veil.child.wait().unwrap();
+        // Al principio puede no haberla ocultado: que siga a la vista también vale.
+        let mut calm = 0;
+        let took = until("volver tras matar VEIL", LIMIT, || {
+            calm = if e.back() && !veil.state() {
+                calm + 1
+            } else {
+                0
+            };
+            calm > 40
+        });
+        worst = worst.max(took);
+        until("cerrar el acompañante", LIMIT, || veil.guard().is_none());
+    }
+    println!("VEIL muerto 10 veces: la barra volvió en {worst:?} como mucho, con 200 ms de margen")
+}
+fn kill_guards() {
+    let e = Explorer::open();
+    let mut worst = Duration::ZERO;
+    for i in 0..5 {
+        let mut veil = Veil::open();
+        veil.wait_hidden(&e);
+        std::thread::sleep(Duration::from_millis(i * 90));
+        veil.kill_guard();
+        let took = until("volver tras matar al acompañante", LIMIT, || {
+            e.back() && !veil.state()
+        });
+        worst = worst.max(took);
+        assert!(veil.child.try_wait().unwrap().is_none(), "VEIL se cerró");
+    }
+    println!("Acompañante muerto 5 veces: la barra volvió en {worst:?} como mucho")
+}
+fn restarts() {
+    let mut e = Explorer::open();
+    let mut veil = Veil::open();
+    veil.wait_hidden(&e);
+    let mut worst = Duration::ZERO;
+    let created = unsafe { RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()) };
+    for _ in 0..20 {
+        e = e.restart();
+        // Windows se lo avisa a todas las ventanas; acá, solo a las de esta copia.
+        unsafe {
+            let dock = FindWindowW(wide("VeilNative").as_ptr(), wide("VEIL · prueba").as_ptr());
+            PostMessageW(dock, created, 0, 0);
+        }
+        worst = worst.max(until("ocultar la nueva", LIMIT, || e.hidden()))
+    }
+    assert!(veil.child.try_wait().unwrap().is_none(), "VEIL se cerró");
+    assert!(veil.guard().is_some(), "se quedó sin acompañante");
+    println!("Explorer reiniciado 20 veces: la barra nueva se ocultó en {worst:?} como mucho");
+    veil.child.kill().unwrap();
+    let took = until("volver al final", LIMIT, || e.back() && !veil.state());
+    println!("Y al matar VEIL volvió en {took:?}");
+    veil.child.wait().unwrap();
+}
+/// Los dos a la vez: nadie queda para devolverla, y para eso está el archivo.
+fn kill_both() {
+    let e = Explorer::open();
+    let mut veil = Veil::open();
+    veil.wait_hidden(&e);
+    veil.kill_guard();
+    veil.child.kill().unwrap();
+    veil.child.wait().unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    if !e.back() {
+        let start = Instant::now();
+        veil.restore_file();
+        assert!(
+            e.back() && !veil.state(),
+            "Restaurar barra.cmd no la devolvió"
+        );
+        println!(
+            "Los dos muertos: Restaurar barra.cmd la devolvió en {:?}",
+            start.elapsed()
+        )
+    }
+}
+#[test]
+#[ignore = "abre VEIL en una carpeta de prueba y lo mata muchas veces"]
+fn the_windows_bar_always_comes_back() {
+    kill_main();
+    kill_guards();
+    restarts();
+    kill_both();
+    let folder = std::env::temp_dir().join(format!("veil-aguante-{}", std::process::id()));
+    let _ = fs::remove_dir_all(folder);
+}

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Aurora</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#070b14}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="f" type="x">#version 300 es
+precision highp float;
+uniform vec2 size; uniform float time, force, stars; uniform vec3 back, a, b, c;
+out vec4 color;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float cloud(vec2 p){ float v = 0., k = .5; for (int i = 0; i < 4; i++) { v += k * noise(p); p = p * 2.03 + 11.; k *= .5; } return v; }
+// Una cortina: borde de abajo ondulado, brillo que cae hacia arriba y pliegues verticales.
+float curtain(vec2 p, float base, float seed){
+  float sway = cloud(vec2(p.x * 1.1 + seed, time * .06 + seed)) - .5;
+  float edge = base + sway * .55 + .05 * sin(p.x * 3. + time * .2 + seed);
+  float up = p.y - edge;
+  float folds = .55 + .45 * noise(vec2((p.x + sway * .6) * 13. + seed * 7., time * .22));
+  return smoothstep(-.03, .05, up) * exp(-up * 3.1) * folds;
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / size, p = vec2(uv.x * size.x / size.y, uv.y);
+  vec3 sky = mix(back * 1.25, back * .55, uv.y);
+  float s1 = curtain(p, .34, 1.7), s2 = curtain(p * vec2(.8, 1), .46, 8.3), s3 = curtain(p * vec2(1.3, 1), .56, 15.1);
+  vec3 light = a * s1 * .75 + b * s2 * .45 + c * s3 * .4;
+  light *= .35 + .65 * smoothstep(1.15, .35, uv.y);
+  vec2 g = gl_FragCoord.xy / 3.; vec2 id = floor(g);
+  float star = step(.9975, hash(id)) * smoothstep(.6, .0, length(fract(g) - .5)) * (.35 + .65 * hash(id + 3.));
+  star *= .6 + .4 * sin(time * (.6 + hash(id) * 2.) + hash(id + 9.) * 6.3);
+  sky += star * stars * uv.y * (1. - clamp(s1 + s2 + s3, 0., 1.));
+  // Como una película: lo muy brillante se aplana sin volverse blanco.
+  color = vec4(sky + (1. - exp(-light * force * 1.15)) * .92, 1);
+  color.rgb += (hash(gl_FragCoord.xy + time) - .5) / 255.;
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'low-power' })
+const shader = (kind, text) => {
+  const s = gl.createShader(kind)
+  gl.shaderSource(s, text); gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+  return s
+}
+const program = gl.createProgram()
+gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0, 1); }`))
+gl.attachShader(program, shader(gl.FRAGMENT_SHADER, document.getElementById('f').text))
+gl.linkProgram(program); gl.useProgram(program)
+const at = name => gl.getUniformLocation(program, name)
+const u = Object.fromEntries(['size', 'time', 'force', 'stars', 'back', 'a', 'b', 'c'].map(n => [n, at(n)]))
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// Gira el tono sin perder color: las tres cortinas salen de un solo acento.
+const turn = ([r, g, b], by) => {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2
+  const h = !d ? 200 : 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4)
+  const sat = Math.max(.6, d / (1 - Math.abs(2 * l - 1) || 1)), a = Math.min(sat, 1) * Math.min(l, 1 - l)
+  const f = n => { const k = (n + (h + by + 360) / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)) }
+  return [f(0), f(8), f(4)]
+}
+const o = { velocidad: 40, intensidad: 65, estrellas: true }
+let back = rgb('#0a1020'), main = rgb('#7ce0b8'), time = 40, last = 0
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+function size() {
+  // La aurora es suave: con media resolución se ve igual y cuesta un cuarto.
+  canvas.width = Math.ceil(innerWidth * .5 * Math.min(devicePixelRatio, 1.5))
+  canvas.height = Math.ceil(innerHeight * .5 * Math.min(devicePixelRatio, 1.5))
+  gl.viewport(0, 0, canvas.width, canvas.height)
+}
+function draw(now) {
+  time += Math.min(now - last, 100) / 1000 * o.velocidad / 40; last = now
+  gl.uniform2f(u.size, canvas.width, canvas.height)
+  gl.uniform1f(u.time, time)
+  gl.uniform1f(u.force, .25 + o.intensidad / 75)
+  gl.uniform1f(u.stars, o.estrellas ? 1 : 0)
+  gl.uniform3fv(u.back, back)
+  gl.uniform3fv(u.a, main); gl.uniform3fv(u.b, turn(main, 45)); gl.uniform3fv(u.c, turn(main, 125))
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) requestAnimationFrame(draw)
+}
+veil.on('opcion', m => { o[m.id] = m.value; if (still) draw(0) })
+veil.on('tema', t => {
+  // La noche es oscura también con un tema claro.
+  back = rgb(t.fondo).map(v => v * (t.oscuro ? .55 : .13)); main = rgb(t.acento)
+  if (still) draw(0)
+})
+addEventListener('resize', size); size(); requestAnimationFrame(draw)
+</script></html>

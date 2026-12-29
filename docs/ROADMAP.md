@@ -1,5 +1,59 @@
 # VEIL · De dock a escritorio
 
+Las nueve entregas del [plan de la 0.8 a la 1.0](plan/README.md) están hechas. Este documento conserva el recorrido.
+
+## 1.0 · Versión final
+
+Instalador propio y versión portable, bienvenida, comprobación de lo que depende de Windows por dentro, lectores de pantalla y teclado en toda la interfaz, página de privacidad, ayuda y licencias sin conexión, y pruebas de aguante.
+
+Probado acá: cierre forzado de VEIL y de su auxiliar, 20 reinicios simulados de Explorer, 50 suspensiones simuladas, uso largo comprimido, escalas de 100 a 200 % en el cálculo de cada superficie y una instalación simulada dentro de una carpeta.
+
+Falta, porque hace falta la persona o el equipo: repetir `--check-aguante` y `--test aguante` sobre la versión final, con el equipo libre; instalar, actualizar y quitar en una cuenta limpia; abrir con Windows; un recorrido con Narrador y con Accessibility Insights; suspender y reiniciar Explorer de verdad; ocho horas y una semana de uso; dos monitores con escalas distintas; un equipo con 8 GB; otro antivirus y una cuenta sin administrador; tres juegos a pantalla completa.
+
+## 0.15 · Controles, avisos y automatismos
+
+Centro de controles con radios, volumen y brillo leídos de Windows, mezclador, indicador propio, avisos por aplicación, espacios de trabajo, disposiciones, reglas, carpetas y Papelera en el dock, temporizador, mantener despierto, cuentagotas, notas rápidas, esquinas activas y pausa con juegos y presentaciones.
+
+Sin probar, porque hace falta la persona o el equipo: apagar y encender radios, brillo de un monitor externo, batería de auriculares Bluetooth, permiso de avisos denegado o revocado, vaciar la Papelera, la regla que cambia el fondo, dos pantallas con escalas distintas y un juego de verdad en exclusiva.
+
+## 0.14 · Widgets y vista de reposo
+
+Once widgets sobre el escritorio con modo edición, opciones propias y guardado en archivos de texto. Vista de reposo con cuatro fondos, tres disposiciones, bloqueo opcional y protector de pantalla.
+
+Fuera de la entrega, a la espera de una decisión: el widget de clima, porque hay que elegir el proveedor, y cambiar la imagen de la pantalla de bloqueo, porque hace falta permiso para comprobarlo. Sin probar: el bloqueo real de la sesión y el protector elegido en Windows.
+
+## 0.13 · Fondos y escenas
+
+Galería de imágenes con colores de prueba, fondo por pantalla, presentación, cambio según la hora y vuelta al original. Escenas HTML en un proceso aparte, sin red ni teclado, con ocho de fábrica, opciones generadas y plantilla para hacer una propia.
+
+Sin probar en el escritorio real, porque hace falta permiso: cambiar el fondo y volver, la presentación de Windows y las escenas detrás de los iconos con LiveWall cerrado, incluidos reinicio de Explorer, `Win + D`, vista de tareas y cambio de resolución.
+
+## 0.12 · Lanzador y buscador
+
+Todas las aplicaciones instaladas con carpetas y salto por letra, orden por uso, tolerancia a errores, cuentas y conversiones, archivos del índice de Windows, emojis, historial de copias opcional y cambiador de ventanas opcional.
+
+Sin probar en hardware: `Alt + Espacio` sostenido con el teclado, copias reales de otras aplicaciones, arrastre físico al dock, varias pantallas y pantalla táctil.
+
+## 0.11 · Temas y medidas
+
+Ocho temas con galería, claro u oscuro según Windows o por horario, bordes y sombra, todas las medidas editables, dock en los cuatro bordes, temas para compartir, iconos propios y perfiles.
+
+Sin probar en hardware: reserva de lugar del dock con ventanas de verdad, borde compartido entre dos pantallas, DPI mixto, contraste alto real y las ventanas de abrir y guardar archivos.
+
+## 0.10 · Menús, barra por módulos y ajustes
+
+Menús propios con contenido configurable, barra por módulos con modo de edición, Personalización con buscador, marcas y deshacer, y cristal en vista general, miniaturas y ayudas. Se corrigió el menú del fondo del dock, que no tenía dónde abrirse.
+
+Sin probar en hardware: varias pantallas y DPI mixto, contraste alto real de Windows, pantalla táctil, recientes de aplicaciones empaquetadas y cierre de grupos con diálogos sin guardar. La batería de auriculares pasa a la entrega 8, junto al Bluetooth.
+
+## 0.7 · Desenfoque del fondo
+
+Dock, barra superior y paneles difuminan en vivo lo que tienen detrás, con tinte ajustable y fondo opaco de reserva. Pendiente: varias pantallas con DPI mixto, juegos a pantalla completa y medir el consumo con batería.
+
+## 0.6 · Medidas propias y movimiento
+
+Barra más fina con forma curva, flotante o recta; dock ajustable hasta el borde; deslizadores en vivo; entrada animada y centrado por trazo visible. La 0.6.1 aparta el dock solo cuando una ventana lo tapa. Pendiente en hardware: DPI mixto con varias pantallas, contraste alto y una sesión larga de uso.
+
 ## 0.5 · Geometría de ventanas y controles
 
 Reserva superior de 36 px, acceso directo por ventana, redes de VEIL y ocultamiento inferior reversible. Ver [medición y límites](BARRA-WINDOWS.md). La paridad con la bandeja de terceros y las pruebas de recuperación siguen abiertas.

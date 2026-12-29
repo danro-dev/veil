@@ -1,0 +1,29 @@
+format = 1
+id = "lluvia"
+name = "Lluvia en la ventana"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse"]
+fps = 30
+
+[[option]]
+id = "foto"
+label = "Imagen detrás del vidrio"
+kind = "image"
+value = ""
+
+[[option]]
+id = "fuerza"
+label = "Fuerza de la lluvia"
+kind = "range"
+max = 100
+step = 5
+value = 55
+
+[[option]]
+id = "vapor"
+label = "Vidrio empañado"
+kind = "range"
+max = 100
+step = 5
+value = 60

@@ -1,0 +1,30 @@
+# La ficha de tu escena. La guía completa está en docs/ESCENAS.md.
+format = 1
+id = "mi-escena"
+name = "Mi escena"
+author = ""
+version = "1.0"
+
+# Lo que VEIL le cuenta a la página: mouse, clicks, theme, media, system, spectrum.
+# La persona ve esta lista antes de encenderla. No hay permiso de red.
+permissions = ["theme", "mouse"]
+
+# Tope de cuadros por segundo: 15, 30 o 60.
+fps = 30
+
+# Cada opción aparece sola en el panel de VEIL. Clases: range, color, choice, toggle,
+# text, image y video.
+[[option]]
+id = "cantidad"
+label = "Círculos"
+kind = "range"
+min = 1
+max = 40
+step = 1
+value = 12
+
+[[option]]
+id = "relleno"
+label = "Rellenos"
+kind = "toggle"
+value = true

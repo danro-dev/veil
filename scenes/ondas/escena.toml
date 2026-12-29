@@ -1,0 +1,27 @@
+format = 1
+id = "ondas"
+name = "Ondas"
+author = "VEIL"
+version = "1.0"
+permissions = ["spectrum", "theme"]
+fps = 30
+
+[[option]]
+id = "forma"
+label = "Diseño"
+kind = "choice"
+value = "barras"
+items = [
+    { value = "barras", label = "Barras" },
+    { value = "circulo", label = "Círculo" },
+    { value = "linea", label = "Línea" },
+]
+
+[[option]]
+id = "altura"
+label = "Altura"
+kind = "range"
+min = 20
+max = 100
+step = 5
+value = 60

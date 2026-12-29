@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Video</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0e1118;color:#e8ecf4;font:min(2vw,3.6vh) "Segoe UI",sans-serif}
+video,#s,#v{position:absolute;inset:0;width:100%;height:100%}#s{background:#000;opacity:0}
+#v{display:grid;place-items:center;align-content:center;gap:1.4vh;background:radial-gradient(90% 90% at 50% 30%,#26324a,#0e1118)}
+#v i{width:9vmin;height:9vmin;border-radius:50%;border:.35vmin solid currentColor;display:grid;place-items:center;opacity:.85}
+#v i::after{content:"";margin-left:.8vmin;border:solid transparent;border-width:2vmin 0 2vmin 3.2vmin;border-left-color:currentColor}
+#v span{opacity:.75}</style>
+<video muted loop autoplay playsinline disablepictureinpicture></video><div id="s"></div>
+<div id="v"><i></i><span id="t">Elegí un video en las opciones</span></div>
+<script>
+const video = document.querySelector('video'), empty = document.getElementById('v'), text = document.getElementById('t')
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+video.style.objectFit = 'cover'
+video.oncanplay = () => { empty.style.display = 'none'; if (!still) video.play().catch(() => {}) }
+video.onerror = () => { empty.style.display = ''; text.textContent = 'Windows no puede reproducir ese video' }
+veil.on('opcion', m => {
+  if (m.id === 'archivo') {
+    if (m.value) video.src = m.value
+    else { video.removeAttribute('src'); video.load(); empty.style.display = ''; text.textContent = 'Elegí un video en las opciones' }
+  }
+  if (m.id === 'ajuste') video.style.objectFit = m.value
+  if (m.id === 'sombra') document.getElementById('s').style.opacity = m.value / 100
+})
+veil.on('pausa', p => p.si ? video.pause() : still || video.play().catch(() => {}))
+</script></html>

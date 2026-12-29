@@ -1,0 +1,14 @@
+format = 1
+name = "Táctil"
+
+[values]
+size = 56
+gap = 12
+radius = 30
+zoom = 1.0
+touch = true
+density = "wide"
+live_previews = false
+bar_height = 34
+bar_icons = 18
+bar_gap = 12

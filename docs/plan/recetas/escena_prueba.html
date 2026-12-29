@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#123;color:#fff;font:20px Segoe UI;overflow:hidden"><p id=t style="margin:20px">esperando</p><script>
+let n=0;addEventListener('pointermove',e=>{n++;document.body.style.background='rgb(20,140,90)';t.textContent='ratón '+e.clientX+','+e.clientY+' red:'+(window.net||'?')});
+addEventListener('pointerdown',e=>{document.body.style.background='rgb(200,80,40)'});
+fetch('https://example.com').then(_=>window.net='abierta').catch(_=>window.net='bloqueada');
+chrome.webview.addEventListener('message',e=>{t.textContent+=' msg:'+e.data.kind});
+</script>

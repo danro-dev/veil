@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Lluvia en la ventana</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0f17}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="f" type="x">#version 300 es
+precision highp float;
+uniform sampler2D photo; uniform sampler2D wiped;
+uniform vec2 size, cover; uniform float time, rain, fog, unit;
+out vec4 color;
+vec3 hash(float p){ vec3 v = fract(vec3(p) * vec3(.1031, .11369, .13787)); v += dot(v, v.yzx + 19.19); return fract(vec3((v.x + v.y) * v.z, (v.x + v.z) * v.y, (v.y + v.z) * v.x)); }
+float hash1(float t){ return fract(sin(t * 12345.564) * 7658.76); }
+float saw(float b, float t){ return smoothstep(0., b, t) * smoothstep(1., b, t); }
+// Gotas que bajan a tirones y dejan un rastro limpio. x: altura del agua, y: rastro.
+vec2 falling(vec2 uv, float t){
+  vec2 whole = uv; uv.y += t * .75;
+  vec2 cells = vec2(12., 1.), id = floor(uv * cells);
+  uv.y += hash1(id.x);
+  id = floor(uv * cells);
+  vec3 n = hash(id.x * 35.2 + id.y * 2376.1);
+  vec2 st = fract(uv * cells) - vec2(.5, 0);
+  float x = n.x - .5, sway = whole.y * 20.;
+  x += sin(sway + sin(sway)) * (.5 - abs(x)) * (n.z - .5); x *= .7;
+  float y = (saw(.85, fract(t + n.z)) - .5) * .9 + .5;
+  vec2 p = vec2(x, y);
+  float d = length((st - p) * cells.yx), main = smoothstep(.4, .0, d);
+  float r = sqrt(smoothstep(1., y, st.y)), cd = abs(st.x - x);
+  float trail = smoothstep(.23 * r, .15 * r * r, cd) * smoothstep(-.02, .02, st.y - y) * r * r;
+  float beads = max(0., sin(whole.y * (1. - whole.y) * 120.) - st.y) * smoothstep(.2 * r, .0, cd) * smoothstep(-.02, .02, st.y - y) * n.z;
+  float yy = fract(whole.y * 10.) + (st.y - .5);
+  float dd = length(st - vec2(x, yy));
+  return vec2(main + smoothstep(.3, 0., dd) * r * smoothstep(-.02, .02, st.y - y) + beads * .2, trail);
+}
+// Gotitas quietas que aparecen y se secan.
+float resting(vec2 uv, float t){
+  uv *= 40.; vec2 id = floor(uv); uv = fract(uv) - .5;
+  vec3 n = hash(id.x * 107.45 + id.y * 3543.654);
+  float d = length(uv - (n.xy - .5) * .7);
+  return smoothstep(.3, 0., d) * fract(n.z * 10.) * saw(.025, fract(t + n.z));
+}
+vec2 water(vec2 uv, float t, float l0, float l1, float l2){
+  float s = resting(uv, t) * l0;
+  vec2 a = falling(uv, t) * l1, b = falling(uv * 1.85, t) * l2;
+  return vec2(smoothstep(.3, 1., s + a.x + b.x), max(a.y * l0, b.y * l1));
+}
+void main(){
+  vec2 uv = (gl_FragCoord.xy - .5 * size) / unit, st = gl_FragCoord.xy / size;
+  float t = time * .2, wipe = texture(wiped, vec2(st.x, st.y)).r;
+  float amount = rain * (1. - wipe * .9);
+  float l0 = smoothstep(-.5, 1., amount) * 2. * step(.01, rain), l1 = smoothstep(.2, .75, amount), l2 = smoothstep(.0, .5, amount);
+  vec2 w = water(uv, t, l0, l1, l2);
+  vec2 e = vec2(.0015, 0);
+  vec2 n = vec2(water(uv + e, t, l0, l1, l2).x - w.x, water(uv + e.yx, t, l0, l1, l2).x - w.x);
+  float blur = mix(fog * 5.5, 1., smoothstep(.1, .2, w.x));
+  blur = max(0., mix(blur, 0., max(w.y * .85, wipe)));
+  vec2 at = (st - .5) * cover + .5 + n;
+  vec3 c = textureLod(photo, vec2(at.x, at.y), blur).rgb;
+  c *= mix(vec3(1), vec3(.86, .93, 1.08), .7);
+  c += smoothstep(.35, 1., w.x) * dot(n, vec2(-.6, .8)) * 2.2;
+  vec2 v = st - .5; c *= 1. - dot(v, v) * .9;
+  color = vec4(c, 1);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'low-power' })
+const shader = (kind, text) => {
+  const s = gl.createShader(kind)
+  gl.shaderSource(s, text); gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+  return s
+}
+const program = gl.createProgram()
+gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0, 1); }`))
+gl.attachShader(program, shader(gl.FRAGMENT_SHADER, document.getElementById('f').text))
+gl.linkProgram(program); gl.useProgram(program)
+const u = Object.fromEntries(['photo', 'wiped', 'size', 'cover', 'time', 'rain', 'fog', 'unit'].map(n => [n, gl.getUniformLocation(program, n)]))
+const o = { fuerza: 55, vapor: 60 }
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+const photo = gl.createTexture(), wiped = gl.createTexture()
+let shape = [16, 9], time = 30, last = 0
+function show(source, w, h) {
+  shape = [w, h]
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, photo)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
+  gl.generateMipmap(gl.TEXTURE_2D)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
+  if (still) requestAnimationFrame(draw)
+}
+// Sin foto propia: luces de una ciudad de noche, fuera de foco.
+function city() {
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 720
+  const g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 720)
+  sky.addColorStop(0, '#0d1626'); sky.addColorStop(.55, '#26344d'); sky.addColorStop(.75, '#4a4152'); sky.addColorStop(1, '#141820')
+  g.fillStyle = sky; g.fillRect(0, 0, 1280, 720)
+  let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  for (let i = 0, x = -20; x < 1300; i++) {
+    const w = 40 + r() * 90, h = 150 + r() * 300
+    g.fillStyle = `rgb(${14 + r() * 14},${18 + r() * 16},${28 + r() * 20})`; g.fillRect(x, 560 - h, w, h + 200)
+    for (let y = 570 - h; y < 540; y += 15) for (let k = x + 6; k < x + w - 8; k += 12)
+      if (r() > .62) { g.fillStyle = `hsla(${30 + r() * 25},80%,${55 + r() * 20}%,${.3 + r() * .6})`; g.fillRect(k, y, 5, 7) }
+    x += w + r() * 14
+  }
+  g.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < 90; i++) {
+    const x = r() * 1280, y = 500 + r() * 200, z = 5 + r() * 26, tone = [38, 8, 205, 48, 340][i % 5]
+    const l = g.createRadialGradient(x, y, 0, x, y, z)
+    l.addColorStop(0, `hsla(${tone},95%,68%,.75)`); l.addColorStop(.7, `hsla(${tone},95%,55%,.4)`); l.addColorStop(1, 'transparent')
+    g.fillStyle = l; g.fillRect(x - z, y - z, z * 2, z * 2)
+  }
+  show(c, 1280, 720)
+}
+const wipe = document.createElement('canvas'); wipe.width = 160; wipe.height = 90
+const wg = wipe.getContext('2d', { willReadFrequently: false })
+wg.fillRect(0, 0, 160, 90)
+let from = null
+addEventListener('pointermove', e => {
+  const p = [e.clientX / innerWidth * 160, e.clientY / innerHeight * 90]
+  wg.strokeStyle = 'rgba(255,255,255,.75)'; wg.lineWidth = 9; wg.lineCap = 'round'; wg.shadowBlur = 5; wg.shadowColor = '#fff'
+  wg.beginPath(); wg.moveTo(...(from || p)); wg.lineTo(...p); wg.stroke(); wg.shadowBlur = 0
+  from = p
+})
+document.addEventListener('pointerleave', () => from = null)
+function size() {
+  // Cada píxel cuesta caro acá: con 1,3 millones alcanza, sea cual sea la pantalla.
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.3e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k
+  gl.viewport(0, 0, canvas.width, canvas.height)
+}
+function draw(now) {
+  time += Math.min(now - last, 100) / 1000; last = now
+  // El vidrio se vuelve a empañar de a poco.
+  wg.fillStyle = 'rgba(0,0,0,.018)'; wg.fillRect(0, 0, 160, 90)
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, wiped)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, wipe)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  const own = canvas.width / canvas.height, other = shape[0] / shape[1]
+  gl.uniform1i(u.photo, 0); gl.uniform1i(u.wiped, 1)
+  gl.uniform2f(u.size, canvas.width, canvas.height)
+  gl.uniform2f(u.cover, Math.min(1, own / other), Math.min(1, other / own))
+  gl.uniform1f(u.unit, Math.min(canvas.height, canvas.width * .7))
+  gl.uniform1f(u.time, time); gl.uniform1f(u.rain, o.fuerza / 100); gl.uniform1f(u.fog, o.vapor / 100)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) requestAnimationFrame(draw)
+}
+veil.on('opcion', m => {
+  if (m.id !== 'foto') { o[m.id] = m.value; if (still) requestAnimationFrame(draw); return }
+  if (!m.value) return city()
+  const i = new Image()
+  i.onload = () => {
+    const k = Math.min(1, 2560 / Math.max(i.naturalWidth, i.naturalHeight))
+    const c = document.createElement('canvas'); c.width = i.naturalWidth * k; c.height = i.naturalHeight * k
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height)
+    show(c, c.width, c.height)
+  }
+  i.onerror = city
+  i.src = m.value
+})
+addEventListener('resize', size); size(); city(); requestAnimationFrame(draw)
+</script></html>

@@ -1,0 +1,33 @@
+format = 1
+id = "constelacion"
+name = "Constelación"
+author = "VEIL"
+version = "1.0"
+permissions = ["theme", "mouse"]
+fps = 30
+
+[[option]]
+id = "cantidad"
+label = "Puntos"
+kind = "range"
+min = 20
+max = 200
+step = 10
+value = 90
+
+[[option]]
+id = "alcance"
+label = "Alcance del puntero"
+kind = "range"
+min = 80
+max = 320
+step = 20
+value = 190
+
+[[option]]
+id = "velocidad"
+label = "Velocidad"
+kind = "range"
+max = 100
+step = 5
+value = 35

@@ -1,0 +1,30 @@
+format = 1
+id = "reloj"
+name = "Reloj"
+author = "VEIL"
+version = "1.0"
+permissions = ["theme"]
+fps = 15
+
+[[option]]
+id = "forma"
+label = "Diseño"
+kind = "choice"
+value = "fino"
+items = [
+    { value = "fino", label = "Fino" },
+    { value = "bloque", label = "Bloque" },
+    { value = "palabras", label = "Palabras" },
+]
+
+[[option]]
+id = "segundos"
+label = "Segundos"
+kind = "toggle"
+value = false
+
+[[option]]
+id = "doce"
+label = "12 horas"
+kind = "toggle"
+value = false

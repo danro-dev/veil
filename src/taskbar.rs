@@ -13,7 +13,24 @@ use windows_sys::Win32::{
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 const STATE: &str = "veil.taskbar.state";
+/// La barra se oculta sola porque VEIL lo pidió.
+const AUTO: &str = "veil.taskbar.auto";
+/// Vueltas seguidas con la barra a la vista: Windows no deja ocultarla.
+const STUBBORN: u32 = 60;
 const STOP: &str = r"Local\Veil.Taskbar.Stop";
+/// Una barra de mentira, de otro proceso: así se matan los de VEIL sin tocar la de la persona.
+fn pretend() -> bool {
+    cfg!(debug_assertions)
+        && crate::paths::isolated()
+        && std::env::var_os("VEIL_BARRA_DE_PRUEBA").is_some()
+}
+/// Una copia de prueba no toca la barra de Windows.
+pub fn barred() -> bool {
+    crate::paths::isolated() && !pretend()
+}
+fn stop_name() -> String {
+    format!("{STOP}{}", if pretend() { ".Prueba" } else { "" })
+}
 struct Handle(HANDLE);
 impl Drop for Handle {
     fn drop(&mut self) {
@@ -25,14 +42,19 @@ impl Drop for Handle {
 fn bars() -> Vec<HWND> {
     let mut rows = vec![];
     unsafe {
-        let main = FindWindowW(wide("Shell_TrayWnd").as_ptr(), null());
+        let [first, other] = if pretend() {
+            ["Veil.Prueba.Barra", "Veil.Prueba.Barra2"]
+        } else {
+            ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"]
+        };
+        let main = FindWindowW(wide(first).as_ptr(), null());
         if main.is_null() {
             return rows;
         }
         let mut pid = 0;
         GetWindowThreadProcessId(main, &mut pid);
         rows.push(main);
-        let class = wide("Shell_SecondaryTrayWnd");
+        let class = wide(other);
         let mut h = null_mut();
         loop {
             h = FindWindowExW(null_mut(), h, class.as_ptr(), null());
@@ -49,6 +71,16 @@ fn bars() -> Vec<HWND> {
     rows
 }
 fn flags(h: HWND, value: Option<u32>) -> u32 {
+    if pretend() {
+        // Lo que Windows recuerda de su barra, la de mentira lo lleva pegado.
+        let name = wide("estado");
+        return unsafe {
+            match value {
+                Some(v) => SetPropW(h, name.as_ptr(), v as usize as HANDLE) as u32,
+                None => GetPropW(h, name.as_ptr()) as usize as u32,
+            }
+        };
+    }
     let mut data = APPBARDATA {
         hWnd: h,
         cbSize: std::mem::size_of::<APPBARDATA>() as u32,
@@ -66,8 +98,81 @@ fn flags(h: HWND, value: Option<u32>) -> u32 {
         ) as u32
     }
 }
+/// Cuántas barras hay, qué contesta la principal y si está oculta. Solo mira.
+pub fn look() -> (usize, Option<u32>, bool) {
+    let bars = bars();
+    let Some(&main) = bars.first() else {
+        return (0, None, false);
+    };
+    let hidden = unsafe { IsWindowVisible(main) == 0 };
+    (bars.len(), Some(flags(main, None)), hidden)
+}
+/// Windows ya oculta su barra sola.
+pub fn hides_itself() -> bool {
+    look().1.is_some_and(|f| f & ABS_AUTOHIDE != 0)
+}
+/// Le pide a Windows que oculte su barra sola, o que deje de hacerlo. Queda anotado si fue VEIL,
+/// para devolverla al desinstalar.
+pub fn auto_hide(on: bool) -> bool {
+    if barred() {
+        return false;
+    }
+    let bars = bars();
+    let Some(&main) = bars.first() else {
+        return false;
+    };
+    let now = flags(main, None);
+    if now > 3 {
+        return false;
+    }
+    let wanted = if on {
+        now | ABS_AUTOHIDE
+    } else {
+        now & !ABS_AUTOHIDE
+    };
+    let mark = crate::paths::root().join(AUTO);
+    if now != wanted {
+        flags(main, Some(wanted));
+        if on {
+            let _ = fs::write(&mark, "");
+        }
+    }
+    if !on {
+        let _ = fs::remove_file(mark);
+    }
+    flags(main, None) == wanted
+}
+/// Al desinstalar: la barra vuelve a verse y deja de ocultarse sola si lo había pedido VEIL.
+pub fn give_back() {
+    restore();
+    // Si la oculta un acompañante, tarda un momento en soltarla.
+    for _ in 0..40 {
+        let hidden = bars().iter().any(|&h| unsafe { IsWindowVisible(h) } == 0);
+        if !hidden && !state_path().exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if crate::paths::root().join(AUTO).exists() {
+        auto_hide(false);
+    }
+}
+fn state_path() -> std::path::PathBuf {
+    crate::paths::root().join(STATE)
+}
 fn recover() {
-    let Ok(data) = fs::read_to_string(STATE) else {
+    if barred() {
+        return;
+    }
+    recover_file(&state_path());
+    if let Ok(dir) = crate::paths::portable() {
+        if dir != crate::paths::root() {
+            recover_file(&dir.join(STATE))
+        }
+    }
+}
+fn recover_file(file: &std::path::Path) {
+    let Ok(data) = fs::read_to_string(file) else {
         return;
     };
     let Ok(original) = data.parse::<u32>() else {
@@ -90,15 +195,18 @@ fn recover() {
         if bars.iter().all(|&bar| unsafe { IsWindowVisible(bar) != 0 })
             && flags(main, None) == original
         {
-            let _ = fs::remove_file(STATE);
+            let _ = fs::remove_file(file);
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
 }
 pub fn restore() {
+    if barred() {
+        return;
+    }
     unsafe {
-        let stop = OpenEventW(EVENT_MODIFY_STATE, 0, wide(STOP).as_ptr());
+        let stop = OpenEventW(EVENT_MODIFY_STATE, 0, wide(&stop_name()).as_ptr());
         if !stop.is_null() {
             SetEvent(stop);
             CloseHandle(stop);
@@ -109,12 +217,26 @@ pub fn restore() {
 }
 pub struct Guard(Child);
 impl Guard {
-    pub fn start() -> io::Result<Self> {
-        Command::new(std::env::current_exe()?)
+    /// Si el acompañante termina, avisa a `dock`: cada segundo sin él es un segundo sin barra.
+    pub fn start(dock: isize) -> io::Result<Self> {
+        if barred() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let child = Command::new(std::env::current_exe()?)
             .arg("--guard-taskbar")
             .arg(std::process::id().to_string())
-            .spawn()
-            .map(Self)
+            .arg(if pretend() { "--aislado" } else { "--datos" })
+            .arg(crate::paths::root())
+            .spawn()?;
+        let pid = child.id();
+        std::thread::spawn(move || unsafe {
+            let it = Handle(OpenProcess(PROCESS_SYNCHRONIZE, 0, pid));
+            if !it.0.is_null() {
+                WaitForSingleObject(it.0, INFINITE);
+            }
+            crate::events::ready(dock)
+        });
+        Ok(Self(child))
     }
     pub fn ended(&mut self) -> bool {
         self.0.try_wait().is_ok_and(|s| s.is_some())
@@ -136,7 +258,8 @@ impl Drop for Backup {
 }
 pub fn run(pid: u32) -> io::Result<()> {
     unsafe {
-        let dock = FindWindowW(wide("VeilNative").as_ptr(), wide("VEIL").as_ptr());
+        let title = if pretend() { "VEIL · prueba" } else { "VEIL" };
+        let dock = FindWindowW(wide("VeilNative").as_ptr(), wide(title).as_ptr());
         let mut owner = 0;
         GetWindowThreadProcessId(dock, &mut owner);
         if owner != pid || pid == 0 {
@@ -146,19 +269,20 @@ pub fn run(pid: u32) -> io::Result<()> {
         if parent.0.is_null() {
             return Err(io::Error::last_os_error());
         }
-        let stop = Handle(CreateEventW(null(), 1, 0, wide(STOP).as_ptr()));
+        let stop = Handle(CreateEventW(null(), 1, 0, wide(&stop_name()).as_ptr()));
         if stop.0.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
         if !crate::Config::load().is_ok_and(|c| c.replace_taskbar) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        if RegisterHotKey(
-            null_mut(),
-            91,
-            MOD_NOREPEAT | MOD_CONTROL | MOD_SHIFT | MOD_ALT,
-            VK_T as u32,
-        ) == 0
+        if !pretend()
+            && RegisterHotKey(
+                null_mut(),
+                91,
+                MOD_NOREPEAT | MOD_CONTROL | MOD_SHIFT | MOD_ALT,
+                VK_T as u32,
+            ) == 0
         {
             return Err(io::Error::last_os_error());
         }
@@ -172,7 +296,7 @@ pub fn run(pid: u32) -> io::Result<()> {
             return Err(io::ErrorKind::InvalidData.into());
         }
         {
-            let mut file = fs::File::create_new(STATE)?;
+            let mut file = fs::File::create_new(state_path())?;
             write!(file, "{state}")?;
             file.sync_all()?;
         }
@@ -180,6 +304,7 @@ pub fn run(pid: u32) -> io::Result<()> {
         let handles = [parent.0, stop.0];
         let mut last = null_mut();
         let mut tick = 0u32;
+        let mut shown = 0;
         while WaitForMultipleObjects(2, handles.as_ptr(), 0, if tick == 0 { 0 } else { 160 })
             == WAIT_TIMEOUT
         {
@@ -206,10 +331,16 @@ pub fn run(pid: u32) -> io::Result<()> {
                 }
                 last = main;
             }
+            let mut any = false;
             for bar in current {
                 if IsWindowVisible(bar) != 0 {
+                    any = true;
                     ShowWindowAsync(bar, SW_HIDE);
                 }
+            }
+            shown = if any { shown + 1 } else { 0 };
+            if shown > STUBBORN {
+                break;
             }
         }
     }
@@ -224,7 +355,7 @@ pub fn status() {
             .iter()
             .filter(|h| unsafe { IsWindowVisible(**h) != 0 })
             .count(),
-        std::path::Path::new(STATE).exists()
+        state_path().exists()
     );
     unsafe {
         let mut r = RECT::default();

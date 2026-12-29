@@ -1,0 +1,22 @@
+format = 1
+id = "vinilo"
+name = "Vinilo"
+author = "VEIL"
+version = "1.0"
+permissions = ["media", "theme"]
+fps = 30
+
+[[option]]
+id = "tamano"
+label = "Tamaño"
+kind = "range"
+min = 40
+max = 90
+step = 5
+value = 65
+
+[[option]]
+id = "titulo"
+label = "Título y artista"
+kind = "toggle"
+value = true
