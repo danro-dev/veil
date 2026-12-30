@@ -511,6 +511,21 @@ pub fn cycle(windows: &[Window], active: isize) -> Option<WindowId> {
         .map_or(0, |i| (i + 1) % ids.len());
     ids.get(i).copied()
 }
+/// La ventana está siempre por encima de las demás.
+pub fn above(id: WindowId) -> bool {
+    id.valid()
+        && unsafe { GetWindowLongPtrW(id.hwnd as HWND, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST != 0
+}
+/// La deja por encima de las demás, o como estaba. Las de administrador no se dejan.
+pub fn set_above(id: WindowId, on: bool) {
+    if id.valid() && !crate::paths::tame() {
+        let place = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        unsafe {
+            SetWindowPos(id.hwnd as HWND, place, 0, 0, 0, 0, flags);
+        }
+    }
+}
 pub fn control(id: WindowId, command: usize) {
     if !id.valid() {
         return;

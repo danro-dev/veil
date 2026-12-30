@@ -88,13 +88,33 @@ pub fn parse(s: &str) -> Result<Config, String> {
         ("accent_from", &["theme", "wallpaper", "manual"]),
         ("density", &["compact", "normal", "wide"]),
         ("dock_edge", &["bottom", "left", "right", "top"]),
-        ("icon_style", &["original", "mono", "plate"]),
+        ("material", &["plain", "glass", "liquid", "frost"]),
+        (
+            "ornament",
+            &[
+                "theme", "none", "petals", "bows", "hearts", "stars", "sparkles",
+            ],
+        ),
+        (
+            "icon_style",
+            &[
+                "original", "mono", "plate", "glass", "gradient", "pastel", "neon", "clay",
+                "outline",
+            ],
+        ),
+        (
+            "icon_shape",
+            &[
+                "rounded", "circle", "squircle", "flower", "heart", "hexagon",
+            ],
+        ),
         ("alignment", &["left", "center", "right"]),
         ("bar_shape", &["curve", "float", "flat"]),
         ("bar_media", &["auto", "always", "never"]),
         ("bar_battery", &["auto", "always"]),
         ("bar_language", &["auto", "always"]),
         ("menus.density", &["compact", "normal", "wide"]),
+        ("menus.mark", &["soft", "accent", "line"]),
         ("search.web", &["google", "duckduckgo", "bing", "brave"]),
         ("launcher.flower", &["launcher", "overview", "settings"]),
         ("launcher.style", &["card", "full", "list"]),
@@ -103,6 +123,17 @@ pub fn parse(s: &str) -> Result<Config, String> {
         ("scenes.place", &["ask", "icons", "bottom"]),
         ("osd.place", &["bottom", "top", "corner"]),
         ("osd.style", &["bar", "circle", "number"]),
+        ("weather.units", &["auto", "c", "f"]),
+        ("island.style", &["notch", "pill", "glass"]),
+        ("island.size", &["small", "normal", "large"]),
+        ("island.screen", &["main", "pointer"]),
+        ("island.open", &["click", "hover"]),
+        ("agenda.first", &["auto", "monday", "saturday", "sunday"]),
+        ("agenda.view", &["month", "week", "agenda"]),
+        (
+            "mind.provider",
+            &["claude", "openai", "compatible", "ollama"],
+        ),
         ("rest.lock", &["never", "after", "now"]),
         (
             "rest.background",

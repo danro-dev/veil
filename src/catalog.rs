@@ -177,6 +177,8 @@ toggles! {
     Clock12 "clock12" "Formato de 12 horas" clock12;
     Wall "wallpaper" "Color del fondo" wallpaper;
     ThemeShape "theme_shape" "El tema cambia también la forma" theme_shape;
+    ThemeIcons "theme_icons" "El tema cambia también los iconos" theme_icons;
+    IconSigns "icon_signs" "Dibujos de VEIL en las conocidas" icon_signs;
     Glow "border_glow" "Brillo interior" border_glow;
     Blur "blur" "Desenfocar el fondo" blur;
     Clock "clock" "Reloj del dock" clock;
@@ -198,6 +200,9 @@ toggles! {
     Previews "live_previews" "Miniaturas en vivo" live_previews;
     MenuIcons "menus.icons" "Iconos" menus.icons;
     MenuHints "menus.shortcuts" "Atajos a la derecha" menus.shortcuts;
+    MenuHead "menus.head" "Encabezado" menus.head;
+    MenuQuick "menus.quick" "Botones de acceso rápido" menus.quick;
+    MenuTint "menus.tint" "Iconos con el acento" menus.tint;
     History "search.history" "Subir lo que más abrís" search.history;
     Files "search.files" "Buscar archivos" search.files;
     Clipboard "search.clipboard" "Guardar lo que copiás" search.clipboard;
@@ -221,6 +226,21 @@ toggles! {
     Tray "tray" "Bandeja de Windows en VEIL" tray;
     Windows "privacy.windows" "Ver las ventanas abiertas" privacy.windows;
     Music "privacy.music" "Ver la música que suena" privacy.music;
+    Island "island.on" "Mostrar la isla" island.on;
+    IslandHide "island.hide" "Esconderla cuando no hay nada" island.hide;
+    IslandOsd "island.osd" "Volumen y brillo en la isla" island.osd;
+    IslandSound "island.sound" "Sonido al avisar" island.sound;
+    IslandSilent "island.silent" "No molestar hasta apagarlo" island.silent;
+    IslandHours "island.hours" "No molestar con horario" island.hours;
+    Weather "weather.on" "Mostrar el clima" weather.on;
+    Rain "weather.rain" "Avisar antes de que llueva" weather.rain;
+    Mind "mind.on" "Usar el asistente" mind.on;
+    Hooks "hooks.on" "Recibir avisos de otros programas" hooks.on;
+    AgendaAlerts "agenda.alerts" "Avisar antes de cada evento" agenda.alerts;
+    AgendaWeeks "agenda.weeks" "Número de semana" agenda.weeks;
+    MindTools "mind.tools" "Que pueda hacer cosas en VEIL" mind.tools;
+    Flows "hooks.flows" "Mirar los flujos de n8n" hooks.flows;
+    Topics "hooks.topics" "Escuchar un tema de ntfy" hooks.topics;
     SceneDesk "scenes.desktop" "Escenas en el escritorio" scenes.desktop;
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -244,6 +264,10 @@ pub struct Context {
     pub music: bool,
     /// Espacios de trabajo guardados.
     pub spaces: usize,
+    /// Automatizaciones guardadas.
+    pub hooks: usize,
+    /// El asistente está encendido.
+    pub mind: bool,
 }
 pub struct Item {
     pub id: &'static str,
@@ -254,8 +278,48 @@ pub struct Item {
     pub action: Action,
     pub ready: fn(&Context) -> Ready,
 }
+impl Item {
+    fn run(&self) -> Option<usize> {
+        match self.action {
+            Action::Hook(crate::hooks::Do::RunAt(i)) => Some(i),
+            _ => None,
+        }
+    }
+    /// Una automatización lleva el nombre que le puso la persona.
+    pub fn name(&self) -> String {
+        let own = self.run().and_then(crate::hooks::called);
+        own.map_or(self.title.into(), |(n, _)| say!("Correr {n}", "Run {n}"))
+    }
+    pub fn glyph(&self) -> &'static str {
+        let own = self.run().and_then(crate::hooks::called);
+        own.map_or(self.icon, |o| o.1)
+    }
+    /// El lugar de una automatización que no existe: no se ofrece.
+    pub fn vacant(&self) -> bool {
+        self.run()
+            .is_some_and(|i| crate::hooks::called(i).is_none())
+    }
+}
 /// Acciones de cada medida que no tienen texto propio más arriba: subir y bajar un paso.
-const STEPS: [(Knob, [&str; 2], [&str; 2]); 25] = [
+const STEPS: [(Knob, [&str; 2], [&str; 2]); 28] = [
+    (
+        Knob::Shine,
+        ["cristal.brillo.aumentar", "cristal.brillo.reducir"],
+        ["Más brillo en el cristal", "Menos brillo en el cristal"],
+    ),
+    (
+        Knob::Saturation,
+        ["cristal.color.aumentar", "cristal.color.reducir"],
+        ["Avivar los colores de atrás", "Apagar los colores de atrás"],
+    ),
+    (
+        Knob::IconScale,
+        ["iconos.dibujo.aumentar", "iconos.dibujo.reducir"],
+        [
+            "Agrandar el dibujo de los iconos",
+            "Achicar el dibujo de los iconos",
+        ],
+    ),
     (
         Knob::WindowGap,
         ["ventanas.aire.aumentar", "ventanas.aire.reducir"],
@@ -392,7 +456,127 @@ const STEPS: [(Knob, [&str; 2], [&str; 2]); 25] = [
     ),
 ];
 /// Interruptores sin más texto que el suyo.
-const FLIPS: [(Toggle, &str, &str, &str); 28] = [
+const FLIPS: [(Toggle, &str, &str, &str); 48] = [
+    (
+        Toggle::MenuHead,
+        "menus.encabezado",
+        "Encabezado en los menús",
+        "menú título icono",
+    ),
+    (
+        Toggle::MenuQuick,
+        "menus.botones",
+        "Botones de acceso rápido en los menús",
+        "menú iconos arriba",
+    ),
+    (
+        Toggle::MenuTint,
+        "menus.tinte",
+        "Iconos de los menús con el acento",
+        "menú color",
+    ),
+    (
+        Toggle::ThemeIcons,
+        "tema.iconos",
+        "El tema cambia los iconos",
+        "estilo placa aspecto",
+    ),
+    (
+        Toggle::IconSigns,
+        "iconos.dibujos",
+        "Dibujos de VEIL en los iconos",
+        "signos estilo placa",
+    ),
+    (
+        Toggle::IslandHide,
+        "isla.esconder",
+        "Esconder la isla cuando no hay nada",
+        "notch ocultar reposo",
+    ),
+    (
+        Toggle::IslandOsd,
+        "isla.indicador",
+        "Ver el volumen y el brillo en la isla",
+        "notch indicador",
+    ),
+    (
+        Toggle::IslandSound,
+        "isla.sonido",
+        "Sonido al avisar en la isla",
+        "notch silencio",
+    ),
+    (
+        Toggle::IslandSilent,
+        "isla.molestar",
+        "Prender o apagar No molestar",
+        "silencio avisos notificaciones isla",
+    ),
+    (
+        Toggle::IslandHours,
+        "isla.horario",
+        "No molestar con horario",
+        "silencio noche avisos isla",
+    ),
+    (
+        Toggle::AgendaAlerts,
+        "calendario.avisar",
+        "Encender o apagar los recordatorios del calendario",
+        "agenda evento alarma aviso",
+    ),
+    (
+        Toggle::AgendaWeeks,
+        "calendario.semanas",
+        "Mostrar u ocultar el número de semana",
+        "agenda calendario mes",
+    ),
+    (
+        Toggle::Island,
+        "isla.mostrar",
+        "Mostrar u ocultar la isla",
+        "notch arriba avisos",
+    ),
+    (
+        Toggle::Weather,
+        "clima.mostrar",
+        "Mostrar u ocultar el clima",
+        "tiempo lluvia temperatura",
+    ),
+    (
+        Toggle::Rain,
+        "clima.lluvia",
+        "Avisar o no antes de que llueva",
+        "paraguas tormenta notificación",
+    ),
+    (
+        Toggle::Mind,
+        "asistente.usar",
+        "Prender o apagar el asistente",
+        "ia inteligencia artificial claude",
+    ),
+    (
+        Toggle::Hooks,
+        "conexiones.recibir",
+        "Recibir avisos de otros programas",
+        "n8n webhook automatización",
+    ),
+    (
+        Toggle::MindTools,
+        "asistente.acciones",
+        "Que el asistente pueda hacer cosas en VEIL",
+        "ia inteligencia artificial claude",
+    ),
+    (
+        Toggle::Flows,
+        "conexiones.n8n",
+        "Mirar los flujos de n8n",
+        "n8n webhook automatización",
+    ),
+    (
+        Toggle::Topics,
+        "conexiones.ntfy",
+        "Escuchar un tema de ntfy",
+        "celular teléfono avisos suscripción",
+    ),
     (
         Toggle::Windows,
         "privacidad.ventanas",
@@ -610,7 +794,16 @@ fn plain() -> impl Iterator<Item = Item> {
         },
         ready: |_| Ready::Yes,
     });
-    steps.chain(flips).chain(profiles)
+    let surprise = Item {
+        id: "tema.sorpresa",
+        title: tr!("Sorprendeme con un tema"),
+        words: tr!("azar combinar aspecto"),
+        icon: "\u{e790}",
+        group: Group::Apariencia,
+        action: Action::Surprise,
+        ready: |_| Ready::Yes,
+    };
+    steps.chain(flips).chain(profiles).chain([surprise])
 }
 pub fn all() -> Vec<Item> {
     use Group::*;
@@ -661,6 +854,42 @@ pub fn all() -> Vec<Item> {
             ready: |_| Ready::Yes,
         },
         Item {
+            id: "calendario.abrir",
+            title: tr!("Abrir el calendario"),
+            words: tr!("agenda eventos mes semana"),
+            icon: "\u{e787}",
+            group: Sistema,
+            action: Action::Agenda(crate::agenda::Do::Open(None)),
+            ready: |_| Ready::Yes,
+        },
+        Item {
+            id: "calendario.nuevo",
+            title: tr!("Evento nuevo"),
+            words: tr!("agenda calendario crear cita reunión"),
+            icon: "\u{e710}",
+            group: Sistema,
+            action: Action::Agenda(crate::agenda::Do::New),
+            ready: |_| Ready::Yes,
+        },
+        Item {
+            id: "calendario.rapido",
+            title: tr!("Evento rápido"),
+            words: tr!("agenda calendario escribir cita"),
+            icon: "\u{e70f}",
+            group: Sistema,
+            action: Action::Agenda(crate::agenda::Do::Quick(String::new())),
+            ready: |_| Ready::Yes,
+        },
+        Item {
+            id: "calendario.actualizar",
+            title: tr!("Actualizar los calendarios"),
+            words: tr!("agenda suscripción sincronizar"),
+            icon: "\u{e72c}",
+            group: Sistema,
+            action: Action::Agenda(crate::agenda::Do::Refresh),
+            ready: |_| Ready::Yes,
+        },
+        Item {
             id: "sistema.iconos",
             title: tr!("Iconos de la bandeja"),
             words: tr!("Procesos en segundo plano"),
@@ -685,6 +914,24 @@ pub fn all() -> Vec<Item> {
             icon: "\u{e770}",
             group: Sistema,
             action: Action::Page(Page::Calendar),
+            ready: |_| Ready::Yes,
+        },
+        Item {
+            id: "sistema.clima",
+            title: tr!("Clima"),
+            words: "",
+            icon: "\u{e706}",
+            group: Sistema,
+            action: Action::Page(Page::Weather),
+            ready: |_| Ready::Yes,
+        },
+        Item {
+            id: "veil.asistente",
+            title: tr!("Asistente"),
+            words: "",
+            icon: "\u{e99a}",
+            group: Veil,
+            action: Action::Page(Page::Mind),
             ready: |_| Ready::Yes,
         },
         Item {
@@ -1693,6 +1940,73 @@ pub fn all() -> Vec<Item> {
     out.extend(plain());
     out.extend(spaces());
     out.extend(short());
+    out.extend(links());
+    out
+}
+/// El asistente y las automatizaciones. Una automatización tiene un identificador por lugar en la
+/// lista, para poder darle un atajo o ponerla en el dock.
+fn links() -> Vec<Item> {
+    fn has<const N: usize>(c: &Context) -> Ready {
+        if c.hooks > N {
+            Ready::Yes
+        } else {
+            Ready::Hidden
+        }
+    }
+    fn on(c: &Context) -> Ready {
+        if c.mind {
+            Ready::Yes
+        } else {
+            Ready::Hidden
+        }
+    }
+    macro_rules! list {
+        ($($n:literal $id:literal $title:literal;)*) => {
+            vec![$(Item {
+                id: $id,
+                title: tr!($title),
+                words: tr!("webhook automatización"),
+                icon: crate::hooks::GLYPH,
+                group: Group::Sistema,
+                action: Action::Hook(crate::hooks::Do::RunAt($n)),
+                ready: has::<$n>,
+            }),*]
+        };
+    }
+    let mut out = list! {
+        0 "automatizacion.1" "Correr la primera automatización";
+        1 "automatizacion.2" "Correr la segunda automatización";
+        2 "automatizacion.3" "Correr la tercera automatización";
+        3 "automatizacion.4" "Correr la cuarta automatización";
+        4 "automatizacion.5" "Correr la quinta automatización";
+        5 "automatizacion.6" "Correr la sexta automatización";
+        6 "automatizacion.7" "Correr la séptima automatización";
+        7 "automatizacion.8" "Correr la octava automatización";
+        8 "automatizacion.9" "Correr la novena automatización";
+    };
+    let mind = |id, title, icon, what| Item {
+        id,
+        title,
+        words: tr!("ia inteligencia artificial claude"),
+        icon,
+        group: Group::Veil,
+        action: Action::Mind(what),
+        ready: on,
+    };
+    out.extend([
+        mind(
+            "asistente.copiado",
+            tr!("Preguntar sobre lo copiado"),
+            "\u{e77f}",
+            crate::mind::Do::Clip,
+        ),
+        mind(
+            "asistente.nueva",
+            tr!("Empezar otra conversación"),
+            "\u{e710}",
+            crate::mind::Do::New,
+        ),
+    ]);
     out
 }
 /// Herramientas cortas.
@@ -1779,6 +2093,34 @@ fn short() -> Vec<Item> {
             tr!("borrados reciclaje"),
             "\u{e74d}",
             open(extras::BIN),
+        ),
+        own(
+            "isla.abrir",
+            tr!("Abrir o cerrar la isla"),
+            tr!("notch arriba avisos"),
+            "\u{e70d}",
+            Action::Island(crate::island::Do::Toggle),
+        ),
+        own(
+            "isla.avisos",
+            tr!("Ver los avisos en la isla"),
+            tr!("notch notificaciones bandeja"),
+            "\u{ea8f}",
+            Action::Island(crate::island::Do::Show(crate::island::Tab::Tray)),
+        ),
+        own(
+            "isla.asistente",
+            tr!("Preguntar en la isla"),
+            tr!("notch asistente inteligencia artificial"),
+            "\u{e8bd}",
+            Action::Island(crate::island::Do::Show(crate::island::Tab::Mind)),
+        ),
+        own(
+            "isla.estante",
+            tr!("Ver el estante de la isla"),
+            tr!("notch archivos guardar arrastrar"),
+            "\u{e7b8}",
+            Action::Island(crate::island::Do::Show(crate::island::Tab::Shelf)),
         ),
         own(
             "buscar.comandos",

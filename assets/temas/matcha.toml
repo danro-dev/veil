@@ -1,0 +1,39 @@
+format = 1
+name = "Matcha"
+author = "VEIL"
+
+[dark]
+background = "#1b2215"
+text = "#f5f6e8"
+accent = "#c0de92"
+alert = "#ffb09c"
+second = "#e5cfa0"
+gradient = ["#28331d", "#151a11"]
+
+[light]
+background = "#f7f6e8"
+text = "#1c2513"
+accent = "#3f5e17"
+alert = "#96301c"
+second = "#80602c"
+gradient = ["#fdfcf3", "#e4edd0"]
+
+[shape]
+radius = 24
+panel_radius = 22
+border = 1.0
+border_color = "edge"
+border_alpha = 0.14
+shadow = 0.24
+glass = true
+tint = 0.76
+material = "frost"
+shine = 0.5
+saturation = 1.2
+
+[icons]
+style = "pastel"
+shape = "squircle"
+color = "theme"
+scale = 0.7
+signs = true

@@ -1,7 +1,10 @@
 //! Local interactive smoke check. Dispatch only to VEIL; no simulated system input.
+mod agenda;
 mod control;
 mod desk;
+mod island;
 mod last;
+mod links;
 mod long;
 mod mono;
 pub use mono::refuses;
@@ -120,6 +123,15 @@ impl Ui {
     }
     /// Pulsa el control del panel que hace `action`.
     fn press_panel(&mut self, action: &Action) {
+        // No entra todo: hay que bajar hasta el botón, como con la rueda.
+        if self.panel.page == Page::Settings {
+            let hit = self.panel.hits.iter().find(|h| h.1 == *action);
+            let below = hit.map_or(0, |h| h.0[1] + h.0[3] - self.panel.height);
+            if below > 0 {
+                self.panel.scroll_by(below);
+                self.panel()
+            }
+        }
         let i = self.panel.hits.iter().position(|h| h.1 == *action);
         let i = i.unwrap_or_else(|| panic!("falta {action:?} en {:?}", self.panel.hits));
         let k = self.panel_scale;

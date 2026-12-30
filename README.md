@@ -4,12 +4,12 @@
 
 <br><br>
 
-**A dock, a top bar, search, widgets and animated wallpapers that all share one style.**<br>
-A 9 MB program that sits on top of Windows without replacing it.
+**A dock, a top bar, a smart island, a real calendar, widgets and living wallpapers that all share one style.**<br>
+A single 16 MB program that sits on top of Windows without replacing it.
 
 **English** · [Español](README.es.md)
 
-![Version 1.1.4](https://img.shields.io/badge/version-1.1.4-7b5cf0?style=flat-square&labelColor=241a55)
+![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11, 64-bit](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Made with Rust](https://img.shields.io/badge/Rust-native_Win32-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-4b5bdc?style=flat-square&labelColor=241a55)
@@ -24,11 +24,11 @@ A 9 MB program that sits on top of Windows without replacing it.
 
 ## One click changes everything
 
-Pick a theme and the dock, the bar, the widgets and the panels change together. Nine come built in, including Kawaii · Sakura in light and dark. You can share your own as a file.
+Pick a theme and the dock, the bar, the widgets, the panels and **the icons** change together. Twenty-six come built in: liquid glass, sunsets, pastels, bows and petals, neon and pure black. Make your own color by color, and share it as a file.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/capturas/temas-quieto.webp">
-  <img alt="The same desktop goes through eight VEIL themes: Night, Paper, Ember, Lavender, Forest, Neon, Ocean and Graphite" src="docs/capturas/temas.webp" width="100%">
+  <img alt="The same desktop goes through several VEIL themes, each with its own icons" src="docs/capturas/temas.webp" width="100%">
 </picture>
 
 ## A dock that responds
@@ -40,6 +40,20 @@ Put it on any of the four edges. It steps aside when a window covers it, and it 
   <img alt="The pointer moves along the dock and the icons grow as it passes" src="docs/capturas/dock.webp" width="100%">
 </picture>
 
+## An island that knows what’s going on
+
+It lives in the middle of the bar and grows when something matters: a song, a timer, your next meeting, an automation that just finished. Click it for your day at a glance, your notifications, a shelf for files and an AI assistant.
+
+<img alt="The island at rest, showing a song, announcing a meeting and open on Now" src="docs/capturas/isla.webp" width="100%">
+
+It works with **n8n**, Make, Zapier, Home Assistant and anything that can send a request. [How to connect them](docs/GUIDE.md#connections).
+
+## A calendar that really works
+
+Write “lunch with Sam on Friday at 1” and it’s there. Repeating events, reminders, time zones, and month, week and list views. Subscribe to Google, Outlook or iCloud with a link; your own events stay in a plain `.ics` file on your computer.
+
+<img alt="The calendar in month view, with events in several colors" src="docs/capturas/calendario.webp" width="100%">
+
 ## Everything within reach
 
 <table>
@@ -48,7 +62,7 @@ Put it on any of the four edges. It steps aside when a window covers it, and it 
     <td width="50%" valign="top"><a href="docs/capturas/claro.webp"><img alt="The Controls panel with Wi-Fi, Bluetooth, dark mode, volume and brightness" src="docs/capturas/controles-detalle.webp"></a><br><b>Controls</b><br>Connect your headphones, choose where sound plays, and set volume, brightness and night light.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/capturas/escritorio.webp"><img alt="Clock and task widgets over the wallpaper" src="docs/capturas/widgets-detalle.webp"></a><br><b>Widgets</b><br>Clock, tasks, calendar, notes, photos and six more. Add them with a click and drag them into place.</td>
+    <td width="50%" valign="top"><a href="docs/capturas/escritorio.webp"><img alt="Clock and task widgets over the wallpaper" src="docs/capturas/widgets-detalle.webp"></a><br><b>Widgets</b><br>Twenty-three, drawn like real objects: a turntable, a wall clock, a split-flap clock, a window onto the weather. Add them with a click and drag them into place.</td>
     <td width="50%" valign="top"><a href="docs/capturas/musica.webp"><img alt="The music panel with cover, progress and volume" src="docs/capturas/musica-detalle.webp"></a><br><b>Music</b><br>What’s playing, with its cover and the volume of each app.</td>
   </tr>
   <tr>
@@ -59,9 +73,9 @@ Put it on any of the four edges. It steps aside when a window covers it, and it 
 
 ## Wallpapers that move
 
-<img alt="The eight animated wallpapers: Aurora, Rain, Constellation, Depth, Waves, Vinyl, Clock and Your video" src="docs/capturas/escenas.webp" width="100%">
+<img alt="The built-in animated wallpapers, among them Sakura, Neon, Galaxy, Sea, Snow and Aurora" src="docs/capturas/escenas.webp" width="100%">
 
-Eight scenes come built in. Some follow the pointer or the music, and they all stop during full-screen games. You can also [make your own in HTML](docs/SCENES.md).
+Twenty scenes come built in. Some follow the pointer or the music, and they all stop during full-screen games. Your own videos work too, one or a whole folder, played by Windows itself. You can also [make a scene in HTML](docs/SCENES.md).
 
 <details>
 <summary><b>See everything it includes</b></summary>
@@ -70,11 +84,16 @@ Eight scenes come built in. Some follow the pointer or the music, and they all s
 | | |
 |---|---|
 | **Dock** | On any of the four edges, with live thumbnails, folders, Recycle Bin and notifications per app. It steps aside only when a window covers it. |
-| **Bar** | 20 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
+| **Island** | Music, timer, events, notifications, weather, privacy lights and your automations. Notch or pill, three sizes, and you choose what it shows. |
+| **Calendar** | Month, week and list, repeating events, reminders, time zones, quick phrases, `.ics` import and export, and subscriptions. |
+| **Assistant** | Claude, OpenAI or a local model with your own key. It can set a timer, add an event or change your theme, and it asks before anything that leaves VEIL. |
+| **Connections** | n8n, webhooks, ntfy and a local inbox so any program can show a notice. |
+| **Bar** | 22 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
 | **Search** | Apps, windows, files, actions, emoji, math and conversions. It understands typos and learns from what you open most. |
-| **Look** | Nine themes, four profiles, glass, borders, shadows and every measure. Themes export to a file you can share. |
-| **Wallpapers** | An image per display, slideshow, changes by time of day and eight animated scenes. You can [make your own](docs/SCENES.md) in HTML. |
-| **Widgets** | Eleven: clock, calendar, music, system, battery, notes, tasks, quick links, photos, countdown and scene. |
+| **Look** | Twenty-six themes, nine icon styles, six icon shapes, four profiles, glass, borders, shadows and every measure. Themes export to a file you can share. |
+| **Wallpapers** | An image per display, slideshow, changes by time of day, your videos and twenty animated scenes. You can [make your own](docs/SCENES.md) in HTML. |
+| **Widgets** | Twenty-three: clock, weather, calendar, next events, music, system, battery, notes, tasks, habits, focus timer, world clock, moon, photos, quote, pet, quick links, buttons, volume, Recycle Bin, countdown, ornament and scene. |
+| **Menus** | Ten right-click menus with quick buttons. Hide, reorder or add your own actions. |
 | **Controls** | Wi-Fi, connecting Bluetooth headphones, choosing the output and the microphone, night light, airplane mode, volume per app and brightness per display. |
 | **Automation** | Workspaces that reopen and place your windows, rules, timer, hot corners and idle view. |
 | **Languages** | English and Spanish. You can switch at any time in Personalization. |
@@ -91,7 +110,7 @@ There are two ways to use it:
 
 | | Installed | Portable |
 |---|---|---|
-| File | `VEIL-1.1.4.exe` | `VEIL-1.1.4-portable.zip` |
+| File | `VEIL-1.2.0.exe` | `VEIL-1.2.0-portable.zip` |
 | How to use it | Open it and choose **Install** | Extract it and open `veil.exe` |
 | Your data | `%LOCALAPPDATA%\VEIL` | The program’s own folder |
 | Removing it | Settings → Apps | Quit VEIL and delete the folder |
@@ -128,9 +147,18 @@ The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in t
 
 ## Privacy
 
-**Nothing leaves your computer.** VEIL has no account, doesn’t track how you use it and never connects to the internet. A web search opens in your browser, and only once you confirm it.
+**Nothing leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it never connects to the internet. Four things can, each with its own switch, all off by default:
 
-- **Personalization → Privacy** shows the eight things VEIL can read, where each one is kept and a switch to turn it off.
+| If you turn on | What it sends | Where |
+|---|---|---|
+| Weather | The city name you search for, and its coordinates rounded to about 1 km | [Open-Meteo](https://open-meteo.com) |
+| A calendar subscription | Nothing; it downloads that calendar | The address you paste |
+| The AI assistant | What you write to it, and only what you attach | The service you choose, or your own computer |
+| Automations | What each one says | The address you set |
+
+Your keys are kept in Windows Credential Manager, never in a file.
+
+- **Personalization → Privacy** shows everything VEIL can read, where each one is kept and a switch to turn it off.
 - The clipboard and the notifications are off by default. Neither is saved to disk.
 - You can delete the history, notes and logs in one step, and keep your themes and settings.
 - Scenes run in a separate process, with no network or keyboard.
@@ -154,7 +182,7 @@ Your Windows taskbar stays as it is until you choose to hide it. If VEIL closes,
 <summary><b>Measured usage and the parts of Windows it relies on</b></summary>
 <br>
 
-| Measured on Windows 11, with 12 processors and one display at 125% | |
+| Measured with version 1.1 on Windows 11, with 12 processors and one display at 125% | |
 |---|---|
 | Processor at rest, without widgets | 0.065% of the computer |
 | Processor with System and Music on the desktop | 0.090% of the computer |
@@ -169,7 +197,7 @@ Six features use parts of Windows with no public contract: hiding its taskbar, r
 
 ## Status
 
-Version 1.1 has everything that was planned and passes 259 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, and games in exclusive full screen. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
+Version 1.2 passes 464 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, and the assistant, automations and calendar subscriptions against the real services: they were tested with stand-ins. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
 
 Found a problem? [Open an issue](https://github.com/danro-dev/veil/issues), in English or Spanish, with the text from **Personalization → Advanced → Diagnostics**: it doesn’t include window titles or paths.
 

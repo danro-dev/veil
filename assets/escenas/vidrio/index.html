@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Vidrio líquido</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#1a0b34}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="back" type="x">#version 300 es
+precision highp float;
+uniform vec2 size; uniform float time; uniform vec3 tone[4]; uniform float day;
+out vec4 color;
+void main(){
+  vec2 p = (gl_FragCoord.xy / vec2(960, 540) - .5) * size / min(size.x, size.y);
+  float t = time * .09;
+  // Dos deformaciones suaves: el color corre como tinta y no se repite.
+  vec2 q = p + .42 * vec2(sin(p.y * 1.7 + t + sin(p.x * 1.3 - t * .7)), cos(p.x * 1.4 - t * .9 + sin(p.y * 1.1 + t * .5)));
+  q += .16 * vec2(sin(q.y * 3.1 - t * 1.3), cos(q.x * 2.7 + t));
+  float a = .5 + .5 * sin(q.x * 1.5 + q.y * .9 + t * .6), b = .5 + .5 * sin(q.y * 1.9 - q.x * 1.3 - t * .8 + 1.7);
+  vec3 c = mix(tone[0], tone[1], smoothstep(.1, 1., a) * .75);
+  // Hojas de luz con un canto nítido y una caída larga: sin algo que torcer, el vidrio no se nota.
+  for (int i = 0; i < 2; i++) {
+    float f = float(i), x = (q.x * (.55 + f * .5) + q.y * (1. - f * .35)) * (1.15 + f * .35) + t * (.5 - f * .85) + f * .37 + .12 * sin(q.x * 2. + f * 2.);
+    float k = fract(x), edge = smoothstep(0., .022, k) * pow(1. - k, 1.9);
+    vec3 warm = mix(tone[2], tone[3], pow(1. - k, 9.) * .75);
+    warm = mix(tone[1], warm, smoothstep(.15, .85, b * .75 + .35 * (1. - k)));
+    c = mix(c, warm, edge * (.35 + .6 * (f < .5 ? b : a)) * (.95 - f * .3));
+    c *= 1. - mix(.3, .08, day) * smoothstep(.75, 1., k) * (1. - f * .4);
+  }
+  color = vec4(clamp(c, 0., 1.), 1);
+}
+</script>
+<script id="field" type="x">#version 300 es
+precision highp float;
+uniform vec2 size; uniform vec3 drop[16]; uniform int count;
+out vec4 color;
+// Unión suave de todas las gotas: donde dos se acercan, crece un puente. Devuelve distancia y pendiente.
+vec3 shape(vec2 p){
+  float sum = 1e-9; vec2 slope = vec2(0);
+  for (int i = 0; i < count; i++) {
+    vec2 v = p - drop[i].xy; float l = length(v) + 1e-5, w = exp((drop[i].z - l) * 17.);
+    sum += w; slope += v / l * w;
+  }
+  return vec3(-log(sum) / 17., slope / sum);
+}
+void main(){ color = vec4(shape((gl_FragCoord.xy / vec2(480, 270) - .5) * size / min(size.x, size.y)), 1); }
+</script>
+<script id="glass" type="x">#version 300 es
+precision highp float;
+uniform sampler2D back, field; uniform vec2 size; uniform float frost, time, day;
+out vec4 color;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 at(vec2 p){ return p * min(size.x, size.y) / size + .5; }
+vec3 behind(vec2 p, float lod){ return textureLod(back, at(p), lod).rgb; }
+void main(){
+  float unit = min(size.x, size.y);
+  vec2 p = (gl_FragCoord.xy - .5 * size) / unit;
+  vec3 s = texture(field, at(p)).xyz; float d = s.x, px = 1. / unit; vec2 slope = s.yz;
+  vec3 c = behind(p, 0.);
+  // Sombra que cae y luz que el vidrio junta debajo.
+  float under = texture(field, at(p + vec2(-.014, .05))).x, inside = smoothstep(0., -.13, under);
+  c *= 1. - mix(vec3(.5), vec3(.3, .24, .16), day) * exp(-max(under, 0.) * 15.) * (1. - .7 * inside);
+  if (d < px * 1.5) {
+    float bevel = .11, k = clamp(-d / bevel, 0., 1.);
+    // Perfil de lente: borde muy curvo, centro casi plano.
+    float tilt = pow(1. - k, 2.4), high = sqrt(max(0., 1. - tilt * tilt));
+    vec2 n = slope * tilt, bend = -n * .27 - slope * (1. - k) * .05;
+    // El grano del esmerilado se hace con copias chicas del fondo y un temblor por punto.
+    float lod = frost * (1.4 + 2.4 * k);
+    bend += (vec2(hash(gl_FragCoord.xy), hash(gl_FragCoord.yx + 7.)) - .5) * frost * .035 * k;
+    vec3 g = vec3(behind(p + bend * .93, lod).r, behind(p + bend, lod).g, behind(p + bend * 1.07, lod).b);
+    g += (g - dot(g, vec3(.3, .6, .1))) * .16;
+    g = g * mix(1.1, .97, day) + .03 + .05 * frost;
+    vec2 sun = vec2(-.5, .866);
+    float face = dot(slope, sun);
+    // Espesor: el canto del lado de la luz se oscurece por dentro y el opuesto la junta.
+    g *= 1. - .34 * smoothstep(.075, .012, -d) * smoothstep(-.15, .9, face);
+    g += g * mix(.75, .16, day) * smoothstep(.1, .015, -d) * pow(max(-face, 0.), 1.6);
+    // Filo fino, solo donde mira a la luz, y su eco del otro lado.
+    float line = smoothstep(.0052, .0008, abs(-d - .0045));
+    g += line * (pow(max(face, 0.), 1.7) * .95 + pow(max(-face, 0.), 2.6) * .55 + .07);
+    g += smoothstep(.03, .0, -d) * pow(max(face, 0.), 4.) * .16;
+    // Reflejo ancho y blando, arriba.
+    g += smoothstep(.42, .05, length((n - sun * .42) * vec2(1.1, 1.5))) * .1 * k;
+    c = mix(c, g, smoothstep(px, -px, d));
+  }
+  vec2 v = gl_FragCoord.xy / size - .5; c *= 1. - dot(v, v) * .35;
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 200., 1);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+const TRI = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0, 1); }`
+function build(vertex, fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, text); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const text = id => document.getElementById(id).text
+const back = build(TRI, text('back')), field = build(TRI, text('field')), glass = build(TRI, text('glass'))
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
+// Cambia el tono de un color y le da cuerpo: un acento pálido se vuelve gris al mezclarlo.
+const turn = ([r, g, b], by, light) => {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min
+  const h = !d ? 215 : 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4)
+  const a = Math.min(.82, .45 + d) * Math.min(light, 1 - light)
+  return [0, 8, 4].map(n => { const k = (n + (h + by + 360) / 30) % 12; return light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)) })
+}
+const TONES = {
+  orquidea: ['#160a35', '#5a2bd6', '#e0409f', '#ffc2e6'], oceano: ['#03162f', '#0a57b8', '#1fb5bd', '#c4f6ee'],
+  brasa: ['#220a24', '#b02a4c', '#f27a3f', '#ffd9a0'], menta: ['#04211f', '#0c7a66', '#6fcf83', '#e6fbd2'], grafito: ['#0c0e13', '#2c333f', '#6b7a91', '#dbe4f2']
+}
+const o = { color: 'orquidea', gotas: 8, ritmo: 40, esmerilado: 0, puntero: true }
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+let theme = { fondo: '#10151f', acento: '#8fb8ff', oscuro: true }, tones, day = 0, time = 60, last = 0, queued = false
+function paint() {
+  const f = rgb(theme.fondo), a = rgb(theme.acento)
+  tones = o.color !== 'tema' ? TONES[o.color].map(rgb)
+    : theme.oscuro ? [mix(f, turn(a, 0, .1), .6), turn(a, 0, .42), turn(a, 38, .6), turn(a, 12, .86)]
+    : [turn(a, 0, .86), turn(a, 0, .74), turn(a, 45, .8), turn(a, 20, .95)]
+  day = o.color === 'tema' && !theme.oscuro ? 1 : 0
+}
+gl.getExtension('EXT_color_buffer_float')
+function target(w, h, format, levels) {
+  const t = gl.createTexture(), f = gl.createFramebuffer()
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, levels, format, w, h)
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT], [gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+  return { t, f, w, h }
+}
+// El fondo es puro degradado: con 960 puntos de ancho sobra, y sus copias chicas sirven de esmerilado.
+// Las gotas también son suaves: su distancia se calcula en chico y se estira.
+const soft = target(960, 540, gl.RGB10_A2, 6), near = target(480, 270, gl.RGBA16F, 1)
+const onto = (t, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, t && t.f); gl.viewport(0, 0, t ? t.w : w, t ? t.h : h) }
+// Cada gota: lugar de reposo, vaivén y tamaño. Las grandes van a la derecha; a la izquierda están los iconos.
+const HOME = [[.62, .46, .235], [.8, .66, .15], [.4, .3, .12], [.86, .28, .125], [.5, .74, .1], [.7, .2, .075], [.27, .62, .07], [.93, .8, .09], [.18, .24, .06], [.57, .9, .055], [.36, .84, .05], [.75, .88, .045]]
+const place = new Float32Array(48), mouse = { x: 0, y: 0, tx: 0, ty: 0, r: 0, seen: 0 }
+function drops(dt) {
+  const w = canvas.width, h = canvas.height, unit = Math.min(w, h), aw = w / unit, ah = h / unit, t = time * .16
+  let n = 0
+  for (const [i, [x, y, r]] of HOME.slice(0, o.gotas).entries()) {
+    const k = i * 2.399, far = .1 + .05 * Math.sin(k)
+    const tall = ah > 1
+    place[n * 3] = ((tall ? .15 + (y * .8) : x) - .5) * aw + far * 1.5 * Math.sin(t * (.7 + .13 * (i % 4)) + k) + .03 * Math.sin(t * 2.1 + k * 3)
+    place[n * 3 + 1] = ((tall ? x : y) - .5) * ah + far * Math.cos(t * (.55 + .11 * (i % 3)) + k * 1.7)
+    place[n++ * 3 + 2] = r * (1 + .05 * Math.sin(t * 1.9 + k))
+  }
+  // La del puntero llega con pereza y se achica si el puntero se queda quieto un rato.
+  const lazy = 1 - Math.exp(-dt * 2.2)
+  mouse.x += (mouse.tx - mouse.x) * lazy; mouse.y += (mouse.ty - mouse.y) * lazy
+  mouse.r += ((o.puntero && mouse.seen && performance.now() - mouse.seen < 6000 ? .085 : 0) - mouse.r) * lazy
+  if (mouse.r > .004) { place[n * 3] = mouse.x; place[n * 3 + 1] = mouse.y; place[n++ * 3 + 2] = mouse.r }
+  return n
+}
+addEventListener('pointermove', e => {
+  const unit = Math.min(innerWidth, innerHeight)
+  mouse.tx = (e.clientX - innerWidth / 2) / unit; mouse.ty = (innerHeight / 2 - e.clientY) / unit
+  if (!mouse.seen) { mouse.x = mouse.tx; mouse.y = mouse.ty }
+  mouse.seen = performance.now()
+})
+function size() {
+  // Los filos piden nitidez, pero más de 1,8 millones de puntos no se notan y sí cuestan.
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.8e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k
+  wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) time += dt * o.ritmo / 40
+  const w = canvas.width, h = canvas.height
+  onto(soft); gl.useProgram(back.p)
+  gl.uniform2f(back.u.size, w, h); gl.uniform1f(back.u.time, time); gl.uniform1f(back.u.day, day); gl.uniform3fv(back.u['tone[0]'], tones.flat())
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, soft.t)
+  if (o.esmerilado) gl.generateMipmap(gl.TEXTURE_2D)
+  onto(near); gl.useProgram(field.p)
+  gl.uniform2f(field.u.size, w, h); gl.uniform1i(field.u.count, drops(dt)); gl.uniform3fv(field.u['drop[0]'], place)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, near.t)
+  onto(null, w, h); gl.useProgram(glass.p)
+  gl.uniform1i(glass.u.back, 0); gl.uniform1i(glass.u.field, 1)
+  gl.uniform2f(glass.u.size, w, h); gl.uniform1f(glass.u.time, time); gl.uniform1f(glass.u.frost, o.esmerilado / 100); gl.uniform1f(glass.u.day, day)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) wake()
+}
+// Si la placa se reinicia, por ejemplo al volver de suspender, se empieza de nuevo.
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+paint()
+veil.on('opcion', m => { o[m.id] = m.value; paint(); wake() })
+veil.on('tema', t => { theme = t; paint(); wake() })
+addEventListener('resize', size); size()
+</script></html>

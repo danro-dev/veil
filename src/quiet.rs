@@ -190,7 +190,8 @@ impl Ui {
             }
         }
         self.animating = false;
-        self.queued = false
+        self.queued = false;
+        self.island_changed()
     }
     pub fn wake(&mut self) {
         events::pause(events::Pause::No);
@@ -212,6 +213,7 @@ impl Ui {
         self.schedule_clock();
         self.tempo_wait();
         self.watch_corners();
+        self.island_changed();
         self.look_at_bin()
     }
     fn bars(&self) -> Vec<windows_sys::Win32::Foundation::HWND> {

@@ -1,5 +1,5 @@
 //! Pruebas de los dos idiomas: que esté todo, que no se corte y que se elija bien.
-use crate::lang::{decimal, en, english, set, tr, wanted};
+use crate::lang::{decimal, english, set, tr, wanted, TABLES};
 use std::{collections::BTreeSet, path::Path};
 
 thread_local! {
@@ -10,7 +10,7 @@ thread_local! {
 }
 /// Un texto fijo de la interfaz, ya en inglés.
 pub fn fixed(text: &str) -> bool {
-    en::EN.iter().any(|r| r.1 == text)
+    TABLES.iter().any(|t| t.iter().any(|r| r.1 == text))
 }
 /// Quedó en español algo que tiene traducción, o que se nota que es español.
 pub fn stray(text: &str) -> bool {
@@ -53,7 +53,7 @@ fn plain(text: &str) -> String {
 }
 #[test]
 fn the_table_is_in_order() {
-    for pair in en::EN.windows(2) {
+    for pair in TABLES.iter().flat_map(|t| t.windows(2)) {
         assert!(
             pair[0].0 < pair[1].0,
             "{:?} va antes de {:?}",
@@ -61,7 +61,9 @@ fn the_table_is_in_order() {
             pair[0].0
         )
     }
-    for (es, en) in en::EN {
+    let mut once = BTreeSet::new();
+    for (es, en) in TABLES.iter().copied().flatten() {
+        assert!(once.insert(es), "{es:?} está en dos tablas");
         assert!(
             !en.trim().is_empty() && !en.contains(['¿', '¡', '«', '»', 'ñ']),
             "{es}"
@@ -128,6 +130,13 @@ fn tables_have_both_languages() {
             "mouse",
             "web",
             "Widgets",
+            "Coquette",
+            "Matcha",
+            "Pastel",
+            "Chat",
+            "Terminal",
+            "Material",
+            "Original",
         ];
         if english(text).is_none() && !fixed(text) && !SAME.contains(&text) {
             bad.insert(text.to_owned());
@@ -150,6 +159,14 @@ fn tables_have_both_languages() {
         see(k.about)
     });
     crate::extras::NEW.iter().for_each(|k| see(k.0));
+    crate::theme::MATERIALS.iter().for_each(|k| see(k.1));
+    crate::plates::STYLES.iter().for_each(|k| see(k.1));
+    crate::plates::SHAPES.iter().for_each(|k| see(k.1));
+    crate::charm::NAMES.iter().for_each(|k| see(k.1));
+    crate::signs::SIGNS.iter().for_each(|k| see(k.1));
+    crate::themes::Shelf::ALL.iter().for_each(|k| see(k.1));
+    crate::themes::Role::ALL.iter().for_each(|k| see(k.1));
+    crate::panel::tab::NAMES.iter().for_each(|k| see(k));
     crate::rest::BLOCKS.iter().for_each(|k| see(k.0));
     crate::rules::WHEN.iter().for_each(|k| {
         see(k.1);

@@ -1,4 +1,7 @@
-use crate::shell::{self, wide};
+use crate::{
+    mind::mark::Face,
+    shell::{self, wide},
+};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -13,6 +16,12 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
+mod ink;
+pub use crate::plates::IconLook;
+pub use ink::{Fill, Track};
+
+mod letters;
+pub use letters::Ink;
 const PARGB: i32 = 0xe200b;
 /// El mismo texto con todas las cifras iguales, para reservar siempre el mismo ancho.
 pub fn steady(s: &str) -> String {
@@ -127,7 +136,8 @@ impl Icon {
                 .then(|| (192, 192, b.data()))
         });
         // Sin el archivo vuelve el de Windows.
-        let (w, h, data) = look.style(own.or_else(|| Self::windows(path))?);
+        let mine = own.is_some();
+        let (w, h, data) = look.wear(path, own.or_else(|| Self::windows(path)), mine)?;
         Self::new(w, h, data)
     }
     fn new(w: i32, h: i32, data: Vec<u8>) -> Option<Self> {
@@ -143,6 +153,9 @@ impl Icon {
         })
     }
     fn windows(path: &str) -> Option<(i32, i32, Vec<u8>)> {
+        if path.starts_with(crate::plates::SAMPLE) || path.starts_with(crate::plates::GLYPH) {
+            return None;
+        }
         let ([w, h], data) = read_bitmap(shell::bitmap(path)?)?;
         Some(match centered(&data, w as usize, h as usize) {
             Some((side, pixels)) => (side as i32, side as i32, pixels),
@@ -181,7 +194,7 @@ pub fn read_bitmap(h: *mut std::ffi::c_void) -> Option<([i32; 2], Vec<u8>)> {
     }
 }
 /// Deja una imagen en un solo color. Lo claro queda más lleno, o al revés con tinta oscura.
-fn ink(data: &mut [u8], color: u32) {
+pub fn ink(data: &mut [u8], color: u32) {
     let [_, r, g, b] = color.to_be_bytes();
     let bright = |[b, g, r]: [f32; 3]| 0.299 * r + 0.587 * g + 0.114 * b;
     let light = bright([b, g, r].map(f32::from)) > 127.;
@@ -198,31 +211,11 @@ fn ink(data: &mut [u8], color: u32) {
         }
     }
 }
-/// Qué icono lleva cada aplicación y con qué estilo.
-#[derive(Clone, Default, PartialEq)]
-pub struct IconLook {
-    /// `original` o vacío, `mono` o `plate`.
-    pub style: String,
-    pub ink: u32,
-    pub plate: u32,
-    /// Archivo propio por ruta de la aplicación.
-    pub own: std::collections::BTreeMap<String, String>,
-}
-impl IconLook {
-    fn style(&self, (w, h, mut data): (i32, i32, Vec<u8>)) -> (i32, i32, Vec<u8>) {
-        match self.style.as_str() {
-            "mono" => ink(&mut data, self.ink),
-            "plate" => {
-                let b = Canvas::new(192, 192);
-                b.clear();
-                b.rect(0, 0, 192, 192, 46, self.plate);
-                b.pixels(&data, [w, h], [25, 25, 142, 142]);
-                return (192, 192, b.data());
-            }
-            _ => {}
-        }
-        (w, h, data)
-    }
+/// Separa el estilo de la ruta en las muestras.
+const STYLED: char = '\u{1}';
+/// La clave de un icono con un estilo que no es el de todos.
+pub fn styled(style: &str, path: &str) -> String {
+    format!("{style}{STYLED}{path}")
 }
 const ICONS: usize = 600;
 struct Held {
@@ -244,6 +237,9 @@ pub struct Cache {
     icons: HashMap<String, Held>,
     look: IconLook,
     turn: u64,
+    /// Lo mismo sin recortar, para las muestras que piden otro estilo.
+    every: IconLook,
+    every_turn: u64,
     uses: u64,
     /// Con un hilo que lee, dibujar no espera a ningún icono.
     worker: Option<Worker>,
@@ -252,15 +248,32 @@ impl Cache {
     /// Con otro estilo u otros archivos se vuelve a leer todo. Los colores del tema solo cuentan
     /// para el estilo que los usa: con los iconos originales no cambia nada.
     pub fn dress(&mut self, mut look: IconLook) {
-        if look.style != "mono" {
-            look.ink = 0
+        if self.every != look {
+            self.every_turn += 1;
+            self.every = look.clone()
         }
-        if look.style != "plate" {
-            look.plate = 0
-        }
+        look.trim();
         if self.look != look {
             self.turn += 1;
             self.look = look
+        }
+    }
+    fn turn(&self, key: &str) -> u64 {
+        if key.contains(STYLED) {
+            self.every_turn
+        } else {
+            self.turn
+        }
+    }
+    /// Una ruta puede pedir otro estilo que el de todos: así se muestran juntos. Ver `styled`.
+    fn asked(&self, key: &str) -> (IconLook, String) {
+        match key.split_once(STYLED) {
+            Some((style, path)) => {
+                let mut look = self.every.just(path);
+                look.style = style.into();
+                (look, path.into())
+            }
+            None => (self.look.just(key), key.into()),
         }
     }
     /// Lee desde ahora en otro hilo. Los iconos llegan con un aviso `RESULT`.
@@ -289,7 +302,8 @@ impl Cache {
                 let Some((path, turn, look)) = queue.pop() else {
                     continue;
                 };
-                let pixels = Icon::windows(&path).map(|p| look.style(p));
+                let file = path.split_once(STYLED).map_or(path.as_str(), |v| v.1);
+                let pixels = look.wear(file, Icon::windows(file), false);
                 if reply.send((path, turn, pixels)).is_err() {
                     break;
                 }
@@ -337,33 +351,35 @@ impl Cache {
     }
     fn get(&mut self, path: &str) -> Option<&mut Icon> {
         self.uses += 1;
-        if self.icons.get(path).is_none_or(|h| h.turn != self.turn) {
+        let turn = self.turn(path);
+        if self.icons.get(path).is_none_or(|h| h.turn != turn) {
             if self.icons.len() >= ICONS && !self.icons.contains_key(path) {
                 let oldest = self.icons.iter().min_by_key(|v| v.1.used);
                 if let Some(old) = oldest.map(|v| v.0.clone()) {
                     self.icons.remove(&old);
                 }
             }
-            let own = self.look.own.contains_key(path);
-            let worker = self.worker.as_ref().filter(|_| !own);
-            let waiting = worker.is_some_and(|w| {
-                let look = IconLook {
-                    own: Default::default(),
-                    ..self.look.clone()
-                };
-                w.ask.send((path.into(), self.turn, look)).is_ok()
-            });
+            let (look, file) = self.asked(path);
+            let own = self.look.own.get(&file).cloned();
+            let worker = self.worker.as_ref().filter(|_| own.is_none());
+            let waiting =
+                worker.is_some_and(|w| w.ask.send((path.into(), turn, look.clone())).is_ok());
             let icon = if waiting {
                 self.icons.remove(path).and_then(|h| h.icon)
             } else {
-                Icon::load(path, &self.look)
+                let own = own.map(|name| (file.clone(), name));
+                let look = IconLook {
+                    own: own.into_iter().collect(),
+                    ..look
+                };
+                Icon::load(&file, &look)
             };
             let used = self.uses;
             let held = Held {
                 icon,
                 used,
                 waiting,
-                turn: self.turn,
+                turn,
             };
             self.icons.insert(path.into(), held);
         }
@@ -421,6 +437,36 @@ fn icons_arrive_later() {
         let full = pixels.as_chunks::<4>().0.iter().find(|p| p[3] == 255);
         assert_eq!(u32::from_le_bytes(*full.unwrap()), ink);
     }
+    // Un estilo distinto solo para una muestra: es otra clave y no toca la de siempre.
+    let (turn, sample) = (cache.turn, styled("original", &path));
+    assert!(cache.get(&sample).is_none() && cache.waiting(&sample));
+    let start = Instant::now();
+    while !cache.settle() {
+        assert!(start.elapsed().as_secs() < 20);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let size = |cache: &mut Cache, key: &str| cache.get(key).unwrap()._pixels.clone();
+    assert!(size(&mut cache, &sample) != size(&mut cache, &path) && cache.turn == turn);
+}
+/// La letra del código, si el equipo la tiene. Se crea una vez y dura lo que el programa.
+fn mono() -> Option<*mut GpFontFamily> {
+    thread_local! {
+        static MONO: *mut GpFontFamily = unsafe {
+            let mut out = null_mut();
+            GdipCreateFontFamilyFromName(wide("Consolas").as_ptr(), null_mut(), &mut out);
+            out
+        }
+    }
+    MONO.with(|f| (!f.is_null()).then_some(*f))
+}
+/// Desde arriba de la letra hasta donde se apoya, en proporción a su tamaño.
+fn rise(family: *mut GpFontFamily) -> f32 {
+    let (mut up, mut em) = (0, 0);
+    unsafe {
+        GdipGetCellAscent(family, 0, &mut up);
+        GdipGetEmHeight(family, 0, &mut em);
+    }
+    up as f32 / em.max(1) as f32
 }
 pub struct Canvas {
     pub w: i32,
@@ -604,7 +650,8 @@ impl Canvas {
         }
         self.words.replace(crate::uia::live().then(Vec::new));
     }
-    fn told(&self, area: [i32; 4], text: &str) {
+    /// Lo que se escribió ahí, para quien usa un lector de pantalla.
+    pub fn told(&self, area: [i32; 4], text: &str) {
         if let Some(words) = &mut *self.words.borrow_mut() {
             words.push((area, text.into()))
         }
@@ -700,23 +747,6 @@ impl Canvas {
             w.round() / f
         } else {
             width
-        }
-    }
-    /// Borde de una superficie según el tema. `k` es la escala de lo que se dibuja en píxeles.
-    pub fn frame(&self, area: [i32; 4], r: i32, t: &crate::Theme, k: f32) {
-        let width = if k == 1. {
-            t.border
-        } else {
-            (t.border * k).round().max((t.border * k).min(1.))
-        };
-        if t.glow {
-            let inset = width.ceil() as i32;
-            let [x, y, w, h] = area;
-            let area = [x + inset, y + inset, w - 2 * inset, h - 2 * inset];
-            self.shine(area, (r - inset).max(0), k.max(1.))
-        }
-        if width > 0. {
-            self.stroke(area, r, width, t.rim)
         }
     }
     /// Filo de luz que se apaga hacia abajo.
@@ -868,39 +898,6 @@ impl Canvas {
             }
             GdipClosePathFigure(p);
             self.line(p, width, col);
-            GdipDeletePath(p);
-        }
-    }
-    /// Barra de borde a borde que se abre en curva hacia los lados de la pantalla.
-    pub fn hug(&self, h: i32, r: i32, col: u32, edge: u32, width: f32) {
-        let w = self.w as f32;
-        let (h, r) = (h as f32, r as f32);
-        unsafe {
-            let mut p = null_mut();
-            GdipCreatePath(0, &mut p);
-            GdipAddPathLine(p, 0., 0., w, 0.);
-            if r > 0. {
-                GdipAddPathArc(p, w - 2. * r, h, 2. * r, 2. * r, 0., -90.);
-                GdipAddPathArc(p, 0., h, 2. * r, 2. * r, 270., -90.);
-            } else {
-                GdipAddPathLine(p, w, h, 0., h);
-            }
-            GdipClosePathFigure(p);
-            self.fill(p, col);
-            GdipDeletePath(p);
-            if width <= 0. {
-                return;
-            }
-            // El filo recorre solo el borde inferior; los laterales tocan la pantalla.
-            GdipCreatePath(0, &mut p);
-            if r > 0. {
-                let (d, half) = (2. * r + width, width / 2.);
-                GdipAddPathArc(p, w - 2. * r - half, h - half, d, d, 0., -90.);
-                GdipAddPathArc(p, -half, h - half, d, d, 270., -90.);
-            } else {
-                GdipAddPathLine(p, w, h - width / 2., 0., h - width / 2.);
-            }
-            self.line(p, width, edge);
             GdipDeletePath(p);
         }
     }
@@ -1861,10 +1858,13 @@ impl Canvas {
         if blur <= 0 || color >> 24 == 0 || w < 2 || h < 2 {
             return;
         }
-        let blur = blur.min(96);
-        let r = radius.clamp(0, ((w.min(h) - 1) / 2).min(128));
+        let r = radius.clamp(0, (w.min(h) - 1) / 2);
         let edge = r + blur;
-        let side = edge * 2 + 1;
+        // Una luz grande se calcula chica y se estira: no tiene detalle que perder.
+        let part = (224. / edge as f32).min(1.);
+        let (inner, soft) = (r as f32 * part, blur as f32 * part);
+        let half = (edge as f32 * part) as i32;
+        let side = half * 2 + 1;
         SHADOWS.with_borrow_mut(|cache| {
             if cache.len() >= 24 {
                 cache.clear()
@@ -1873,11 +1873,10 @@ impl Canvas {
             if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(key) {
                 let mut pixels = Vec::with_capacity((side * side * 4) as usize);
                 let [alpha, red, green, blue] = color.to_be_bytes();
-                for j in -edge..=edge {
-                    for i in -edge..=edge {
-                        let dist = ((i * i + j * j) as f32).sqrt() - r as f32;
-                        let a = (alpha as f32 * (1. - (dist / blur as f32).clamp(0., 1.)).powi(2))
-                            as u8;
+                for j in -half..=half {
+                    for i in -half..=half {
+                        let dist = ((i * i + j * j) as f32).sqrt() - inner;
+                        let a = (alpha as f32 * (1. - (dist / soft).clamp(0., 1.)).powi(2)) as u8;
                         let channel = |v: u8| (v as u16 * a as u16 / 255) as u8;
                         pixels.extend([channel(blue), channel(green), channel(red), a])
                     }
@@ -1894,9 +1893,9 @@ impl Canvas {
             let img = &cache[&key];
             let axis = |start: i32, size: i32| {
                 [
-                    (start - blur, edge, 0, edge),
-                    (start + r, size - 2 * r, edge, 1),
-                    (start + size - r, edge, edge + 1, edge),
+                    (start - blur, edge, 0, half),
+                    (start + r, size - 2 * r, half, 1),
+                    (start + size - r, edge, half + 1, half),
                 ]
             };
             unsafe {
@@ -1966,6 +1965,267 @@ fn extra_pixels() {
         assert!((bottom - top) as f32 > 16. * scale);
     }
 }
+/// Hacia dónde se apoya un renglón.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lean {
+    Left,
+    Middle,
+    Right,
+}
+thread_local! {
+    /// Las variantes fina y seminegra de la letra de Windows. Viven tanto como el programa.
+    static CUTS: RefCell<HashMap<bool, *mut GpFontFamily>> = RefCell::default();
+}
+/// La variante fina o la seminegra. Con una letra elegida por la persona no hay: se usa la suya.
+fn cut(light: bool) -> Option<*mut GpFontFamily> {
+    if !FONT.with_borrow(|f| f.0.is_empty()) {
+        return None;
+    }
+    let own = CUTS.with_borrow_mut(|m| {
+        *m.entry(light).or_insert_with(|| {
+            let name = if light {
+                "Segoe UI Light"
+            } else {
+                "Segoe UI Semibold"
+            };
+            let mut out = null_mut();
+            unsafe {
+                GdipCreateFontFamilyFromName(wide(name).as_ptr(), null_mut(), &mut out);
+            }
+            out
+        })
+    });
+    (!own.is_null()).then_some(own)
+}
+/// Capas que se funden y letras de otro grosor: lo que necesita una pieza que se transforma.
+impl Canvas {
+    unsafe fn cast(&self, size: i32, light: bool, f: impl FnOnce(*mut GpFont)) {
+        let own = cut(light);
+        let family = own.unwrap_or(self.family.get());
+        let bold = own.is_none() && !light;
+        let mut font = null_mut();
+        GdipCreateFont(family, size as f32, bold as i32, UnitPixel, &mut font);
+        f(font);
+        GdipDeleteFont(font);
+    }
+    /// Ancho de un texto fino o seminegro, sin el margen que suma GDI+.
+    pub fn breadth(&self, s: &str, size: i32, light: bool) -> i32 {
+        let area = RectF {
+            Width: 8000.,
+            Height: 400.,
+            ..Default::default()
+        };
+        let mut out = RectF::default();
+        let text = wide(s);
+        unsafe {
+            self.cast(size, light, |font| {
+                self.exact(size, Face::Plain, |_, fmt| {
+                    let (none, lines) = (null_mut(), null_mut());
+                    GdipMeasureString(
+                        self.g,
+                        text.as_ptr(),
+                        -1,
+                        font,
+                        &area,
+                        fmt,
+                        &mut out,
+                        none,
+                        lines,
+                    );
+                })
+            })
+        }
+        out.Width.ceil() as i32
+    }
+    /// Un renglón fino, para cifras grandes, o seminegro, para títulos. Lo que no entra termina en
+    /// puntos y nunca se sale de su lugar.
+    pub fn fine(&self, s: &str, area: [i32; 4], size: i32, col: u32, light: bool, lean: Lean) {
+        if s.is_empty() || area[2] <= 0 {
+            return;
+        }
+        self.told(area, s);
+        let [x, y, w, h] = self.line_box(area, size, false);
+        #[cfg(test)]
+        {
+            use crate::lang_test::{CUT, SEEN};
+            let over = self.breadth(s, size, light) - area[2];
+            if SEEN.with_borrow_mut(|v| v.insert(s.into())) && over > 0 {
+                CUT.with_borrow_mut(|v| v.insert((s.into(), over)));
+            }
+        }
+        let spot = RectF {
+            X: x,
+            Y: y,
+            Width: w + 1.,
+            Height: h,
+        };
+        let text = wide(s);
+        unsafe {
+            self.cast(size, light, |font| {
+                self.exact(size, Face::Plain, |_, fmt| {
+                    let align = match lean {
+                        Lean::Left => StringAlignmentNear,
+                        Lean::Middle => StringAlignmentCenter,
+                        Lean::Right => StringAlignmentFar,
+                    };
+                    GdipSetStringFormatAlign(fmt, align);
+                    GdipSetStringFormatTrimming(fmt, StringTrimmingEllipsisCharacter);
+                    let mut brush = null_mut();
+                    GdipCreateSolidFill(col, &mut brush);
+                    GdipDrawString(self.g, text.as_ptr(), -1, font, &spot, fmt, brush.cast());
+                    GdipDeleteBrush(brush.cast());
+                })
+            })
+        }
+    }
+    /// Alto de un texto escrito con `paragraph` en este ancho, sin límite de renglones.
+    pub fn tall(&self, s: &str, w: i32, size: i32) -> i32 {
+        let area = RectF {
+            Width: w as f32,
+            Height: 40_000.,
+            ..Default::default()
+        };
+        let mut out = RectF::default();
+        let text = wide(s);
+        unsafe {
+            let (mut font, mut fmt) = (null_mut(), null_mut());
+            GdipCreateFont(self.family.get(), size as f32, 0, UnitPixel, &mut font);
+            GdipCreateStringFormat(0, 0, &mut fmt);
+            let none = null_mut;
+            GdipMeasureString(
+                self.g,
+                text.as_ptr(),
+                -1,
+                font,
+                &area,
+                fmt,
+                &mut out,
+                none(),
+                none(),
+            );
+            GdipDeleteStringFormat(fmt);
+            GdipDeleteFont(font);
+        }
+        out.Height.ceil() as i32
+    }
+    /// Pone otro lienzo encima, píxel a píxel y con esta opacidad, dentro de un rectángulo de
+    /// puntas redondas. Lo hace GDI: cuesta casi nada aunque sea grande.
+    pub fn drape(
+        &self,
+        other: &Canvas,
+        [x, y]: [i32; 2],
+        alpha: u8,
+        [l, t, w, h]: [i32; 4],
+        r: i32,
+    ) {
+        // GDI no recorta el origen solo: hay que pedirle nada más lo que existe en los dos.
+        let (left, top) = (x.max(l).max(0), y.max(t).max(0));
+        let right = (x + other.w).min(l + w).min(self.w);
+        let bottom = (y + other.h).min(t + h).min(self.h);
+        if alpha == 0 || right <= left || bottom <= top {
+            return;
+        }
+        let blend = BLENDFUNCTION {
+            BlendOp: 0,
+            BlendFlags: 0,
+            SourceConstantAlpha: alpha,
+            AlphaFormat: 1,
+        };
+        unsafe {
+            GdipFlush(self.g, 1);
+            GdipFlush(other.g, 1);
+            let d = 2 * r.max(0);
+            // La región deja afuera el borde derecho y el inferior.
+            let shape = CreateRoundRectRgn(l, t, l + w + 1, t + h + 1, d, d);
+            SelectClipRgn(self.dc, shape);
+            AlphaBlend(
+                self.dc,
+                left,
+                top,
+                right - left,
+                bottom - top,
+                other.dc,
+                left - x,
+                top - y,
+                right - left,
+                bottom - top,
+                blend,
+            );
+            SelectClipRgn(self.dc, null_mut());
+            DeleteObject(shape);
+            GdiFlush();
+        }
+    }
+    /// Una copia desenfocada del mismo tamaño: se achica y se vuelve a agrandar.
+    pub fn haze(&self, strength: i32) -> Canvas {
+        let [w, h] = [self.w, self.h].map(|v| (v / strength.max(1)).max(1));
+        let (small, out) = (Canvas::new(w, h), Canvas::new(self.w, self.h));
+        unsafe {
+            for (to, from) in [(&small, self), (&out, &small)] {
+                GdipFlush(from.g, 1);
+                GdipSetInterpolationMode(to.g, InterpolationModeHighQualityBilinear);
+                GdipDrawImageRectI(to.g, from.image.cast(), 0, 0, to.w, to.h);
+                GdipSetInterpolationMode(to.g, InterpolationModeHighQualityBicubic);
+            }
+        }
+        out
+    }
+    /// Contorno punteado de un rectángulo redondo: acá se puede soltar algo.
+    pub fn dashed(&self, [x, y, w, h]: [i32; 4], r: i32, width: f32, col: u32) {
+        unsafe {
+            let (mut path, mut pen) = (null_mut(), null_mut());
+            GdipCreatePath(0, &mut path);
+            let half = width / 2.;
+            let [l, t] = [x as f32 + half, y as f32 + half];
+            let [w, h] = [w as f32 - width, h as f32 - width];
+            let d = (r as f32 * 2.).min(w).min(h).max(1.);
+            GdipAddPathArc(path, l, t, d, d, 180., 90.);
+            GdipAddPathArc(path, l + w - d, t, d, d, 270., 90.);
+            GdipAddPathArc(path, l + w - d, t + h - d, d, d, 0., 90.);
+            GdipAddPathArc(path, l, t + h - d, d, d, 90., 90.);
+            GdipClosePathFigure(path);
+            GdipCreatePen1(col, width, UnitWorld, &mut pen);
+            GdipSetPenDashStyle(pen, DashStyleCustom);
+            let marks = [4f32, 4.];
+            GdipSetPenDashArray(pen, marks.as_ptr(), 2);
+            GdipDrawPath(self.g, pen, path);
+            GdipDeletePen(pen);
+            GdipDeletePath(path);
+        }
+    }
+    /// Contorno de una figura cerrada.
+    pub fn contour(&self, at: &[[f32; 2]], width: f32, col: u32) {
+        let at = Self::points(at);
+        unsafe {
+            let mut pen = null_mut();
+            GdipCreatePen1(col, width, UnitWorld, &mut pen);
+            GdipDrawPolygon(self.g, pen, at.as_ptr(), at.len() as i32);
+            GdipDeletePen(pen);
+        }
+    }
+}
+#[test]
+fn layers_stay_inside() {
+    init();
+    let (b, top) = (Canvas::new(100, 60), Canvas::new(80, 80));
+    b.clear();
+    top.clear();
+    top.rect(0, 0, 80, 80, 0, 0xffff_ffff);
+    b.drape(&top, [10, -20], 128, [20, 5, 40, 30], 8);
+    assert_eq!(b.pixel(40, 20) >> 24, 128);
+    for (x, y) in [(18, 20), (62, 20), (40, 3), (40, 37), (20, 5), (59, 34)] {
+        assert_eq!(b.pixel(x, y), 0, "{x} {y}");
+    }
+    // Lo mismo arriba de algo opaco no lo vuelve transparente.
+    b.rect(0, 0, 100, 60, 0, 0xff00_0000);
+    b.drape(&top, [0, 0], 255, [0, 0, 100, 60], 0);
+    assert_eq!((b.pixel(79, 59), b.pixel(80, 59)), (!0, 0xff00_0000));
+    // Fuera del lienzo no se dibuja ni se rompe nada.
+    b.drape(&top, [500, 500], 255, [0, 0, 100, 60], 0);
+    let soft = top.haze(6);
+    assert_eq!((soft.w, soft.h), (80, 80));
+    assert!(soft.pixel(40, 40) >> 24 > 250);
+}
 /// Trazos sueltos y texto medido letra por letra.
 impl Canvas {
     fn points(at: &[[f32; 2]]) -> Vec<PointF> {
@@ -2009,9 +2269,24 @@ impl Canvas {
             GdipDeletePen(pen);
         }
     }
-    unsafe fn exact(&self, size: i32, f: impl FnOnce(*mut GpFont, *mut GpStringFormat)) {
+    unsafe fn exact(
+        &self,
+        size: i32,
+        face: Face,
+        f: impl FnOnce(*mut GpFont, *mut GpStringFormat),
+    ) {
         let (mut font, mut own, mut fmt) = (null_mut(), null_mut(), null_mut());
-        GdipCreateFont(self.family.get(), size as f32, 0, UnitPixel, &mut font);
+        let family = if face == Face::Code {
+            mono().unwrap_or(self.family.get())
+        } else {
+            self.family.get()
+        };
+        let style = match face {
+            Face::Bold => 1,
+            Face::Italic => 2,
+            _ => 0,
+        };
+        GdipCreateFont(family, size as f32, style, UnitPixel, &mut font);
         // Sin el margen que GDI+ suma a cada texto, y contando los espacios del final.
         GdipStringFormatGetGenericTypographic(&mut own);
         GdipCloneStringFormat(own, &mut fmt);
@@ -2022,6 +2297,9 @@ impl Canvas {
     }
     /// Lo que avanza este texto. Sumar partes da lo mismo que medir el total.
     pub fn advance(&self, s: &str, size: i32) -> f32 {
+        self.advance_in(s, size, Face::Plain)
+    }
+    pub fn advance_in(&self, s: &str, size: i32, face: Face) -> f32 {
         let area = RectF {
             Width: 8000.,
             Height: 200.,
@@ -2029,7 +2307,7 @@ impl Canvas {
         };
         let mut out = RectF::default();
         unsafe {
-            self.exact(size, |font, fmt| {
+            self.exact(size, face, |font, fmt| {
                 let text = wide(s);
                 let (none, lines) = (null_mut(), null_mut());
                 GdipMeasureString(
@@ -2048,7 +2326,15 @@ impl Canvas {
         out.Width
     }
     /// Escribe un renglón desde una posición exacta, para poner un cursor entre sus letras.
-    pub fn write(&self, s: &str, [x, y]: [f32; 2], size: i32, col: u32) {
+    pub fn write(&self, s: &str, at: [f32; 2], size: i32, col: u32) {
+        self.write_in(s, at, size, col, Face::Plain)
+    }
+    pub fn write_in(&self, s: &str, [x, y]: [f32; 2], size: i32, col: u32, face: Face) {
+        // Dos letras distintas en un renglón se apoyan en la misma línea.
+        let y = match mono().filter(|_| face == Face::Code) {
+            Some(own) => y + (rise(self.family.get()) - rise(own)) * size as f32,
+            None => y,
+        };
         let area = RectF {
             X: x,
             Y: y,
@@ -2056,7 +2342,7 @@ impl Canvas {
             Height: size as f32 * 2.,
         };
         unsafe {
-            self.exact(size, |font, fmt| {
+            self.exact(size, face, |font, fmt| {
                 let mut brush = null_mut();
                 GdipCreateSolidFill(col, &mut brush);
                 let text = wide(s);

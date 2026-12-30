@@ -324,6 +324,10 @@ pub fn run(pid: u32) -> io::Result<()> {
                 last = null_mut();
                 continue;
             };
+            if main != last {
+                // Una barra nueva, después de reiniciar Explorer, no carga con la cuenta de la anterior.
+                shown = 0
+            }
             if main != last || tick.is_multiple_of(20) {
                 let wanted = state | ABS_AUTOHIDE;
                 if flags(main, None) != wanted {

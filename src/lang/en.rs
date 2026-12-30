@@ -1,5 +1,21 @@
 //! Textos en inglés de la interfaz, por su original en español y en orden: se buscan por mitades.
 //! Los que llevan datos adentro están junto a su uso, en `say!`.
+#[path = "en/agenda.rs"]
+pub mod agenda;
+#[path = "en/island.rs"]
+pub mod island;
+#[path = "en/links.rs"]
+pub mod links;
+#[path = "en/menus.rs"]
+pub mod menus;
+#[path = "en/scenes.rs"]
+pub mod scenes;
+#[path = "en/themes.rs"]
+pub mod themes;
+#[path = "en/weather.rs"]
+pub mod weather;
+#[path = "en/widgets.rs"]
+pub mod widgets;
 #[rustfmt::skip]
 pub const EN: &[(&str, &str)] = &[
     (" · Cargando", " · Charging"),
@@ -249,11 +265,10 @@ pub const EN: &[(&str, &str)] = &[
     ("Bloquear", "Lock"),
     ("Bloqueo", "Lock"),
     ("Bluetooth y dispositivos", "Bluetooth and devices"),
-    ("Bluetooth, sonido y luz nocturna, sin salir", "Bluetooth, sound and night light, right here"),
     ("Borde de la pantalla", "Screen edge"),
     ("Borde propio", "Custom border"),
     ("Bordes y sombra", "Borders and shadow"),
-    ("Borra historial, notas, tareas, copias y registros. No se puede deshacer. Quedan tus ajustes, temas, perfiles, iconos y escenas.", "Deletes history, notes, tasks, copies and logs. It can’t be undone. Your settings, themes, profiles, icons and scenes stay."),
+    ("Borra historial, notas, tareas, copias, registros y las claves de las Conexiones. No se puede deshacer. Quedan tus ajustes, temas, perfiles, iconos y escenas.", "Deletes history, notes, tasks, copies, logs and the keys in Connections. It can’t be undone. Your settings, themes, profiles, icons and scenes stay."),
     ("Borrando…", "Deleting…"),
     ("Borrar", "Delete"),
     ("Borrar datos…", "Delete data…"),
@@ -302,7 +317,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Cambiar a", "Switch to"),
     ("Cambiar alineación del dock", "Change the dock’s alignment"),
     ("Cambiar cada (min)", "Change every (min)"),
-    ("Cambiar de tema ya no traba el dock. Una versión nueva releva a la anterior.", "Changing themes no longer stalls the dock. A new version takes over from the old one."),
     ("Cambiar de ventana", "Switch window"),
     ("Cambiar de ventana con Alt + Espacio", "Switch windows with Alt + Space"),
     ("Cambiar el fondo según la hora", "Change the wallpaper by time of day"),
@@ -340,12 +354,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Centro", "Center"),
     ("Centro de controles", "Control center"),
     ("Cerca, sin vincular", "Nearby, not paired"),
-    ("Cerrada con batería", "Closed on battery"),
     ("Cerrada con la sesión bloqueada", "Closed while the session is locked"),
-    ("Cerrada en una sesión remota", "Closed in a remote session"),
-    ("Cerrada mientras hay algo a pantalla completa", "Closed while something is in full screen"),
-    ("Cerrada mientras no se ve", "Closed while it isn’t visible"),
-    ("Cerrada por el ahorro de energía", "Closed by battery saver"),
     ("Cerrar", "Close"),
     ("Cerrar todas", "Close all"),
     ("Cerrar ventana", "Close window"),
@@ -390,7 +399,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Conectado", "Connected"),
     ("Conectando…", "Connecting…"),
     ("Conectar", "Connect"),
-    ("Conectá tus auriculares y elegí por dónde suena desde Controles.", "Connect your headphones and choose where sound plays from Controls."),
+    ("Conectá Claude, Ollama o n8n en Personalización → Conexiones.", "Connect Claude, Ollama or n8n in Personalization → Connections."),
     ("Conexión solicitada · actualizá para verificar", "Connection requested · refresh to check"),
     ("Configuración", "Settings"),
     ("Configuración de VEIL", "VEIL configuration"),
@@ -441,7 +450,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Dejarla como está", "Leave it as it is"),
     ("Dejé de mirar esa carpeta. Tus imágenes siguen ahí.", "I stopped watching that folder. Your images are still there."),
     ("Dejó de responder", "It stopped responding"),
-    ("Del fondo", "From the wallpaper"),
+    ("Del fondo", "Wallpaper"),
     ("Del tema", "From the theme"),
     ("Densidad", "Density"),
     ("Dentista", "Dentist"),
@@ -477,6 +486,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Dispositivos USB", "USB devices"),
     ("Distancia al borde", "Distance to the edge"),
     ("Do", "Su"),
+    ("Doble clic en un día para anotar algo, y suscribite a los que ya usás.", "Double-click a day to add an event, and subscribe to the ones you use."),
     ("Dock de VEIL", "VEIL dock"),
     ("Dock en la pantalla", "Dock on display"),
     ("Dock · bajar", "Dock · move down"),
@@ -538,14 +548,12 @@ pub const EN: &[(&str, &str)] = &[
     ("Empezar de cero\nVas a ver la bienvenida", "Start fresh\nYou’ll see the welcome"),
     ("Empezar de nuevo", "Start over"),
     ("Empezar un pomodoro", "Start a pomodoro"),
-    ("En Personalización → Widgets, o con clic derecho en el logo.", "In Personalization → Widgets, or by right-clicking the logo."),
     ("En Windows", "In Windows"),
     ("En Windows ahora", "In Windows now"),
     ("En cada pantalla", "On every display"),
     ("En cualquier orden", "In any order"),
     ("En curso", "Active now"),
     ("En curso…", "Working…"),
-    ("En inglés y en español", "In English and Spanish"),
     ("En marcha", "Running"),
     ("En marcha · tardó 0,5 s", "Running · took 0.5 s"),
     ("En modo de prueba no se cambia", "Not changed in test mode"),
@@ -791,6 +799,7 @@ pub const EN: &[(&str, &str)] = &[
     ("La escena tapa los iconos del escritorio mientras está encendida.", "The scene covers the desktop icons while it’s on."),
     ("La forma recta no tiene curva", "The straight shape has no curve"),
     ("La imagen es demasiado grande", "The image is too big"),
+    ("La isla, arriba en el centro", "The island, top center"),
     ("La lista siempre los muestra", "The list always shows them"),
     ("La lista tiene una sola", "The list has only one"),
     ("La mandé a la Papelera", "Moved to the Recycle Bin"),
@@ -839,7 +848,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Lo vas a encontrar en el menú Inicio.", "You’ll find it in the Start menu."),
     ("Logo de VEIL", "VEIL logo"),
     ("Logo de VEIL. Windows cambió algo que VEIL usa: abre Avanzado", "VEIL logo. Windows changed something VEIL uses: open Advanced"),
-    ("Logo nuevo, y todo más rápido", "New logo, and everything faster"),
     ("Los clics también los reciben los iconos. Para el ritmo se mide el sonido que sale por los parlantes en 32 barras y se descarta: no se guarda ni sale del equipo.", "Icons receive the clicks too. For the rhythm, the sound coming out of your speakers is measured in 32 bars and discarded: it isn’t saved and never leaves your computer."),
     ("Los cuadros por segundo pueden ser 15, 30 o 60", "Frames per second can be 15, 30 or 60"),
     ("Los de Windows", "From Windows"),
@@ -973,7 +981,6 @@ pub const EN: &[(&str, &str)] = &[
     ("No guardar lo que copia", "Don’t keep what it copies"),
     ("No hay anclados", "No pins found"),
     ("No hay avisos", "No notifications"),
-    ("No hay fotos ni videos MP4, M4V o WebM", "No photos or MP4, M4V or WebM videos found"),
     ("No hay imágenes. Agregá una carpeta: VEIL solo las lee.", "No images. Add a folder: VEIL only reads them."),
     ("No hay ninguna salida", "No outputs found"),
     ("No hay ningún micrófono", "No microphones found"),
@@ -1129,7 +1136,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Presentación detenida", "Slideshow stopped"),
     ("Presentación en marcha. Sigue aunque cierres VEIL", "Slideshow running. It continues even if you close VEIL"),
     ("Presupuesto 2027.xlsx", "Budget 2027.xlsx"),
-    ("Primero vuelve la barra de Windows; después se borran el programa y sus accesos.", "First the Windows taskbar comes back; then the program and its shortcuts are deleted."),
+    ("Primero vuelve la barra de Windows; después se borran el programa, sus accesos y las claves de tus conexiones.", "First the Windows taskbar comes back; then the program, its shortcuts and the keys of your connections are deleted."),
     ("Principal", "Main"),
     ("Principal y pila", "Main and stack"),
     ("Privacidad", "Privacy"),
@@ -1241,7 +1248,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Se abre en tu navegador recién al pulsar Enter", "Opens in your browser only when you press Enter"),
     ("Se ajusta en VEIL: Personalización → Widgets → Vista de reposo.", "Set it up in VEIL: Personalization → Widgets → Idle view."),
     ("Se aplica al tocarlo y lo podés cambiar cuando quieras.", "It applies on click. Change it whenever you like."),
-    ("Se cambia en Personalización → Inicio, sin reiniciar.", "Switch in Personalization → Home, with no restart."),
     ("Se cerró sola", "It closed by itself"),
     ("Se conecta solo al encenderlo", "Connects by itself when you turn it on"),
     ("Se copia en tu carpeta de usuario: no hace falta ser administrador. Tu barra de Windows queda como está hasta que vos elijas otra cosa.", "It’s copied to your user folder, so you don’t need to be an administrator. Your Windows taskbar stays as it is until you choose otherwise."),
@@ -1350,6 +1356,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Tema exportado", "Theme exported"),
     ("Temas", "Themes"),
     ("Temas de Windows", "Windows themes"),
+    ("Temas de vidrio, y también los iconos", "Glass themes, icons included"),
     ("Temporizador", "Timer"),
     ("Temporizador (min)", "Timer (min)"),
     ("Temporizador, pomodoro o una fecha", "Timer, pomodoro or a date"),
@@ -1366,6 +1373,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Tiene que quedar en alguna pantalla", "It has to stay on at least one display"),
     ("Tinte del cristal", "Glass tint"),
     ("Tipo", "Type"),
+    ("Tocadiscos, clima, la luna y más, en Personalización → Widgets.", "Turntable, weather, the moon and more, in Personalization → Widgets."),
     ("Todas", "All"),
     ("Todas las ventanas", "All windows"),
     ("Todavía no cambiaste el fondo desde VEIL", "You haven’t changed the wallpaper from VEIL yet"),
@@ -1386,8 +1394,10 @@ pub const EN: &[(&str, &str)] = &[
     ("Transmitir", "Cast"),
     ("Tras los iconos", "Behind the icons"),
     ("Traé tus aplicaciones", "Bring your apps"),
+    ("Tu IA y tus automatizaciones", "Your AI and your automations"),
     ("Tu escena", "Your scene"),
     ("Tu hora, tu música y tu fondo", "Time, music and wallpaper"),
+    ("Tu música, tus avisos y tu próxima reunión. Tocala para abrirla.", "Your music, your alerts and your next meeting. Click to open it."),
     ("Tus escenas", "Your scenes"),
     ("Tuvo un problema", "Something went wrong"),
     ("Táctil", "Touch"),
@@ -1396,6 +1406,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Título y artista", "Title and artist"),
     ("Ubicación", "Location"),
     ("Un botón arma tu escritorio", "One button sets up your desktop"),
+    ("Un calendario de verdad", "A calendar that works"),
     ("Un clic en el logo abre todas tus aplicaciones. Escribí lo que buscás.", "A click on the logo opens all your apps. Type what you’re looking for."),
     ("Un color", "One color"),
     ("Un perfil cambia tema, medidas, módulos y comportamiento. Tus anclados, atajos y pantallas quedan como están.", "A profile changes the theme, sizes, modules and behavior. Your pins, shortcuts and displays stay as they are."),
@@ -1453,6 +1464,7 @@ pub const EN: &[(&str, &str)] = &[
     ("VEIL · prueba", "VEIL · test"),
     ("Vacía", "Empty"),
     ("Van sobre el fondo, detrás de tus ventanas. Con Windows + D los ves.", "They sit on the wallpaper, behind your windows. Press Windows + D to see them."),
+    ("Veintiséis temas y nueve estilos de icono, en Personalización → Apariencia.", "Twenty-six themes and nine icon styles, in Personalization → Appearance."),
     ("Velocidad", "Speed"),
     ("Ventana", "Window"),
     ("Ventanas", "Windows"),
@@ -1471,8 +1483,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Versión de configuración no admitida. Se admite 1 o 2.", "Unsupported configuration version. Only 1 and 2 are supported."),
     ("Ver…", "View…"),
     ("Vi", "Fr"),
-    ("Video MP4 o WebM", "MP4 or WebM video"),
-    ("Videos MP4, M4V o WebM: VEIL los reproduce en orden o al azar. Si no hay videos, Windows alterna las fotos.", "VEIL plays MP4, M4V or WebM videos in order or shuffled. If there are no videos, Windows cycles through photos."),
     ("Vidrio empañado", "Foggy glass"),
     ("Vidrio, bordes con luz y barra flotante", "Glass, lit borders and a floating bar"),
     ("Vie", "Fri"),
@@ -1512,8 +1522,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Wi-Fi en Windows", "Wi-Fi in Windows"),
     ("Wi-Fi no disponible", "Wi-Fi unavailable"),
     ("Widget de otra versión", "Widget from another version"),
-    ("Widgets con un clic", "Widgets in one click"),
     ("Widgets de Windows", "Windows widgets"),
+    ("Widgets que parecen objetos", "Widgets that look real"),
     ("Windows apagó la transparencia", "Windows turned off transparency"),
     ("Windows cambió el escritorio: queda el fondo fijo", "Windows changed the desktop, so the still wallpaper stays"),
     ("Windows cambió su bandeja y VEIL ya no puede leerla.", "Windows changed its tray and VEIL can no longer read it."),

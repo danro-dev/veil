@@ -13,6 +13,8 @@ motion = true
 clock = true
 theme = ""
 theme_shape = true
+# Whether a theme also brings its icon style.
+theme_icons = true
 accent_from = "theme"
 mode = "dark"
 light_from = "07:00"
@@ -25,6 +27,12 @@ border = 1.0
 border_alpha = 0.2
 border_color = "edge"
 border_glow = false
+# plain, glass, liquid or frost. Shine goes from 0 to 1; saturation, from 1 to 2.
+material = "glass"
+shine = 0.6
+saturation = 1.4
+# theme, none, petals, bows, hearts, stars or sparkles.
+ornament = "theme"
 shadow = 0.35
 panel_radius = 20
 inner_radius = 12
@@ -37,7 +45,15 @@ dot_size = 4
 dock_pad = 3
 dock_edge = "bottom"
 dock_reserve = false
+# original, gradient, glass, pastel, clay, neon, outline, plate or mono.
 icon_style = "original"
+# rounded, circle, squircle, flower, heart or hexagon.
+icon_shape = "squircle"
+# icon, accent, theme or "#rrggbb".
+icon_color = "icon"
+icon_scale = 0.74
+# Use VEIL's own drawings for common apps.
+icon_signs = true
 bar_gap = 8
 profile = ""
 zoom = 1.7
@@ -85,6 +101,7 @@ second_zone = ""
 "veil.atajos" = "Ctrl+Alt+/"
 # Move through the bar and the dock with the keyboard. Empty removes it.
 "veil.entrar" = "Ctrl+Alt+F6"
+"isla.abrir" = "Ctrl+Alt+I"
 
 [menus]
 density = "normal"
@@ -92,6 +109,10 @@ icons = true
 shortcuts = true
 delay = 180
 radius = -1
+head = true
+quick = true
+tint = false
+mark = "soft"
 
 [wallpapers]
 folders = []
@@ -112,6 +133,7 @@ place = "ask"
 clicks = false
 spectrum = false
 screens = []
+videos = []
 
 [search]
 history = true
@@ -161,6 +183,67 @@ size = 1.0
 on = false
 hide = false
 count = true
+
+# The smart notch at the top center.
+[island]
+on = true
+style = "notch"
+size = "normal"
+hide = false
+screen = "main"
+open = "click"
+stay = 4
+sound = false
+osd = true
+rest = ["music", "timer", "agenda", "mind", "hooks", "awake", "devices"]
+tell = ["windows", "battery", "audio"]
+board = ["music", "actions", "timer", "agenda", "weather"]
+silent = false
+hours = false
+from = "22:00"
+to = "07:00"
+
+# Your events live next to this file, in the agenda folder, as standard .ics files.
+# The secret address of a subscribed calendar is never written here.
+# first: auto, monday, saturday or sunday. view: month, week or agenda.
+# remind: minutes before a new event, -1 for none.
+[agenda]
+first = "auto"
+weeks = false
+alerts = true
+remind = 10
+view = "month"
+
+[weather]
+on = false
+place = ""
+latitude = 0.0
+longitude = 0.0
+units = "auto"
+rain = false
+
+# Keys are never written here: they live in Windows Credential Manager.
+[mind]
+on = false
+# "claude", "openai", "compatible" (any OpenAI-style address) or "ollama" (this computer).
+provider = "claude"
+claude = "claude-opus-5-6"
+openai = ""
+compatible = ""
+ollama = ""
+address = ""
+ollama_at = "http://localhost:11434"
+tools = true
+
+# "on" listens on 127.0.0.1 only and asks for a secret token.
+[hooks]
+on = false
+port = 47600
+flows = false
+flows_at = ""
+topics = false
+topics_at = "https://ntfy.sh"
+topic = ""
 
 [privacy]
 windows = true

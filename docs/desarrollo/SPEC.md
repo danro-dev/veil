@@ -1,4 +1,4 @@
-# VEIL 1.1 · Contrato de uso
+# VEIL 1.2 · Contrato de uso
 
 **Condición de uso:** ocultamiento de la barra nativa opcional y reversible. [Funciones y pruebas de aceptación](BARRA-WINDOWS.md).
 
@@ -9,15 +9,20 @@
    - Con `dock_reserve` las ventanas maximizadas le dejan lugar. No reserva si se oculta solo ni en la copia de prueba. El lugar no cambia al abrir aplicaciones.
 2. **Anclados.** Leer los accesos de Windows en orden, aplicar las preferencias locales y sumar las aplicaciones abiertas. Al pasar el puntero se muestra el nombre. Un punto significa una ventana, una línea corta varias y la línea de acento marca la activa.
 3. **Ajustes.** Cristal, Material y Minimal; claro, oscuro, como Windows o por horario; color del fondo, hasta cinco colores sacados de él, cinco de fábrica o uno propio. Los botones guardan al pulsarlos. Los deslizadores aplican la medida durante el arrastre y guardan al soltar; Esc o perder el foco devuelve el valor guardado. Ante un error durante la edición conservar los últimos valores válidos y marcar el logo. Si hay un error al iniciar, usar la última copia válida o la plantilla y marcar el logo. Desde Personalización se puede revisar el error, editar el archivo, recuperar la copia o empezar de nuevo.
-   - Personalización ocupa 760 × 600 unidades, con las secciones a la izquierda y un buscador que salta al ajuste y lo marca un segundo. Escribir en cualquier momento busca.
+   - Personalización ocupa 892 × 688 unidades, con las secciones a la izquierda y un buscador que salta al ajuste y lo marca un segundo. Escribir en cualquier momento busca.
    - Un punto marca cada ajuste distinto del valor de fábrica; pulsarlo lo devuelve. Cada sección se puede restablecer entera.
    - `Ctrl+Z` y `Ctrl+Y` recorren hasta 20 cambios. Tras restablecer se ofrece Deshacer durante 6 s. Editar el archivo por fuera vacía esa lista.
    - Un ajuste que no se puede usar dice por qué en su misma fila.
    - El número de cada medida se puede escribir pulsándolo. Fuera del rango queda en el extremo.
-   - **Temas.** Ocho de fábrica y los propios. Pasar el puntero por una tarjeta lo muestra en todo VEIL; pulsarla lo guarda; irse lo devuelve. Todo el texto se lee a 4,5:1 o más sobre la capa del tema, con una ventana blanca o negra detrás: lo que no llega se corrige al cargarlo.
-   - **Compartir.** Exportar escribe un `.veiltema` sin anclados, pantallas ni rutas. Importar admite hasta 64 KB, rechaza cualquier clave que no sea de aspecto, muestra antes y después con la lista de diferencias y no aplica nada hasta aceptar.
+   - **Apariencia** tiene cinco pestañas: Temas, Colores, Material, Iconos y Letra. El buscador salta a la pestaña de cada ajuste; «Restablecer esta sección» restablece solo la que se ve.
+   - **Temas.** Veintiséis de fábrica y los propios, en estantes: Todos, Cristal, Suaves, Oscuros, Claros y Tuyos. En Claros y Oscuros se ve y se prueba esa versión. Cada tarjeta muestra la barra, un panel y el dock con sus iconos, dibujados con el mismo código que los de verdad. Pasar el puntero por una lo muestra en todo VEIL; pulsarla lo guarda; irse lo devuelve. Un tema puede traer material, degradado, segundo color, iconos, adorno y letra. Todo el texto se lee a 4,5:1 o más en cualquier punta del degradado, con la luz del material encima y una ventana blanca o negra detrás. Si el tinte pedido no alcanza, se usa el que alcanza.
+   - **Sorprendeme** combina otro tema, un acento y unos iconos que le quedan bien, y ofrece deshacer.
+   - **Duplicar y editar.** Copia el tema de fábrica o el diseño a medida y abre sus colores: fondo, texto, acento, segundo color y alerta, con tono, intensidad y luz, el código y diez ideas que combinan. Cada cambio se ve en el acto en todo VEIL. Salir guarda; **Descartar cambios** vuelve a lo guardado. El degradado acompaña al fondo y el texto se corre lo justo para leerse.
+   - **Material.** Plano, Cristal, Cristal líquido y Escarcha. Elegir uno pone su tinte, su brillo y su saturación, que después se retocan. Con contraste alto no se usa ninguno.
+   - **Adorno.** Pétalos, moños, corazones, estrellas o destellos junto al título de cada panel y en las dos puntas del dock. Lo trae el tema o se elige. Con contraste alto no se dibuja.
+   - **Compartir.** Exportar escribe un `.veiltema` sin anclados, pantallas ni rutas, con el material, los iconos y el adorno. Los temas exportados antes de esta versión se siguen leyendo: lo que no traen queda como esté. Importar admite hasta 64 KB, rechaza cualquier clave que no sea de aspecto, muestra antes y después con la lista de diferencias y no aplica nada hasta aceptar.
    - **Perfiles.** Impulso, Cristal, Concentración, Táctil y los propios. Cambian aspecto, medidas, módulos y comportamiento; conservan anclados, orden, atajos, pantallas, iconos, nombres y la barra de Windows. Al cambiar se nombra lo que se modificó.
-   - **Iconos y nombres.** Cada aplicación admite un PNG, JPG, BMP o ICO y un nombre. VEIL guarda una copia de 256 píxeles en `iconos/` y no recuerda la ruta original. Sin archivo vuelve el de Windows. Un color y Con placa se aplican a todos los iconos del dock.
+   - **Iconos y nombres.** Cada aplicación admite un PNG, JPG, BMP o ICO y un nombre. VEIL guarda una copia de 256 píxeles en `iconos/` y no recuerda la ruta original. Sin archivo vuelve el de Windows. Hay nueve estilos (`original`, degradado, cristal, pastel, arcilla, neón, contorno, con placa y un color), seis formas y color propio, del tema o de acento. VEIL dibuja signos propios para las aplicaciones comunes; se pueden apagar.
    - **Tamaños rápidos.** 28, 39, 52 y 68 ajustan icono, separación, redondeo y relleno. Si hay más iconos que lugar, primero ceden la separación y el relleno, y la fila lo explica. Con `link_sizes`, mover el tamaño arrastra a los otros en proporción.
 4. **Búsqueda unificada.** Combinar ventanas, aplicaciones instaladas, acciones, ajustes, archivos y cuentas. Tab cambia la categoría. Si desaparece la selección, exigir otra selección explícita para confirmar.
    - **Orden.** Palabra completa, comienzo, iniciales, letras salteadas y un error de tipeo, en ese orden. Lo que más abrís sube, con la mitad de peso cada 14 días. Sin distinguir mayúsculas ni acentos. Las letras que coinciden se marcan.
@@ -56,7 +61,11 @@
    - **Bordes y sombra.** Un solo contorno, con grosor, intensidad y color, para dock, barra, paneles, menús y miniaturas. La sombra va en una ventana aparte que deja pasar los clics y no pinta detrás de la silueta, para no ensuciar el cristal. La barra curva no lleva sombra. Con contraste alto: borde de 2 píxeles del sistema y sin sombra.
    - **Texto.** `text_scale` se multiplica por el tamaño de texto de Windows y agranda el panel o el menú entero. Si no entra en la pantalla, Personalización se acorta y se desplaza antes de achicar la letra.
 12. **Música.** Prioridad para la sesión elegida, la que empezó a sonar más recientemente y la actual de Windows. La tarjeta conserva la sesión al cambiar la reproducción en otra aplicación. Si desaparece muestra «Nada en reproducción» tres segundos. Los botones dependen de las capacidades publicadas. El avance se confirma al soltar, Esc cancela. El volumen corresponde a la aplicación y la rueda lo cambia en pasos del 2 %. Títulos, artistas y portadas permanecen en memoria.
-13. **Menús.** Propios de VEIL para aplicación, fondo del dock, logo, barra, música, sonido y reloj. Salen junto al control pulsado, dentro de su monitor y sin tapar el dock.
+13. **Menús.** Propios de VEIL para aplicación, fondo del dock, logo, barra, música, sonido, reloj, red, batería y carga del equipo. Salen junto al control pulsado, dentro de su monitor y sin tapar el dock.
+   - `head` pone arriba qué se está tocando: el icono y las ventanas de la aplicación, la portada de lo que suena, la red o la carga de la batería. No recibe clics ni foco.
+   - `quick` junta en botones las acciones más usadas de cada menú. Son filas del mismo menú: ocultar una la quita también de los botones, y sin `quick` vuelven a la lista.
+   - `mark` elige el realce de la fila señalada (`soft`, `accent`, `line`) y `tint` colorea los iconos con el acento.
+   - Acomodar mueve una sola ventana a una mitad, un cuarto o el centro. «Siempre encima» vale hasta que se cierra la ventana y VEIL no lo guarda.
    - Flechas, Inicio, Fin, Enter, Esc y la primera letra de cada fila. Se cierran al perder el foco o al cerrarse la aplicación.
    - El menú del fondo del dock se abre con clic derecho en los extremos o en el separador.
    - Cerrar todas, reiniciar y apagar piden confirmación en la misma fila durante 4 s.
@@ -64,24 +73,27 @@
    - Los recientes llegan de Windows en otro hilo, hasta ocho, y nunca mueven la fila señalada. Se respeta la preferencia de Windows que los apaga.
    - Se pueden ocultar, reordenar y sumar filas propias que abren un programa, sin argumentos. «Personalizar este menú…» está siempre.
 14. **Ayudas y estados.** Realce de 90 ms al pasar el puntero y un tono más al pulsar. Todo botón de panel o barra que solo tenga icono muestra su nombre y su atajo a los 320 ms. Los objetivos de los paneles miden al menos 32 unidades de alto, también con densidad compacta, y 44 con `touch`.
-15. **Fondos.** Página de 760 × 600 con Imágenes, Escenas y Presentación. VEIL lee la imagen de cada pantalla al abrirla y no la cambia hasta «Aplicar».
+15. **Fondos.** Página de 880 × 680 con Imágenes, Videos, Escenas y Presentación. VEIL lee la imagen de cada pantalla al abrirla y no la cambia hasta «Aplicar».
    - Elegir una imagen pinta VEIL con sus colores sin tocar el escritorio ni la configuración. Esc, Atrás o cerrar el panel devuelven el aspecto anterior.
    - En una pantalla o en todas, con los seis ajustes de Windows. Desenfocar y oscurecer usan una copia en `cache/`; el original no se modifica.
    - **Volver al que tenía** está siempre a la vista. Antes del primer cambio se guarda la imagen de cada pantalla, el ajuste y la presentación en `copias/fondo-original.toml`. Si la persona cambia el fondo desde Windows y después desde VEIL, se guarda el nuevo.
-   - Windows mantiene la presentación de fotos aunque VEIL esté cerrado. Si hay MP4, M4V o WebM hasta tres niveles de subcarpetas, VEIL da prioridad a esos videos en la escena Video y guarda la carpeta activa en `scenes.playlist`. El cambio según la hora, hasta cuatro momentos, lo hace VEIL. Aplicar una imagen a mano apaga el horario.
+   - **Videos.** MP4, M4V, MOV, MKV y WebM, uno solo o carpetas enteras hasta tres niveles. Elegir uno lo deja puesto, sin prueba, igual que una imagen. Se repite o pasa al siguiente cada tantos minutos o al terminar, en orden o al azar, con fundido. Mudo de fábrica. El que no se puede leer se salta y se dice cuál y por qué. Necesita a VEIL abierto; al volver sigue por donde iba.
+   - Windows mantiene la presentación de fotos aunque VEIL esté cerrado. Si la carpeta solo tiene videos, se ofrece la pestaña Videos. El cambio según la hora, hasta cuatro momentos, lo hace VEIL. Aplicar una imagen a mano apaga el horario y el video.
    - Miniaturas de las imágenes visibles, con dos hilos como máximo. Una imagen que Windows no puede abrir lo dice en su tarjeta.
    - Si otro programa dibuja el escritorio, como LiveWall, se avisa y no se enciende ninguna escena. Verla en una ventana sigue siendo posible.
    - La copia aislada nunca cambia el fondo.
-16. **Escenas.** Páginas HTML detrás de los iconos, en `veil-scene.exe`. Ocho de fábrica y las propias. [Cómo hacer una](../ESCENAS.md).
-   - La primera vez se prueba 15 s detrás de los iconos y se quita sola. Queda encendida solo si la persona contesta que sí. **Escritorio limpio** es la alternativa: tapa los iconos.
+16. **Escenas.** Páginas HTML detrás de los iconos, en `veil-scene.exe`. Veinte de fábrica y las propias. Doce se dibujan con WebGL2. Ninguna usa la red ni bibliotecas de terceros; cada una limita su resolución interna y, sin movimiento, queda en un cuadro quieto. [Cómo hacer una](../ESCENAS.md).
+   - Las de fábrica quedan encendidas al elegirlas. Una ajena se prueba 15 s detrás de los iconos la primera vez y queda solo si la persona contesta que sí; si nadie contesta, la página lo dice y ofrece encenderla. **Escritorio limpio** es la alternativa: tapa los iconos.
    - Antes de encenderla se ve qué recibe. Nunca recibe el teclado ni sale a la red. Clics y ritmo del sonido se encienden aparte.
    - Se detiene en cada pantalla tapada en más del 95 % de su área útil y se cierra al minuto. Se cierra enseguida con algo a pantalla completa, ahorro de energía, sesión bloqueada, pantalla apagada o conexión remota. Con batería se detiene, baja a 15 cuadros o sigue, según `battery`.
    - Con el movimiento reducido se muestra `vista.jpg` quieta.
-   - Por encima del 15 % de la placa de video durante 30 s baja los cuadros y avisa una vez. A la tercera falla en un minuto queda apagada.
+   - Por encima del 15 % de la placa de video durante 30 s baja los cuadros y avisa una vez; no se aplica a los videos. A la tercera falla en un minuto queda apagada.
    - Borrar una escena propia la manda a la Papelera. Importar una con el mismo identificador hace lo mismo con la anterior.
-   - Sin WebView2 las escenas no se encienden, se explica y se ofrece la página de Microsoft. VEIL no lo descarga.
+   - Sin WebView2 las escenas no se encienden, se explica y se ofrece la página de Microsoft. VEIL no lo descarga. Los videos no lo necesitan.
 17. **Widgets.** Recuadros sobre el escritorio, siempre debajo de las ventanas y sin aparecer en `Alt + Tab`. Hasta 40, en una grilla de celdas de 88 unidades por pantalla. De fábrica no hay ninguno.
-   - Once: Reloj, Calendario, Música, Sistema, Batería, Notas, Tareas, Accesos, Fotos, Cuenta atrás y Escena. En chico, mediano o grande; la escena usa celdas libres, de 2 × 1 a 16 × 10.
+   - Veintitrés: Reloj, Calendario, Música, Sistema, Batería, Notas, Tareas, Accesos, Fotos, Cuenta atrás, Escena, Clima, Agenda, Relojes del mundo, Luna, Hábito, Pomodoro, Frase del día, Mascota, Botones, Volumen, Papelera y Adorno. En chico, mediano o grande; la escena usa celdas libres, de 2 × 1 a 16 × 10.
+   - Tienen forma de objeto: reloj de pared, tocadiscos, casete, papel adhesivo, libreta, temporizador de cocina. Los once anteriores conservan el diseño plano en quien ya los tenía, y «Plano» se puede elegir siempre. Con contraste alto son planos y usan los colores del sistema.
+   - Vaciar la Papelera desde su widget pide confirmación en dos pasos. La mascota y los adornos no se mueven sin `motion`.
    - Con `Win + D` siguen a la vista y al volver las ventanas quedan otra vez debajo.
    - No toman el teclado hasta que se pulsa para escribir. Esc termina. Lo escrito se guarda a los 500 ms, y siempre al salir de la nota, bloquear o cerrar.
    - Si falta la pantalla de un widget, o su celda está ocupada, se muestra en el hueco más cercano sin cambiar lo guardado: al volver la pantalla vuelve solo.
@@ -137,7 +149,7 @@
    - La barra, el dock, los paneles, los menús, el buscador y los widgets publican nombre, tipo, estado y acción de cada control por UI Automation. Sin un lector abierto no se publica nada.
    - Con contraste alto se usan los colores del sistema y el estado apagado se distingue por el contorno.
    - **Límites.** Los widgets se operan desde el lector, pero no toman el foco del teclado. El lienzo de «Mover y ordenar» y la vista de reposo no se exponen.
-30. **Privacidad.** Una página con cada cosa que VEIL lee, dónde queda y su interruptor. **Apagar todo** detiene las ocho a la vez. Nada sale del equipo: no hay cuenta, medición de uso ni conexión propia.
+30. **Privacidad.** Una página con cada cosa que VEIL lee, dónde queda y su interruptor. **Apagar todo** las detiene a la vez. No hay cuenta ni medición de uso. De fábrica VEIL no se conecta a internet; lo hacen el clima, los calendarios suscritos, el asistente y las automatizaciones, cada uno con su interruptor y diciendo qué manda y a dónde.
    - **Borrar datos** pide confirmación y avisa que incluye las notas. Borra uso, registros, copias, caché, notas y tareas. Conserva ajustes, temas, perfiles, iconos, escenas, el protector de pantalla y lo que no es de VEIL. Si el fondo puesto salió de VEIL, conserva esa imagen y la anterior.
    - **Diagnóstico.** Versión, compilación de Windows, pantallas, estado de lo que depende de Windows por dentro y atajos ocupados. Se lee antes de copiarlo y no incluye títulos, rutas ni aplicaciones.
 31. **Acerca de.** Versión, compilación de Windows, qué cambió, ayuda sin conexión y licencias de las bibliotecas incluidas. También dice quién lo hace, con un enlace a su perfil y otro para darle una estrella al proyecto; los dos están además en el menú del logo. Se abren en el navegador y solo con un clic.
@@ -148,6 +160,31 @@
 33. **Instalador.** Ventana propia en los dos idiomas, con el cambio de idioma a la vista. Muestra qué va a hacer antes de hacerlo, ofrece traer los ajustes de otra copia y, al terminar, abrir VEIL o darle una estrella.
    - Se maneja con teclado y con lector de pantalla: los botones y los textos son controles de Windows. Sin animaciones si Windows las tiene apagadas, y con los avisos comunes de Windows si hay contraste alto.
    - Si se lo lee en español y es la primera vez, VEIL arranca en español.
+34. **Calendario.** La hora de la barra abre el mes con el día elegido y sus eventos; «Agrandar» abre la página completa, de 1000 × 680, con Mes, Semana y Agenda.
+   - Un evento tiene título, principio, fin o días enteros, lugar, enlace, notas, calendario, color, varios recordatorios y una repetición diaria, semanal, mensual o anual, cada tantas veces, sin fin, hasta un día o una cantidad. Un repetido se cambia o se borra solo, desde ese en adelante o entero. Todo cambio se puede deshacer.
+   - Se escribe con una frase, en español o en inglés, y se ve lo que VEIL entendió antes de guardarlo.
+   - Los eventos quedan en el equipo, en `agenda\*.ics`. Un calendario suscrito es de solo lectura, se baja cada 15 minutos solo si la persona lo agregó, y su dirección vive en el Administrador de credenciales.
+   - Los recordatorios salen una vez; los que se perdieron con el equipo dormido salen al volver, juntos. «Borrar datos…» no toca los eventos: tienen su propia pregunta.
+35. **Isla.** Una pieza arriba, en el centro, que cambia de forma: en reposo, asomada con lo que está en marcha, con un aviso, y abierta con seis solapas: Ahora, Avisos, Agenda, Asistente, Conexiones y Estante. Se abre con un clic, con `Ctrl+Alt+I`, con la rueda o arrastrando hacia abajo; `Esc` la cierra y devuelve el foco. Encendida de fábrica; se apaga y se ajusta en Personalización → Isla.
+   - Estilo `notch`, pegada al borde, `pill`, separada, o `glass`, con el cristal del tema. En tres tamaños, en la pantalla principal o en la del puntero.
+   - En reposo muestra, en el orden elegido, la canción, el temporizador, el próximo evento, el asistente, una automatización en marcha, «Mantener despierto» y si un programa usa el micrófono o la cámara. Eso último se lee de lo que Windows anota para su página de privacidad: no abre ningún dispositivo.
+   - El volumen y el brillo salen en la isla y no en el indicador mientras esté encendida. Un aviso se queda los segundos de `stay`, o hasta que se retira el puntero.
+   - **No molestar** por un rato, hasta apagarlo o con horario: lo que llega va a la bandeja sin asomarse. Los recordatorios de la agenda siguen el mismo ajuste.
+   - **Estante**: hasta 40 archivos que se dejan a mano arrastrándolos. Guarda dónde están, no una copia, y se vacía al cerrar VEIL.
+   - Se esconde con un juego o una presentación a pantalla completa. Con `motion` apagado cambia sin resorte. Con contraste alto usa los colores del sistema. Se recorre con teclado y con lector de pantalla.
+36. **Clima.** Apagado de fábrica. El lugar se elige escribiendo una ciudad: VEIL no averigua dónde está la persona. Está en la barra, en un widget, en la isla y en su página, con 24 horas y siete días. El aviso de lluvia es aparte.
+   - Datos de Open-Meteo, sin cuenta ni clave. Se piden cada media hora, solo si algo los muestra, con las coordenadas redondeadas a dos decimales.
+   - Sin conexión se muestra lo último que se supo, con su hora.
+37. **Asistente.** Apagado de fábrica. Claude, OpenAI, una dirección compatible u Ollama en el mismo equipo, con la clave de la persona. Se usa desde la isla, su página o el buscador.
+   - La clave vive en el Administrador de credenciales de Windows. No pasa por `config.toml`, los perfiles, el registro ni el diagnóstico.
+   - Nada sale hasta que alguien pregunta. La conversación queda en memoria y se va al cerrar VEIL. Un archivo se adjunta solo si se lo arrastra o se lo elige.
+   - Puede hacer siete cosas y nada más: temporizador, No molestar, un evento, el aspecto, abrir una aplicación, buscar y correr una automatización propia. El evento y la automatización se muestran y esperan un sí. No borra, no manda mensajes y no corre comandos. Con un documento adjunto no puede hacer ninguna, para que un texto ajeno no dé órdenes.
+38. **Conexiones.** Todas apagadas de fábrica, en Personalización → Conexiones.
+   - **Buzón.** Otros programas del equipo le avisan a VEIL en `127.0.0.1:47600`, con una ficha secreta. Rechaza lo que venga de una página web y acepta hasta 64 KB por aviso y 60 avisos por minuto. Lo que llega solo se muestra: no se ejecuta nada y un enlace se abre con un clic y solo si es `https`.
+   - **Recetas** para copiar: Claude Code, Codex, n8n, PowerShell y curl. VEIL no toca la configuración de esos programas.
+   - **Automatizaciones propias.** Hasta 24 direcciones de webhook, de n8n o de otro servicio, que se corren desde la isla, el buscador, un atajo, un menú, el dock o una regla.
+   - **n8n.** Con su dirección y su clave se ve cómo le fue a cada flujo. **ntfy** trae los avisos de un tema, que lee cualquiera que sepa su nombre.
+   - Fuera del equipo o de la red de la casa solo se habla por `https`, y no se siguen redirecciones con la clave encima.
 
 ## Configuración
 
@@ -182,7 +219,11 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `link_sizes` | Mantener la proporción al cambiar el tamaño del dock. Por defecto `true`. |
 | `dot_size`, `dock_pad` | Indicadores 2–8 y relleno 3–24, donde 3 es automático. Por defecto 4 y 3. |
 | `dock_edge`, `dock_reserve` | `bottom`, `left`, `right` o `top`, y reservar lugar. Por defecto `bottom` y `false`. |
-| `icon_style` | `original`, `mono` o `plate`. |
+| `material`, `shine`, `saturation` | `plain`, `glass`, `liquid` o `frost`; brillo 0–1 y viveza de lo que se ve detrás 1–2. De fábrica `glass`, 0.6 y 1.4. |
+| `ornament` | `theme`, `none`, `petals`, `bows`, `hearts`, `stars` o `sparkles`. De fábrica `theme`. |
+| `icon_style`, `icon_shape` | `original`, `gradient`, `glass`, `pastel`, `clay`, `neon`, `outline`, `plate` o `mono`; y `rounded`, `circle`, `squircle`, `flower`, `heart` o `hexagon`. De fábrica `original` y `squircle`. |
+| `icon_color`, `icon_scale`, `icon_signs` | `icon`, `accent`, `theme` o `#rrggbb`; lo que ocupa el signo en su placa; y usar los dibujos de VEIL en las aplicaciones comunes. |
+| `theme_icons` | Que un tema cambie también los iconos y el adorno. Por defecto `true`. |
 | `bar_gap` | Aire entre módulos de la barra, 0–16. Por defecto 8. |
 | `profile` | Último perfil elegido. Informativo. |
 | `[icons]`, `[names]` | Identificador de aplicación a archivo de `iconos/` y a nombre propio. |
@@ -194,7 +235,7 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `seconds`, `widgets` | Segundos en barra superior y acceso a Widgets en Sistema. Por defecto `false` y `true`. |
 | `bar_left`, `bar_center`, `bar_right` | Módulos de cada zona, en orden: `inicio`, `buscar`, `sistema`, `titulo`, `musica`, `ventanas`, `reloj`, `hora2`, `idioma`, `red`, `sonido`, `bateria`, `recursos`, `bandeja`, `ajustes`, `separador`, `espacio`, `texto`. |
 | `bar_text`, `second_zone` | Texto del módulo fijo y zona horaria de Windows de la segunda hora. Vacíos por defecto. |
-| `[menus]` | `density` (`compact`, `normal`, `wide`: filas de 28, 34 y 42), `icons`, `shortcuts`, `delay` de 0 a 600 ms y `radius` de 0 a 24, o −1 para el del tema. Una tabla por menú guarda lo oculto y el orden; `[[menus.custom]]`, las filas propias. |
+| `[menus]` | `density` (`compact`, `normal`, `wide`: filas de 28, 34 y 42), `icons`, `shortcuts`, `delay` de 0 a 600 ms, `radius` de 0 a 24, o −1 para el del tema, `head`, `quick`, `tint` y `mark` (`soft`, `accent`, `line`). Una tabla por menú guarda lo oculto y el orden; `[[menus.custom]]`, las filas propias. |
 | `[modules]` | Por módulo: aspecto (`icon`, `text`, `both`) y acción de cada clic y de la rueda. |
 | `[displays]` | Módulos propios de una pantalla. Sin tabla usa los generales. |
 | `alignment` | `left`, `center` o `right` para el dock. De costado, arriba, centro o abajo. |
@@ -203,13 +244,18 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `[search]` | `history`, `files`, `clipboard` y `switcher` (booleanos; de fábrica `true`, `true`, `false` y `false`), `web` (`google`, `duckduckgo`, `bing` o `brave`), `skip_folders` (rutas absolutas) y `skip_apps` (nombres de programa). |
 | `[launcher]` | `flower` (`launcher`, `overview` o `settings`), `style` (`card`, `full` o `list`), `position` (`center`, `dock` o `corner`), `columns` 4–10, `icon` 32–96, `width` 480–1200, `height` 400–900, `labels`, `recent` y `letters`. `[[launcher.groups]]` guarda las carpetas con `name` y `apps`. |
 | `[wallpapers]` | `folders` y `files` (rutas que solo se leen), `blur` 0–100, `dim` 0–90, `colors`, `slides` (carpeta de la presentación), `minutes` 1–240, `shuffle` y `schedule`. `[[wallpapers.times]]` lleva `at` (`HH:MM`) y `file`, hasta cuatro. |
-| `[scenes]` | `active` (identificador o vacío), `desktop` (permitirlas en el escritorio; de fábrica `true`), `battery` (`pause`, `slow` o `run`), `place` (`ask` hasta la primera prueba, `icons` o `bottom`), `clicks`, `spectrum` y `screens` (vacío es en todas). `[scenes.options.<escena>]` guarda solo lo que difiere de su ficha. |
+| `[scenes]` | `active` (identificador o vacío), `desktop` (permitirlas en el escritorio; de fábrica `true`), `battery` (`pause`, `slow` o `run`), `place` (`ask` hasta la primera prueba, `icons` o `bottom`), `clicks`, `spectrum`, `screens` (vacío es en todas) y `videos`, los agregados sin copiar. `[scenes.options.<escena>]` guarda solo lo que difiere de su ficha. |
 | `show_desk` | Mostrar los widgets. Por defecto `true`. |
-| `[[desk]]` | Un widget por tabla: `id` propio, `kind` (`clock`, `calendar`, `music`, `system`, `battery`, `notes`, `tasks`, `links`, `photos`, `count` o `scene`), `screen` (vacío es la del dock), `cell`, `size` (`small`, `medium`, `large`; la escena, `4x3`) y `options` con lo que difiere de fábrica. |
+| `[[desk]]` | Un widget por tabla: `id` propio, `kind` (`clock`, `calendar`, `music`, `system`, `battery`, `notes`, `tasks`, `links`, `photos`, `count`, `scene`, `weather`, `agenda`, `world`, `moon`, `habits`, `pomodoro`, `quote`, `pet`, `buttons`, `volume`, `bin` u `ornament`), `screen` (vacío es la del dock), `cell`, `size` (`small`, `medium`, `large`; la escena, `4x3`) y `options` con lo que difiere de fábrica. |
 | `[rest]` | `idle` 0–60 minutos (0 es nunca), `lock` (`never`, `after` o `now`; de fábrica `after`), `grace` 0–60 s, `background` (`wallpaper`, `color`, `folder` o `scene`), `folder`, `scene`, `blur` y `dim` de 0 a 1, `blocks` (`hora`, `fecha`, `musica`, `notas`, `bateria`), `note`, `layout` (`center`, `left` o `corner`) y `screens` (`all`, `main` o `black`). |
 | `[quick]` | `tiles`, mosaicos a la vista en orden, y `wide`, los que ocupan el doble: `wifi`, `bluetooth`, `oscuro`, `despierto`, `avisos`, `temporizador`, `mezclador`, `espacios`, `avion`, `nocturna`, `salida`, `transmitir`, `pantalla` y `energia`. |
 | `[osd]` | `on`, `always`, `place` (`bottom`, `top` o `corner`), `style` (`bar`, `circle` o `number`) y `size` 0,8–1,6. De fábrica `true`, `false`, `bottom`, `bar` y 1. |
 | `[notices]` | `on`, `hide` (texto oculto hasta pasar el puntero) y `count` (cantidad en el dock). De fábrica `false`, `false` y `true`. |
+| `[agenda]` | `first` (`auto`, `monday`, `saturday` o `sunday`), `weeks` (número de semana), `alerts`, `remind` (minutos antes en un evento nuevo, −1 para ninguno) y `view` (`month`, `week` o `agenda`). De fábrica `auto`, `false`, `true`, `10` y `month`. |
+| `[weather]` | `on`, `place`, `latitude`, `longitude`, `units` (`auto`, `c` o `f`) y `rain`. De fábrica apagado y sin lugar. |
+| `[island]` | `on`, `style` (`notch`, `pill` o `glass`), `size` (`small`, `normal` o `large`), `hide`, `screen` (`main` o `pointer`), `open` (`click` o `hover`), `stay` en segundos, `sound`, `osd`, las listas `rest`, `tell`, `board` y `mute`, `silent`, y `hours` con `from` y `to`. De fábrica encendida, `notch`, `normal`. |
+| `[mind]` | `on`, `provider` (`claude`, `openai`, `compatible` u `ollama`), el modelo de cada uno, `address`, `ollama_at` y `tools`. Nunca lleva claves. De fábrica apagado. |
+| `[hooks]` | `on` y `port` del buzón, `flows` y `flows_at` de n8n, `topics`, `topics_at` y `topic` de ntfy. Nunca lleva fichas ni claves. De fábrica todo apagado. |
 | `[privacy]` | `windows` (ventanas abiertas) y `music` (lo que suena). De fábrica `true` los dos. Las demás fuentes conservan su clave: `scenes.spectrum`, `search.files`, `recent_files`, `search.clipboard`, `notices.on` y `search.history`. |
 | `[tiling]` | `gap` 0–24 entre ventanas y `keys` para las flechas. De fábrica 8 y `false`. |
 | `[corners]` | `top_left`, `top_right`, `bottom_left` y `bottom_right`: un identificador del catálogo, o vacío. |
@@ -233,7 +279,9 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `escenas/` | Una carpeta por escena propia o importada |
 | `cache/fondos/` | Miniaturas y copias desenfocadas. Se puede borrar |
 | `cache/webview/` | Datos del navegador de las escenas, separados de Edge |
-| `notas/` | Un `.txt` por nota y por lista de tareas. Quitar el widget no los borra |
+| `notas/` | Un `.txt` por nota y por lista de tareas, y un `.habitos` por hábito. Quitar el widget no los borra |
+| `agenda/` | Un `.ics` por calendario, que abre cualquier otro programa. «Borrar datos…» no los toca |
+| `cache/video.txt` | Con qué resultado se probó el video puesto de fondo. Se puede borrar |
 | `VEIL reposo.scr` | Copia de VEIL como protector de pantalla, si se preparó |
 | `copias/fondo-original.toml` | El fondo anterior al primer cambio |
 | `iconos/` | PNG de 256 píxeles de los iconos elegidos. Se conservan al volver al de Windows, para poder deshacer |

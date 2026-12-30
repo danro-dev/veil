@@ -167,6 +167,7 @@ impl Ui {
         }
         self.tempo_wait();
         self.render();
+        self.island_changed();
         if self.on_page(Page::Timer) || self.on_page(Page::Controls) {
             self.refit()
         }
@@ -228,6 +229,7 @@ impl Ui {
             let left = end.saturating_duration_since(now).as_millis() as u32;
             let dock = !self.dodge.hidden() && !self.quiet.on();
             let seen = dock || self.on_page(Page::Timer) || self.on_page(Page::Controls);
+            // La isla tiene su propio segundero.
             // Se redondea hacia arriba: la cifra cambia al pasar cada segundo justo.
             let next = if seen && left > 1000 {
                 left % 1000 + 5
@@ -258,7 +260,7 @@ impl Ui {
             self.short_changed()
         }
     }
-    fn open_note(&mut self, id: Option<String>) {
+    pub fn open_note(&mut self, id: Option<String>) {
         self.close_note();
         let id = id.unwrap_or_else(|| desk::usual_note(&self.c));
         // Un widget con la misma nota guarda lo suyo antes de que se lea.

@@ -2,10 +2,11 @@
 //! Lo que lleva cada uno está en `menus.rs`.
 use crate::{
     active, cursor,
+    draw::Cache,
     glass::{self, Shape},
-    menus::{self, Command, Item},
+    menus::{self, Art, Command, Item},
     modules, motion,
-    theme::alpha,
+    theme::{alpha, mix},
     uia::{self, Do, Node, State, Surface},
     visible, window, Action, Canvas, Config, Entry, Knob, Theme, Ui, WindowId,
 };
@@ -20,6 +21,10 @@ use windows_sys::Win32::{
 
 const PAD: i32 = 6;
 const LINE: i32 = 9;
+/// Alto del encabezado y de la tira de botones, y lo mínimo que mide cada botón.
+const HEAD: i32 = 56;
+const STRIP: i32 = 60;
+const CELL: i32 = 56;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Side {
     Above,
@@ -65,6 +70,8 @@ fn triangle([x, y]: [i32; 2], [ox, oy]: [i32; 2], edge: i32, top: i32, bottom: i
     (0.0..=1.).contains(&f)
         && ((top - oy) as f32 * f..=(bottom - oy) as f32 * f).contains(&((y - oy) as f32))
 }
+/// Un lector nombra los botones de una tira por la fila y, de a tantos, el botón.
+const COLUMN: usize = 1000;
 pub struct Pane {
     hwnd: HWND,
     canvas: Canvas,
@@ -77,9 +84,20 @@ pub struct Pane {
     scale: f32,
     offset: usize,
     selected: Option<usize>,
+    /// Botón señalado, si la fila elegida es una tira.
+    col: usize,
     changed: Instant,
     down: bool,
     side: Side,
+}
+/// Alto de una fila en unidades lógicas.
+fn tall(item: &Item, row: i32) -> i32 {
+    match item.command {
+        Command::Line => LINE,
+        Command::Head(_) => HEAD,
+        Command::Strip(_) => STRIP.max(row + 20),
+        _ => row,
+    }
 }
 impl Pane {
     fn new(
@@ -94,6 +112,18 @@ impl Pane {
         let width = rows
             .iter()
             .map(|i| {
+                match &i.command {
+                    Command::Head(_) => {
+                        let text = scratch.measure(&i.title, 14, true);
+                        return (text.max(scratch.measure(&i.hint, 12, false)) + 78).min(300);
+                    }
+                    Command::Strip(items) => {
+                        let wide = |i: &Item| scratch.measure(&i.hint, 11, false) + 8;
+                        let cell = items.iter().map(wide).max().unwrap_or(0).max(CELL);
+                        return items.len() as i32 * cell + 2 * PAD;
+                    }
+                    _ => {}
+                }
                 let extra = match i.command {
                     Command::Slide(_) => 172,
                     Command::Window(_) => 42,
@@ -111,7 +141,7 @@ impl Pane {
             .clamp(200, 360)
             .min(((screen.right - screen.left) as f32 / k) as i32);
         let row = c.menus.row(c.touch);
-        let total: i32 = rows.iter().map(|r| if r.line() { LINE } else { row }).sum();
+        let total: i32 = rows.iter().map(|r| tall(r, row)).sum();
         let room = ((screen.bottom - screen.top) as f32 / k) as i32 - 2 * PAD;
         let inner = total.min(room.max(row));
         let size = (
@@ -132,17 +162,39 @@ impl Pane {
             scale: k,
             offset: 0,
             selected: None,
+            col: 0,
             changed: Instant::now(),
             down: false,
             side,
         }
     }
     fn height(&self, i: usize) -> i32 {
-        if self.rows[i].line() {
-            LINE
-        } else {
-            self.row
+        tall(&self.rows[i], self.row)
+    }
+    /// Los botones de la fila, si es una tira.
+    fn cells(&self, i: usize) -> Option<&[Item]> {
+        match &self.rows[i].command {
+            Command::Strip(items) => Some(items),
+            _ => None,
         }
+    }
+    /// Lugar de un botón de la tira, en unidades lógicas.
+    fn cell(&self, i: usize, col: usize) -> [i32; 4] {
+        let n = self.cells(i).map_or(1, |c| c.len()) as i32;
+        let (room, col) = (self.width - 2 * PAD, col as i32);
+        let (l, r) = (room * col / n, room * (col + 1) / n);
+        [PAD + l + 2, self.top(i) + 2, r - l - 4, self.height(i) - 4]
+    }
+    /// Botón de la tira a esta altura del ancho.
+    fn column(&self, i: usize, x: i32) -> usize {
+        let n = self.cells(i).map_or(1, |c| c.len()) as i32;
+        ((self.local(x) - PAD) * n / (self.width - 2 * PAD).max(1)).clamp(0, n - 1) as usize
+    }
+    /// Lo que se ejecuta: la fila, o el botón elegido de la tira.
+    fn chosen(&self, i: usize) -> &Item {
+        self.cells(i)
+            .and_then(|c| c.get(self.col))
+            .unwrap_or(&self.rows[i])
     }
     /// Arriba de una fila, en unidades lógicas y desde la primera visible.
     fn top(&self, i: usize) -> i32 {
@@ -164,7 +216,7 @@ impl Pane {
         let y = ((y - self.at[1]) as f32 / self.scale).floor() as i32;
         self.visible()
             .find(|&i| (self.top(i)..self.top(i) + self.height(i)).contains(&y))
-            .filter(|&i| !self.rows[i].line())
+            .filter(|&i| !self.rows[i].still())
     }
     fn select(&mut self, n: usize) {
         if self.selected != Some(n) {
@@ -176,13 +228,25 @@ impl Pane {
             self.offset += 1
         }
     }
+    /// Pasa a otro botón de la tira. Falso si no es una tira o ya está en la punta.
+    fn sideways(&mut self, by: i32) -> bool {
+        let Some(n) = self.selected else { return false };
+        let Some(last) = self.cells(n).map(|c| c.len() - 1) else {
+            return false;
+        };
+        let to = (self.col as i32 + by).clamp(0, last as i32) as usize;
+        if to != self.col {
+            (self.col, self.changed) = (to, Instant::now())
+        }
+        true
+    }
     /// Fila siguiente o anterior que no sea un separador, dando la vuelta.
     fn step(&self, from: Option<usize>, delta: i32) -> usize {
         let n = self.rows.len() as i32;
         let start = from.map_or(if delta > 0 { -1 } else { 0 }, |i| i as i32);
         (1..=n)
             .map(|i| (start + i * delta).rem_euclid(n) as usize)
-            .find(|&i| !self.rows[i].line())
+            .find(|&i| !self.rows[i].still())
             .unwrap_or(0)
     }
     fn wheel(&mut self, delta: i32) {
@@ -199,14 +263,81 @@ impl Pane {
     fn local(&self, x: i32) -> i32 {
         ((x - self.at[0]) as f32 / self.scale) as i32
     }
-    fn paint(&self, t: &Theme, c: &Config, confirm: Option<usize>) {
+    /// De qué es el menú: icono, nombre y un dato.
+    fn head(&self, row: &Item, art: &Art, [y, h]: [i32; 2], t: &Theme, icons: &mut Cache) {
+        let (b, side) = (&self.canvas, 34);
+        let (x, top) = (14, y + (h - side) / 2);
+        match art {
+            Art::App(path) => b.icon(icons, path, &row.title, x, top, side),
+            Art::Logo => crate::brand::logo(b, [x, top, side], t),
+            Art::Cover(cover) => b.cover(cover, [x, top, side, side], 9, t),
+            Art::Glyph(g) => {
+                let lit = mix(t.accent, t.fg, 0.14);
+                b.gradient([x, top, side, side], 10, lit, t.accent, 60.);
+                b.glyph(g, [x, top, side, side], 17, t.bg | 0xff00_0000)
+            }
+        }
+        let (left, wide) = (x + side + 12, self.width - x - side - 26);
+        if row.hint.is_empty() {
+            return b.text(&row.title, [left, y, wide, h], 14, t.fg, true, false);
+        }
+        b.text(&row.title, [left, y + 9, wide, 21], 14, t.fg, true, false);
+        b.text(
+            &row.hint,
+            [left, y + 28, wide, 19],
+            12,
+            t.muted,
+            false,
+            false,
+        )
+    }
+    /// Los botones con icono y nombre corto.
+    fn strip(&self, i: usize, items: &[Item], glow: f32, t: &Theme) {
+        let b = &self.canvas;
+        for (col, item) in items.iter().enumerate() {
+            let area = self.cell(i, col);
+            let [x, y, w, h] = area;
+            let r = (t.menu - PAD).clamp(6, 14).min(t.menu.max(6));
+            let on = item.on == Some(true);
+            let over = self.selected == Some(i) && self.col == col;
+            b.rect(x, y, w, h, r, if on { t.tile } else { t.soft(0.055) });
+            if over {
+                let strength = if self.down { 0.2 } else { 0.12 };
+                b.rect(x, y, w, h, r, alpha(t.fg, strength * glow));
+                if t.contrast {
+                    b.stroke(area, r, t.border.max(1.), t.accent)
+                }
+            }
+            let col = if item.id == "app.cerrar" {
+                t.alert
+            } else if on {
+                t.accent
+            } else {
+                t.fg
+            };
+            let glyph = if item.face.is_empty() {
+                item.icon
+            } else {
+                item.face
+            };
+            b.glyph(glyph, [x, y + 5, w, h - 25], 16, col);
+            b.text(
+                &item.hint,
+                [x + 1, y + h - 21, w - 2, 17],
+                11,
+                t.fg,
+                false,
+                true,
+            )
+        }
+    }
+    fn paint(&self, t: &Theme, c: &Config, confirm: Option<usize>, icons: &mut Cache) {
         let b = &self.canvas;
         let (w, h) = (self.width, self.inner + 2 * PAD);
         let r = t.menu;
         let inner = (r - PAD).max(4).min(r.max(4));
         b.clear();
-        b.rect(0, 0, w, h, r, t.panel);
-        b.frame([0, 0, w, h], r, t, 1.);
+        b.pane([0, 0, w, h], r, t.panel, t, 1.);
         let marks = self.rows.iter().any(|r| r.on.is_some());
         let left = if c.menus.icons || marks { 40 } else { 16 };
         // El realce entra en 90 ms.
@@ -222,11 +353,37 @@ impl Pane {
                 b.rect(12, y + LINE / 2, w - 24, 1, 0, t.soft(0.14));
                 continue;
             }
+            match &row.command {
+                Command::Head(art) => {
+                    self.head(row, art, [y, tall], t, icons);
+                    continue;
+                }
+                Command::Strip(items) => {
+                    self.strip(i, items, glow, t);
+                    continue;
+                }
+                _ => {}
+            }
             let on = self.selected == Some(i) && !row.disabled();
+            // Con el acento entero de fondo, lo de encima va con el color del panel.
+            let full = on && c.menus.mark == "accent" && !t.contrast;
             if on {
                 let area = [PAD, y, w - 2 * PAD, tall];
-                let strength = (t.tile >> 24) as f32 / 255. * glow;
-                b.rect(area[0], y, area[2], tall, inner, alpha(t.tile, strength));
+                match c.menus.mark.as_str() {
+                    _ if full => {
+                        let [a, z] = [mix(t.accent, t.fg, 0.1), t.accent].map(|v| alpha(v, glow));
+                        b.gradient(area, inner, a, z, 90.)
+                    }
+                    "line" => {
+                        b.rect(area[0], y, area[2], tall, inner, t.soft(0.05 * glow));
+                        let long = ((tall - 14) as f32 * glow) as i32;
+                        b.rect(PAD, y + (tall - long) / 2, 3, long, 1, t.accent)
+                    }
+                    _ => {
+                        let strength = (t.tile >> 24) as f32 / 255. * glow;
+                        b.rect(area[0], y, area[2], tall, inner, alpha(t.tile, strength))
+                    }
+                }
                 if self.down {
                     b.rect(area[0], y, area[2], tall, inner, t.soft(0.08))
                 }
@@ -236,12 +393,19 @@ impl Pane {
             }
             let col = if row.disabled() {
                 t.muted
+            } else if full {
+                t.bg | 0xff00_0000
             } else if row.ask.is_some() || row.id == "app.cerrar" {
                 t.alert
             } else {
                 t.fg
             };
+            let quiet = if full { col } else { t.muted };
             if confirm == Some(i) {
+                if full {
+                    // La pregunta lleva sus propios colores: necesita el fondo de siempre.
+                    b.rect(PAD, y, w - 2 * PAD, tall, inner, t.panel | 0xff00_0000)
+                }
                 let ask = row.ask.as_deref().unwrap_or(tr!("¿Confirmar?"));
                 b.text(ask, [16, y, w - 116, tall], 13, t.fg, true, false);
                 b.text(tr!("Sí"), [w - 98, y, 44, tall], 13, t.alert, true, true);
@@ -249,7 +413,8 @@ impl Pane {
                 continue;
             }
             if c.menus.icons || row.on.is_some() {
-                let col = if on && col == t.fg { t.accent } else { col };
+                let lit = on || c.menus.tint;
+                let col = if lit && col == t.fg { t.accent } else { col };
                 b.glyph(row.icon, [PAD, y, 34, tall], 14, col)
             }
             let edge = w - 14;
@@ -267,9 +432,9 @@ impl Pane {
                     let mid = y + tall / 2;
                     let n = (long as f32 * key.fraction(c)) as i32;
                     b.rect(x, mid - 2, long, 4, 2, t.soft(0.25));
-                    b.rect(x, mid - 2, n, 4, 2, t.accent);
-                    b.rect(x + n - 6, mid - 6, 12, 12, 6, t.fg);
-                    b.text(&key.text(c), [edge - 38, y, 42, tall], 13, t.fg, true, true);
+                    b.rect(x, mid - 2, n, 4, 2, if full { col } else { t.accent });
+                    b.rect(x + n - 6, mid - 6, 12, 12, 6, col);
+                    b.text(&key.text(c), [edge - 38, y, 42, tall], 13, col, true, true);
                 }
                 Command::Window(_) => {
                     b.text(
@@ -281,7 +446,7 @@ impl Pane {
                         false,
                     );
                     if on {
-                        b.glyph("\u{e711}", [edge - 24, y, 24, tall], 10, t.fg)
+                        b.glyph("\u{e711}", [edge - 24, y, 24, tall], 10, col)
                     }
                 }
                 Command::Sub(_) => {
@@ -293,7 +458,7 @@ impl Pane {
                         false,
                         false,
                     );
-                    b.glyph("\u{e76c}", [edge - 14, y, 14, tall], 9, t.muted)
+                    b.glyph("\u{e76c}", [edge - 14, y, 14, tall], 9, quiet)
                 }
                 _ => {
                     let hint = if c.menus.shortcuts && !row.hint.is_empty() {
@@ -314,7 +479,7 @@ impl Pane {
                             &row.hint,
                             [edge - hint, y, hint, tall],
                             12,
-                            t.muted,
+                            quiet,
                             false,
                             true,
                         )
@@ -381,6 +546,9 @@ pub struct Menu {
     tied: bool,
     /// Filas que suma quien lo abre y que no conoce `menus::application`.
     pub extra: Vec<Item>,
+    head: Option<Item>,
+    /// El icono del encabezado puede llegar tarde: un cuadro más lo muestra.
+    late: Option<Instant>,
 }
 impl Menu {
     pub fn new() -> Self {
@@ -407,6 +575,8 @@ impl Menu {
             over: false,
             tied: false,
             extra: vec![],
+            head: None,
+            late: None,
         }
     }
     pub fn opened(&self) -> bool {
@@ -429,12 +599,28 @@ impl Menu {
     pub fn surfaces(&self, c: &Config) -> [Option<Surface>; 2] {
         let open = self.child.is_some();
         let build = |p: &Pane, inside: bool| {
-            let mut s = Surface::new(tr!("Menú"));
+            let title = self.head.as_ref().filter(|_| !inside && c.menus.head);
+            let mut s = Surface::new(title.map_or(tr!("Menú"), |h| h.title.as_str()));
             s.menu = true;
             let px = |v: i32| (v as f32 * p.scale).round() as i32;
             let seen = p.visible();
             let confirm = self.confirm.filter(|_| self.inside == inside).map(|v| v.0);
-            for (i, row) in p.rows.iter().enumerate().filter(|r| !r.1.line()) {
+            for (i, row) in p.rows.iter().enumerate().filter(|r| !r.1.still()) {
+                if let Some(cells) = p.cells(i) {
+                    for (col, item) in cells.iter().enumerate() {
+                        let [x, y, w, h] = p.cell(i, col);
+                        let area = [p.at[0] + px(x), p.at[1] + px(y), px(w), px(h)];
+                        let source = i + COLUMN * (col + 1);
+                        let name = item.title.clone();
+                        let mut n = Node::new(uia::Kind::MenuItem, name, area, source);
+                        n.away = !seen.contains(&i);
+                        let here = self.inside == inside && p.selected == Some(i);
+                        n.focus = here && p.col == col;
+                        n.state = item.on.map_or(State::Plain, State::Toggle);
+                        s.add((item.id, &item.title), n)
+                    }
+                    continue;
+                }
                 let away = !seen.contains(&i);
                 let top = if away { 0 } else { p.top(i) };
                 let area = [p.at[0], p.at[1] + px(top), p.canvas.w, px(p.height(i))];
@@ -491,6 +677,7 @@ impl Menu {
         self.recent = None;
         self.pending = None;
         self.confirm = None;
+        self.head = None;
         unsafe {
             KillTimer(self.hwnd, 11);
             if self.drag.take().is_some() {
@@ -507,9 +694,10 @@ impl Menu {
             crate::shell::focus(id, false)
         }
     }
-    fn draw(&self, t: &Theme, c: &Config) {
+    fn draw(&self, t: &Theme, c: &Config, icons: &mut Cache) {
         if let Some(p) = &self.root {
-            p.paint(t, c, self.confirm.filter(|_| !self.inside).map(|v| v.0));
+            let ask = self.confirm.filter(|_| !self.inside).map(|v| v.0);
+            p.paint(t, c, ask, icons);
             let v = self.presence.offset((6. * self.scale) as i32);
             let offset = match p.side {
                 Side::Above => [0, v],
@@ -520,7 +708,8 @@ impl Menu {
             p.present(t.menu, offset, self.presence.alpha())
         }
         if let Some(p) = &self.child {
-            p.paint(t, c, self.confirm.filter(|_| self.inside).map(|v| v.0));
+            let ask = self.confirm.filter(|_| self.inside).map(|v| v.0);
+            p.paint(t, c, ask, icons);
             p.present(t.menu, [0, 0], 255)
         }
         uia::touch(uia::MENU)
@@ -573,7 +762,7 @@ impl Menu {
                 return false;
             };
             new.select(n);
-            new.changed = old.changed;
+            (new.changed, new.col) = (old.changed, old.col);
             y = old.at[1] + px(old.top(i)) - px(new.top(n));
         }
         // Un píxel de más es el redondeo de la escala, no una fila sobre el dock.
@@ -616,7 +805,8 @@ fn placement() {
 #[test]
 fn rows_scroll_and_skip_lines() {
     crate::draw::init();
-    let c = Config::factory();
+    let mut c = Config::factory();
+    c.menus.quick = false;
     let screen = RECT {
         left: 0,
         top: 0,
@@ -645,7 +835,8 @@ fn rows_scroll_and_skip_lines() {
 #[test]
 fn recents_do_not_move_the_pointed_row() {
     crate::draw::init();
-    let c = Config::factory();
+    let mut c = Config::factory();
+    c.menus.quick = false;
     let mut m = Menu {
         hwnd: null_mut(),
         sub: null_mut(),
@@ -674,6 +865,8 @@ fn recents_do_not_move_the_pointed_row() {
         over: false,
         tied: true,
         extra: vec![],
+        head: None,
+        late: None,
     };
     let app = Entry {
         windows: vec![crate::shell::Window {
@@ -730,7 +923,8 @@ impl Ui {
         app: Option<Entry>,
         from: Origin,
     ) {
-        let rows = menus::finish(kind, rows, &self.c);
+        let head = self.menu_head(kind, app.as_ref());
+        let rows = menus::crown(menus::finish(kind, rows, &self.c), head.clone(), &self.c);
         if !from.over {
             self.dismiss(false)
         }
@@ -767,6 +961,8 @@ impl Ui {
         menu.over = from.over;
         menu.extra.clear();
         menu.app = app;
+        menu.head = head;
+        menu.late = Some(Instant::now());
         menu.root = Some(Pane::new(
             menu.hwnd,
             rows,
@@ -776,12 +972,83 @@ impl Ui {
             (&self.c, d.scale * self.c.text()),
         ));
         menu.presence.restart(motion::allowed(&self.c));
-        menu.draw(&self.t, &self.c);
+        menu.draw(&self.t, &self.c, &mut self.dock_icons);
         visible(menu.hwnd, true);
         unsafe {
             SetForegroundWindow(menu.hwnd);
             SetFocus(menu.hwnd);
             SetTimer(menu.hwnd, 11, 16, None);
+        }
+    }
+    /// De qué es el menú y cómo está eso ahora.
+    fn menu_head(&self, kind: &str, app: Option<&Entry>) -> Option<Item> {
+        let s = &self.panel.system;
+        let glyph = |title: &str, detail: &str, g| Some(Item::head(title, detail, Art::Glyph(g)));
+        match kind {
+            "dock" => {
+                let app = app?;
+                let detail = match app.windows.len() {
+                    0 if app.pinned => tr!("Fijada en el dock").to_owned(),
+                    0 => tr!("Sin abrir").into(),
+                    1 => tr!("1 ventana").into(),
+                    n => say!("{n} ventanas", "{n} windows"),
+                };
+                Some(Item::head(&app.name, &detail, Art::App(app.path.clone())))
+            }
+            "flower" => {
+                let themes = &self.panel.themes;
+                let theme = themes.iter().find(|t| t.0 == self.c.theme).cloned();
+                let theme = theme.or_else(|| {
+                    let file = crate::themes::find(&self.c.theme)?;
+                    Some((String::new(), file))
+                });
+                let detail = theme.map_or(tr!("A medida").to_owned(), |t| tr!(&t.1.name).into());
+                Some(Item::head("VEIL", &detail, Art::Logo))
+            }
+            "media" => {
+                let song = self.media.select(&self.c)?;
+                let art = song.cover.clone();
+                let art = art.map_or(Art::Glyph("\u{e8d6}"), Art::Cover);
+                Some(Item::head(&song.title, &song.artist, art))
+            }
+            "sound" => {
+                let level = tr!(s.sound.trim_start_matches("Vol "));
+                glyph(tr!("Sonido"), level, crate::bar::sound(&s.sound))
+            }
+            "clock" => {
+                let d = crate::system::now();
+                let hour = crate::bar::hour(&self.c, d.wHour, d.wMinute, None);
+                glyph(&hour, &crate::desk::long_date(&d), "\u{e823}")
+            }
+            "net" => {
+                let name = if s.network.is_empty() {
+                    tr!(s.net)
+                } else {
+                    &s.network
+                };
+                let detail = if s.network.is_empty() { "" } else { tr!(s.net) };
+                glyph(name, detail, "\u{e701}")
+            }
+            "battery" => {
+                let level = s.power.trim_start_matches("⚡ ");
+                let charging = s.power.starts_with('⚡');
+                let detail = if charging {
+                    tr!("Cargando")
+                } else {
+                    tr!("Batería")
+                };
+                glyph(level, detail, "\u{e83f}")
+            }
+            "load" => {
+                let now = say!(
+                    "Procesador {} % · Memoria {} %",
+                    "CPU {}% · Memory {}%",
+                    s.cpu,
+                    s.memory
+                );
+                glyph(tr!("Sistema"), &now, "\u{e9d9}")
+            }
+            _ => None,
         }
     }
     /// Si la última vez hubo recientes, el lugar se reserva al abrir.
@@ -793,10 +1060,10 @@ impl Ui {
         let m = &mut self.menu;
         let p = m.pane();
         let Some(n) = p.selected else { return };
-        let row = p.rows[n].clone();
+        let row = p.chosen(n).clone();
         let at = p.local(cursor().x);
         let width = p.width;
-        if row.disabled() || row.line() {
+        if row.disabled() || row.still() {
             return;
         }
         if row.ask.is_some() {
@@ -805,7 +1072,7 @@ impl Ui {
                 .is_some_and(|(i, t)| i == n && t.elapsed().as_secs() < 4);
             if !asked {
                 m.confirm = Some((n, Instant::now()));
-                m.draw(&self.t, &self.c);
+                m.draw(&self.t, &self.c, &mut self.dock_icons);
                 return;
             }
             if !keyboard && at < width - 98 {
@@ -813,14 +1080,14 @@ impl Ui {
             }
             if !keyboard && at >= width - 54 {
                 m.confirm = None;
-                m.draw(&self.t, &self.c);
+                m.draw(&self.t, &self.c, &mut self.dock_icons);
                 return;
             }
         }
         match row.command {
             Command::Sub(rows) => {
                 m.expand(rows, keyboard, &self.c);
-                m.draw(&self.t, &self.c)
+                m.draw(&self.t, &self.c, &mut self.dock_icons)
             }
             Command::Slide(k) => self.nudge(k, 1),
             Command::Window(id) if !keyboard && at >= width - 40 => self.close_window(id),
@@ -845,26 +1112,30 @@ impl Ui {
         if inside && m.child.is_none() {
             return;
         }
-        if !inside && m.pane().selected != Some(n.source) {
+        let row = n.source % COLUMN;
+        if !inside && m.pane().selected != Some(row) {
             m.close_child()
         }
         m.inside = inside;
-        m.pane().select(n.source);
+        m.pane().select(row);
+        if let Some(col) = (n.source / COLUMN).checked_sub(1) {
+            m.pane().col = col
+        }
         match what {
-            Do::Focus => m.draw(&self.t, &self.c),
+            Do::Focus => m.draw(&self.t, &self.c, &mut self.dock_icons),
             Do::Open(false) => {
                 m.close_child();
-                m.draw(&self.t, &self.c)
+                m.draw(&self.t, &self.c, &mut self.dock_icons)
             }
             Do::Press | Do::Open(true) => self.choose_menu(true),
             Do::Set(v) => {
-                if let Command::Slide(k) = m.pane().rows[n.source].command {
+                if let Command::Slide(k) = m.pane().rows[row].command {
                     let before = self.c.clone();
                     let mut c = before.clone();
                     k.set(&mut c, v as f32);
                     self.follow(&before, &mut c);
                     self.save(c);
-                    self.menu.draw(&self.t, &self.c)
+                    self.menu.draw(&self.t, &self.c, &mut self.dock_icons)
                 }
             }
             Do::Write(_) => {}
@@ -931,7 +1202,28 @@ impl Ui {
                     self.app_command(app, which)
                 }
             }
-            Command::Sub(_) | Command::Slide(_) | Command::Line => {}
+            Command::Place(area) => {
+                if let Some(w) = app.and_then(|a| a.windows.first().map(|w| w.id)) {
+                    self.arrange_one(w, |_| area)
+                }
+            }
+            Command::Above(on) => {
+                for w in app.iter().flat_map(|a| &a.windows) {
+                    crate::shell::set_above(w.id, on)
+                }
+            }
+            Command::Alone => {
+                let Some(app) = app else { return };
+                let others = self.apps.iter().filter(|a| a.key != app.key);
+                for w in others.flat_map(|a| &a.windows).filter(|w| !w.minimized) {
+                    crate::shell::control(w.id, 5)
+                }
+            }
+            Command::Sub(_)
+            | Command::Slide(_)
+            | Command::Line
+            | Command::Head(_)
+            | Command::Strip(_) => {}
         }
     }
     /// Suma los recientes cuando llegan. Devuelve si hay que volver a dibujar.
@@ -969,6 +1261,7 @@ impl Ui {
         m.known.insert(app.key.clone());
         let rows = menus::with(menus::application(app, Some(paths)), &m.extra);
         let rows = menus::finish("dock", rows, &self.c);
+        let rows = menus::crown(rows, m.head.clone(), &self.c);
         if m.replace(rows, &self.c) {
             m.pending = None;
             return true;
@@ -980,7 +1273,7 @@ impl Ui {
             return false;
         }
         if msg.message == WM_TIMER && msg.hwnd == self.menu.hwnd && self.recents() {
-            self.menu.draw(&self.t, &self.c)
+            self.menu.draw(&self.t, &self.c, &mut self.dock_icons)
         }
         let delay = self.c.menus.delay as u128;
         let m = &mut self.menu;
@@ -999,6 +1292,7 @@ impl Ui {
                     return true;
                 }
                 let mut dirty = m.presence.tick(0.016);
+                dirty |= m.late.take_if(|t| t.elapsed().as_millis() > 400).is_some();
                 dirty |= [&m.root, &m.child]
                     .into_iter()
                     .flatten()
@@ -1041,9 +1335,9 @@ impl Ui {
                             ReleaseCapture();
                         }
                         self.save(c);
-                        self.menu.draw(&self.t, &self.c)
+                        self.menu.draw(&self.t, &self.c, &mut self.dock_icons)
                     } else {
-                        m.draw(&self.t, &c)
+                        m.draw(&self.t, &c, &mut self.dock_icons)
                     }
                     return true;
                 }
@@ -1084,7 +1378,12 @@ impl Ui {
                 if m.pane().selected != Some(n) {
                     m.confirm = None
                 }
-                m.pane().select(n);
+                let p = m.pane();
+                p.select(n);
+                let col = p.column(n, pt.x);
+                if p.cells(n).is_some() && p.col != col {
+                    (p.col, p.changed) = (col, Instant::now())
+                }
                 m.pane().down = msg.message == WM_LBUTTONDOWN
                     || msg.message == WM_MOUSEMOVE && msg.wParam & 1 != 0;
                 if msg.message == WM_LBUTTONDOWN {
@@ -1134,11 +1433,20 @@ impl Ui {
                     }
                     VK_LEFT | VK_RIGHT | VK_RETURN | VK_SPACE | VK_DELETE => {
                         let p = m.pane();
+                        let by = match key {
+                            VK_LEFT => -1,
+                            VK_RIGHT => 1,
+                            _ => 0,
+                        };
+                        if by != 0 && p.sideways(by) {
+                            self.menu.draw(&self.t, &self.c, &mut self.dock_icons);
+                            return true;
+                        }
                         if let Some(n) = p.selected {
                             match p.rows[n].command {
                                 Command::Slide(knob) if key != VK_DELETE => {
                                     self.nudge(knob, if key == VK_LEFT { -1 } else { 1 });
-                                    self.menu.draw(&self.t, &self.c);
+                                    self.menu.draw(&self.t, &self.c, &mut self.dock_icons);
                                     return true;
                                 }
                                 Command::Window(id) if key == VK_DELETE => {
@@ -1179,7 +1487,7 @@ impl Ui {
             }
             _ => return false,
         }
-        self.menu.draw(&self.t, &self.c);
+        self.menu.draw(&self.t, &self.c, &mut self.dock_icons);
         true
     }
     /// F6: el mismo contenido en un menú de Windows, que los lectores de pantalla sí leen.
@@ -1192,6 +1500,19 @@ impl Ui {
                 match &row.command {
                     Command::Line => {
                         AppendMenuW(list, MF_SEPARATOR, 0, null());
+                    }
+                    Command::Head(_) => {
+                        AppendMenuW(list, MF_STRING | MF_GRAYED, 0, title.as_ptr());
+                    }
+                    // Los botones van como filas sueltas.
+                    Command::Strip(items) => {
+                        for (col, item) in items.iter().enumerate() {
+                            paths.push([parent, &[i, COLUMN + col]].concat());
+                            let title = crate::wide(&item.title.replace('&', "&&"));
+                            let on = item.on == Some(true);
+                            let flags = MF_STRING | if on { MF_CHECKED } else { 0 };
+                            AppendMenuW(list, flags, paths.len(), title.as_ptr());
+                        }
                     }
                     Command::Sub(items) => {
                         let sub = build(items, &path, paths);
@@ -1228,7 +1549,9 @@ impl Ui {
             return;
         };
         self.menu.pane().select(path[0]);
-        if path.len() > 1 {
+        if let Some(col) = path.get(1).and_then(|c| c.checked_sub(COLUMN)) {
+            self.menu.pane().col = col
+        } else if path.len() > 1 {
             self.choose_menu(true);
             if !self.menu.inside {
                 return;
@@ -1239,6 +1562,23 @@ impl Ui {
     }
 }
 const WM_APP_CLOSE: u32 = WM_APP + 1;
+/// Un menú de muestra suelto, a la escala pedida.
+#[cfg(debug_assertions)]
+pub fn picture(kind: &'static str, c: &Config, t: &Theme, scale: f32, icons: &mut Cache) -> Canvas {
+    let screen = RECT {
+        left: 0,
+        top: 0,
+        right: 5760,
+        bottom: 3240,
+    };
+    let rows = menus::finish(kind, menus::sample(kind, c), c);
+    let rows = menus::crown(rows, menus::sample_head(kind), c);
+    let mut pane = Pane::new(null_mut(), rows, [0; 4], screen, Side::Above, (c, scale));
+    pane.select(pane.step(Some(1), 1));
+    pane.changed -= std::time::Duration::from_secs(1);
+    pane.paint(t, c, None, icons);
+    pane.canvas
+}
 pub fn preview(c: &Config, t: &Theme, suffix: &str) {
     let screen = RECT {
         left: 0,
@@ -1246,13 +1586,15 @@ pub fn preview(c: &Config, t: &Theme, suffix: &str) {
         right: 1366,
         bottom: 768,
     };
+    let mut icons = Cache::default();
     for (kind, _) in menus::KINDS {
         let rows = menus::finish(kind, menus::sample(kind, c), c);
+        let rows = menus::crown(rows, menus::sample_head(kind), c);
         let mut pane = Pane::new(null_mut(), rows, [0; 4], screen, Side::Above, (c, 1.25));
-        pane.select(0);
+        pane.select(pane.step(Some(1), 1));
         pane.changed -= std::time::Duration::from_secs(1);
         let asks = pane.rows.iter().position(|r| r.ask.is_some());
-        pane.paint(t, c, asks);
+        pane.paint(t, c, asks, &mut icons);
         pane.canvas
             .save(&format!("menu-{kind}{suffix}.preview.png"));
     }

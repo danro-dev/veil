@@ -1,0 +1,40 @@
+format = 1
+name = "Lila"
+author = "VEIL"
+ornament = "stars"
+
+[dark]
+background = "#211a37"
+text = "#f7f2ff"
+accent = "#cdb7ff"
+alert = "#ffb0b4"
+second = "#ffb9e6"
+gradient = ["#33284f", "#1b1530"]
+
+[light]
+background = "#f6f1ff"
+text = "#201636"
+accent = "#5e37ac"
+alert = "#991f3f"
+second = "#a83c86"
+gradient = ["#fcfaff", "#e8ddff"]
+
+[shape]
+radius = 30
+panel_radius = 26
+border = 1.0
+border_color = "accent"
+border_alpha = 0.22
+shadow = 0.26
+glass = true
+tint = 0.74
+material = "glass"
+shine = 0.8
+saturation = 1.4
+
+[icons]
+style = "clay"
+shape = "circle"
+color = "theme"
+scale = 0.68
+signs = true

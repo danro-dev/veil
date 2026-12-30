@@ -89,7 +89,7 @@ pub fn entry(path: &str) -> Option<Entry> {
         Extra::Folder(p) => name_of(&p),
         Extra::Bin => tr!("Papelera").into(),
         Extra::Gap => tr!("Separador").into(),
-        Extra::Act(id) => catalog::find(id)?.title.into(),
+        Extra::Act(id) => catalog::find(id)?.name(),
     };
     Some(Entry {
         name,
@@ -114,11 +114,15 @@ pub enum Face {
     Glyph(&'static str),
     Line,
 }
+thread_local! {
+    static KNOWN: RefCell<HashMap<String, Option<Face>>> = RefCell::default();
+}
+/// El icono de alguna acción cambió.
+pub fn look_again() {
+    KNOWN.take();
+}
 /// Se pide en cada cuadro: recorrer el catálogo una vez alcanza.
 pub fn face(path: &str) -> Option<Face> {
-    thread_local! {
-        static KNOWN: RefCell<HashMap<String, Option<Face>>> = RefCell::default();
-    }
     if !is(path) {
         return None;
     }
@@ -131,7 +135,7 @@ pub fn face(path: &str) -> Option<Face> {
                 Extra::Folder(p) => Face::Icon(p.to_string_lossy().into_owned()),
                 Extra::Bin => Face::Icon(BIN_ITEM.into()),
                 Extra::Gap => Face::Line,
-                Extra::Act(id) => Face::Glyph(catalog::find(id)?.icon),
+                Extra::Act(id) => Face::Glyph(catalog::find(id)?.glyph()),
             })
         });
         known.insert(path.into(), face.clone());
@@ -260,7 +264,7 @@ impl Drop for Watch {
 #[derive(Default)]
 pub struct Extras {
     bin: Option<Watch>,
-    trash: Option<Trash>,
+    pub trash: Option<Trash>,
     listing: Option<Receiver<Result<Vec<File>, String>>>,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -427,9 +431,10 @@ impl Ui {
             windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(dock as _, CHANGED, 0, 0);
         });
     }
-    /// Enciende la vigilancia de la Papelera solo si está en el dock.
+    /// Enciende la vigilancia de la Papelera solo si está en el dock o en el escritorio.
     pub fn sync_extras(&mut self) {
-        let wanted = self.pins.iter().any(|a| a.path == BIN);
+        let desk = self.c.show_desk && self.c.desk.iter().any(|s| s.kind == "bin");
+        let wanted = desk || self.pins.iter().any(|a| a.path == BIN);
         if wanted && self.extras.bin.is_none() {
             self.extras.bin = Some(Watch::start(self.dock as isize))
         } else if !wanted {
@@ -455,6 +460,7 @@ impl Ui {
                 "Recycle Bin · {}",
                 describe(t).to_lowercase()
             ));
+            self.desk_outside();
             self.render()
         }
         let files = self.extras.listing.as_ref();

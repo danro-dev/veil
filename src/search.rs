@@ -119,9 +119,11 @@ pub enum Mode {
     Emoji,
     Web,
     Clips,
+    /// Una pregunta para el asistente.
+    Mind,
 }
 /// Prefijo, para qué sirve y qué se dice con el cuadro vacío detrás de él.
-pub const PREFIXES: [(&str, &str, &str); 6] = [
+pub const PREFIXES: [(&str, &str, &str); 7] = [
     (
         "=",
         "calcular",
@@ -136,7 +138,16 @@ pub const PREFIXES: [(&str, &str, &str); 6] = [
     ("@", "ventanas", "Escribí el título de una ventana"),
     (":", "emojis", "Escribí el nombre de un emoji o símbolo"),
     ("?", "web", "Se abre en tu navegador recién al pulsar Enter"),
+    (
+        ASK,
+        "preguntar",
+        "Escribí una pregunta para el asistente. Se manda recién al pulsar Enter",
+    ),
 ];
+/// Con qué signo se le pregunta al asistente.
+pub const ASK: &str = "!";
+/// Letras que entran en la búsqueda, y en una pregunta.
+const MOST: [usize; 2] = [256, 1000];
 pub fn route(text: &str) -> (Mode, &str) {
     let rest = |n: usize| text[n..].trim();
     match text.as_bytes() {
@@ -147,6 +158,7 @@ pub fn route(text: &str) -> (Mode, &str) {
         [b'@', ..] => (Mode::Windows, rest(1)),
         [b':', ..] => (Mode::Emoji, rest(1)),
         [b'?', ..] => (Mode::Web, rest(1)),
+        [b'!', ..] => (Mode::Mind, rest(1)),
         _ => (Mode::All, text.trim()),
     }
 }
@@ -182,6 +194,7 @@ impl Row {
             Action::Launch(_) | Action::Settings(_) | Action::File(_) => tr!("Abrir"),
             Action::Copy(_) | Action::Paste(_) => tr!("Copiar"),
             Action::Web(_) | Action::Query(_) => tr!("Buscar"),
+            Action::Mind(crate::mind::Do::Ask(_)) => tr!("Preguntar"),
             _ => tr!("Acción"),
         }
     }
@@ -198,6 +211,13 @@ pub struct Search {
     pub song: Option<crate::media::Session>,
     /// Nombres de los espacios de trabajo.
     pub spaces: Vec<String>,
+    /// Nombre e icono de cada automatización.
+    pub runs: Vec<(String, &'static str)>,
+    /// A dónde va una pregunta, si el asistente está encendido. Vacío: no sale del equipo.
+    pub mind: Option<String>,
+    /// Lo que se preguntó desde acá, qué contestó y si falló.
+    pub answer: Option<Reply>,
+    pub answering: bool,
     pub query: String,
     pub scope: Scope,
     pub rows: Vec<Row>,
@@ -220,6 +240,17 @@ pub struct Search {
     pub recent: Vec<isize>,
     before_query: Option<Action>,
     pub known: Vec<Known>,
+    /// La hora de los eventos, de a doce.
+    pub twelve: bool,
+}
+/// Una pregunta hecha desde el buscador y su respuesta, hasta donde llegó.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reply {
+    pub ask: String,
+    pub text: String,
+    pub error: Option<String>,
+    /// El error se arregla en Personalización → Conexiones.
+    pub fix: bool,
 }
 /// Un signo y sus nombres por línea, en español y en inglés, en el mismo orden.
 const EMOJIS: [&str; 2] = [include_str!("emojis.txt"), include_str!("emojis.en.txt")];
@@ -258,6 +289,21 @@ impl Search {
             return (Mode::Clips, self.query.trim());
         }
         route(&self.query)
+    }
+    /// Lo escrito es una pregunta para el asistente.
+    pub fn asking(&self) -> bool {
+        self.mode().0 == Mode::Mind
+    }
+    /// Los signos que se ofrecen. El del asistente, solo si está encendido.
+    pub fn signs(&self) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+        let mind = self.mind.is_some();
+        PREFIXES.into_iter().filter(move |p| mind || p.0 != ASK)
+    }
+    /// La respuesta a lo que está escrito ahora.
+    pub fn reply(&self) -> Option<&Reply> {
+        let (mode, text) = self.mode();
+        let own = |r: &&Reply| mode == Mode::Mind && r.ask == text;
+        self.answer.as_ref().filter(own)
     }
     pub fn filter(&mut self, scope: Scope, apps: &[Entry]) {
         self.before_query = None;
@@ -321,7 +367,7 @@ impl Search {
         }
         if ch == '\u{8}' {
             self.query.pop();
-        } else if !ch.is_control() && self.query.len() < 256 {
+        } else if !ch.is_control() && self.query.len() < MOST[usize::from(self.asking())] {
             self.query.push(ch)
         } else {
             return;
@@ -346,6 +392,9 @@ impl Search {
     fn restore(&mut self, action: &Action) {
         if let Some(i) = self.rows.iter().position(|r| r.action == *action) {
             self.select(i)
+        } else if self.asking() {
+            // Al llegar la respuesta, la primera fila es seguir en el asistente.
+            self.select(0)
         } else {
             // Never let Enter target the row that inherited a closed window's position.
             self.selected = None;
@@ -394,6 +443,7 @@ impl Search {
             Mode::Web => self.web(&text),
             Mode::Files(inside) => self.found(&text, inside),
             Mode::Clips => self.copies(&text),
+            Mode::Mind => self.ask(&text),
             Mode::Windows => self.matching(apps, &text, Scope::Windows),
             Mode::Commands => self.matching(apps, &text, Scope::Commands),
             Mode::All if self.grid() => self.matching(apps, "", Scope::Windows),
@@ -415,6 +465,13 @@ impl Search {
                 NEW,
                 Action::Query(format!("/{text}")),
             ))
+        }
+        let whole = mode == Mode::All && self.scope == Scope::All && !text.is_empty();
+        if whole && self.home != Home::Switch && self.mind.is_some() {
+            // Al final: escribir algo y pulsar Enter nunca manda nada a otro lado sin querer.
+            let mut row = self.question(&text);
+            row.title = tr!("Preguntarle al asistente").into();
+            rows.push(row)
         }
         self.rows = rows;
         if reset {
@@ -445,6 +502,53 @@ impl Search {
             "\u{e774}",
             Action::Web(text.into()),
         )]
+    }
+    fn question(&self, text: &str) -> Row {
+        let detail = match self.mind.as_deref() {
+            None | Some("") => tr!("El modelo corre en este equipo").into(),
+            Some(place) => say!("Se manda a {place}", "It’s sent to {place}"),
+        };
+        let act = Action::Mind(crate::mind::Do::Ask(text.into()));
+        Row::new(text, &detail, crate::mind::GLYPH, act)
+    }
+    /// La pregunta y, cuando ya se hizo, qué se puede hacer con la respuesta.
+    fn ask(&self, text: &str) -> Vec<Row> {
+        use crate::{
+            mind::Do,
+            panel::{section, Page},
+        };
+        let links = |title: &str| {
+            let act = Action::Settings(section::LINKS);
+            Row::new(title, tr!("Personalización → Conexiones"), "\u{e713}", act)
+        };
+        if self.mind.is_none() {
+            return vec![links(tr!("El asistente está apagado"))];
+        }
+        if text.is_empty() {
+            return vec![];
+        }
+        let Some(r) = self.reply() else {
+            return vec![self.question(text)];
+        };
+        let open = Action::Page(Page::Mind);
+        let next = tr!("La conversación entera, con más lugar");
+        let mut rows = vec![Row::new(
+            tr!("Seguir en el asistente"),
+            next,
+            crate::mind::GLYPH,
+            open,
+        )];
+        rows.push(if self.answering {
+            Row::new(tr!("Parar"), "", "\u{e71a}", Action::Mind(Do::Stop))
+        } else if r.fix {
+            links(tr!("Abrir Conexiones"))
+        } else if r.error.is_some() {
+            Row::new(tr!("Reintentar"), "", "\u{e72c}", Action::Mind(Do::Again))
+        } else {
+            let copy = Action::Copy(r.text.clone());
+            Row::new(tr!("Copiar la respuesta"), "", "\u{e8c8}", copy)
+        });
+        rows
     }
     fn found(&mut self, text: &str, inside: bool) -> Vec<Row> {
         if !self.finder.files {
@@ -634,7 +738,42 @@ impl Search {
         if matches!(scope, Scope::All | Scope::Commands) {
             self.commands(&mut out, &one, text, now)
         }
+        if scope == Scope::All && !typos && text.chars().count() > 2 {
+            self.events(&mut out, text)
+        }
         out
+    }
+    /// Eventos que coinciden y, si lo escrito dice cuándo, la forma de agendarlo.
+    fn events(&self, out: &mut Vec<Row>, text: &str) {
+        use crate::agenda::{self, say, Do};
+        const GLYPH: &str = "\u{e787}";
+        let how = agenda::sense();
+        for i in agenda::with(|b| b.search(text, agenda::now(), 4)) {
+            let day = i.days().0;
+            let when = format!(
+                "{} · {}",
+                say::near(day, how.today),
+                i.hours(day, self.twelve)
+            );
+            let go = Action::Agenda(Do::Show(i.key.clone()));
+            let mut row = Row::new(i.title(), &when, GLYPH, go);
+            row.points = 60;
+            out.push(row)
+        }
+        let heard = agenda::words::hear(text, how);
+        if heard.timed() && !heard.title.is_empty() {
+            let title = say!("Agendar «{}»", "Add “{}” to the calendar", heard.title);
+            let when = say::heard(&heard, &how, self.twelve);
+            let mut row = Row::new(
+                &title,
+                &when,
+                "\u{e710}",
+                Action::Agenda(Do::Add(text.into())),
+            );
+            // Primero: nadie busca una ventana escribiendo un día y una hora.
+            row.points = if heard.clock.is_some() { 1000 } else { 20 };
+            out.push(row)
+        }
     }
     fn commands(
         &self,
@@ -677,6 +816,8 @@ impl Search {
             isolated: crate::paths::isolated(),
             music: self.song.is_some(),
             spaces: self.spaces.len(),
+            hooks: self.runs.len(),
+            mind: self.mind.is_some(),
         };
         for item in catalog::all() {
             let (action, detail, off) = match (item.ready)(&context) {
@@ -689,14 +830,22 @@ impl Search {
             };
             let bonus = off + self.usage.boost(item.id, text, now);
             let words = format!("{} {}", item.words, item.id);
-            let own = match &action {
-                Action::Space(crate::spaces::Do::Open(i)) => self.spaces.get(*i),
-                _ => None,
+            let (title, icon) = match &action {
+                Action::Space(crate::spaces::Do::Open(i)) => {
+                    let title = self.spaces.get(*i);
+                    let title = title.map(|n| say!("Abrir espacio {n}", "Open space {n}"));
+                    (title, item.icon)
+                }
+                Action::Hook(crate::hooks::Do::RunAt(i)) => {
+                    let run = self.runs.get(*i);
+                    let title = run.map(|(n, _)| say!("Correr {n}", "Run {n}"));
+                    let icon = run.map_or(item.icon, |r| r.1);
+                    (title, icon)
+                }
+                _ => (None, item.icon),
             };
-            let title = own.map_or(item.title.into(), |name| {
-                say!("Abrir espacio {name}", "Open space {name}")
-            });
-            add(Row::new(&title, detail, item.icon, action), &words, bonus)
+            let title = title.unwrap_or(item.title.into());
+            add(Row::new(&title, detail, icon, action), &words, bonus)
         }
         for (title, page, words) in catalog::PAGES {
             let action = Action::Launch(format!("ms-settings:{page}"));
@@ -994,6 +1143,7 @@ mod tests {
             ("@factura", (Mode::Windows, "factura")),
             (":corazon", (Mode::Emoji, "corazon")),
             ("?clima", (Mode::Web, "clima")),
+            ("! hola", (Mode::Mind, "hola")),
             ("ñandú", (Mode::All, "ñandú")),
             ("", (Mode::All, "")),
         ] {
@@ -1022,6 +1172,65 @@ mod tests {
         s.finder.files = false;
         write(&mut s, "/informe", &apps);
         assert_eq!(s.current(), Some(Action::Toggle(Toggle::Files)));
+    }
+    #[test]
+    fn questions_are_sent_only_on_purpose() {
+        use crate::{
+            mind::Do,
+            panel::{section, Page},
+        };
+        let mut s = ready();
+        s.open(Home::Windows, None, &[], Scope::All);
+        // Apagado: ni se ofrece, y con el signo dice dónde se enciende.
+        write(&mut s, "zzqx", &[]);
+        assert_eq!(s.rows.len(), 2);
+        assert_eq!(s.signs().count(), PREFIXES.len() - 1);
+        write(&mut s, "!hola", &[]);
+        assert_eq!(s.current(), Some(Action::Settings(section::LINKS)));
+        s.mind = Some("api.ejemplo.com".into());
+        let ask = Action::Mind(Do::Ask("zzqx".into()));
+        write(&mut s, "zzqx", &[]);
+        assert_eq!(s.rows.last().unwrap().action, ask);
+        assert!(s.current().is_none(), "Enter solo no la manda");
+        write(&mut s, "oscuro", &[]);
+        assert!(s.selected == Some(0) && s.rows.len() > 1);
+        assert!(!matches!(s.current(), Some(Action::Mind(Do::Ask(_)))));
+        write(&mut s, "!", &[]);
+        assert!(s.rows.is_empty());
+        write(&mut s, "!zzqx", &[]);
+        assert_eq!(s.current(), Some(ask.clone()));
+        assert!(s.rows[0].detail.contains("api.ejemplo.com"));
+        // La respuesta va con su pregunta: si se escribe otra cosa, deja de verse.
+        s.answer = Some(Reply {
+            ask: "zzqx".into(),
+            text: "Una".into(),
+            ..Default::default()
+        });
+        s.answering = true;
+        s.rebuild(&[], false);
+        assert_eq!(s.current(), Some(Action::Page(Page::Mind)));
+        assert!(!s.lost);
+        assert_eq!(s.rows[1].action, Action::Mind(Do::Stop));
+        s.answering = false;
+        s.rebuild(&[], false);
+        assert_eq!(s.current(), Some(Action::Page(Page::Mind)));
+        assert_eq!(s.rows[1].action, Action::Copy("Una".into()));
+        s.edit('y', &[]);
+        assert!(s.reply().is_none());
+        assert_eq!(s.current(), Some(Action::Mind(Do::Ask("zzqxy".into()))));
+        write(&mut s, &format!("!{}", "a".repeat(2000)), &[]);
+        assert_eq!(s.query.len(), MOST[1]);
+    }
+    #[test]
+    fn automations_go_by_their_name() {
+        let mut s = ready();
+        s.open(Home::Windows, None, &[], Scope::Commands);
+        write(&mut s, "luces del estudio", &[]);
+        assert!(s.nothing || s.rows.is_empty());
+        s.runs = vec![("Luces del estudio".into(), "\u{e793}")];
+        write(&mut s, "luces del estudio", &[]);
+        assert_eq!(s.rows[0].title, "Correr Luces del estudio");
+        assert_eq!(s.current(), Some(Action::Hook(crate::hooks::Do::RunAt(0))));
     }
     #[test]
     fn web_text_cannot_leave_the_address() {

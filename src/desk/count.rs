@@ -1,5 +1,11 @@
 //! Cuenta atrás: un temporizador, tandas de trabajo y descanso, o los días hasta una fecha.
-use super::*;
+use super::{
+    art::time as art,
+    craft::rgb,
+    kept::{hex, ink, Kept, Stamp},
+    *,
+};
+use crate::draw::Ink;
 use std::time::Instant;
 
 const GO: u32 = 0;
@@ -22,6 +28,7 @@ pub struct Count {
     sound: bool,
     pomodoro: bool,
     name: String,
+    sheet: (Kept, Stamp),
 }
 impl Default for Count {
     fn default() -> Self {
@@ -33,6 +40,7 @@ impl Default for Count {
             sound: true,
             pomodoro: false,
             name: String::new(),
+            sheet: Default::default(),
         }
     }
 }
@@ -46,6 +54,11 @@ pub fn options() -> Vec<Opt> {
                 ("pomodoro", "Pomodoro"),
                 ("date", tr!("Una fecha")),
             ],
+        ),
+        choice(
+            "design",
+            tr!("Diseño de la fecha"),
+            &[("flat", tr!("Plano")), ("sheet", tr!("Taco de hojas"))],
         ),
         option("title", tr!("Título"), "text", "".into()),
         range("minutes", tr!("Temporizador (min)"), [1., 180.], 10.),
@@ -190,6 +203,102 @@ impl Count {
         }
     }
 }
+/// La misma cuenta, en una perilla que se gira a mano.
+impl Count {
+    pub fn tune(&mut self, work: f64, rest: f64, sound: bool) {
+        (self.pomodoro, self.sound) = (true, sound);
+        let minutes = if self.resting { rest } else { work };
+        self.long = Duration::from_secs_f64(minutes.max(1.) * 60.)
+    }
+    /// La pone en estos minutos, quieta.
+    pub fn wind(&mut self, minutes: f32) {
+        self.state = State::Paused(Duration::from_secs_f32(minutes.max(0.) * 60.))
+    }
+    /// Un botón de la perilla: arranca, vuelve al principio o pasa a la otra tanda.
+    pub fn push(&mut self, what: Turn) {
+        let now = Instant::now();
+        self.act(
+            match what {
+                Turn::Go => GO,
+                Turn::Again => RESET,
+                Turn::Skip => SKIP,
+            },
+            now,
+        )
+    }
+    pub fn left_now(&self) -> Duration {
+        self.left(Instant::now())
+    }
+    pub fn resting(&self) -> bool {
+        self.resting
+    }
+    pub fn running(&self) -> bool {
+        matches!(self.state, State::Running(_))
+    }
+    pub fn named(&self) -> String {
+        self.label()
+    }
+}
+impl Count {
+    /// Un taco de calendario: el título en la tapa y los días que faltan en la hoja.
+    fn sheet(&mut self, p: &mut Paper, title: &str, [big, small]: [&str; 2]) {
+        let tint = p.skin().accent;
+        // El blanco de la tapa se lee sobre cualquier acento.
+        let head = super::deck::deep(tint);
+        let area = [6., 9., p.w as f32 - 12., p.h as f32 - 15.];
+        let (body, words) = &mut self.sheet;
+        let ready = body.ready(p, head.map(f32::to_bits), move |b| {
+            vec![b.film(|s| {
+                art::block(s, area, head);
+            })]
+        });
+        if !ready {
+            return;
+        }
+        p.put(&body.films[0]);
+        let band = area[3] * 0.27;
+        let title = if title.is_empty() {
+            tr!("Cuenta atrás")
+        } else {
+            title
+        };
+        p.put(words.get(p, (title, big, small), |b| {
+            let one = Ink {
+                bold: true,
+                ..ink(12., 0xffff_ffff)
+            };
+            let [x, y, w, h] = area;
+            b.print(
+                title,
+                [x + 10., y + band * 0.12, w - 20., band * 0.88],
+                &one,
+            );
+            let dark = hex(rgb(0x26262b)) | 0xff00_0000;
+            let room = [x + 8., y + band, w - 16., h - 6. - band];
+            let two = Ink {
+                size: 38.,
+                color: dark,
+                ..one
+            };
+            if small.is_empty() {
+                return b.print(big, room, &Ink { size: 30., ..two });
+            }
+            // Juntos, como en una hoja impresa: el número y al lado qué cuenta.
+            let three = Ink {
+                side: 0.,
+                ..ink(13.5, 0xff5c_5852)
+            };
+            let (wide, rest) = (b.span(big, &two), b.span(small, &three));
+            let left = room[0] + ((room[2] - wide - rest - 8.) / 2.).max(0.);
+            b.print(big, [left, room[1], wide + 2., room[3]], &two);
+            b.print(
+                small,
+                [left + wide + 8., room[1] + 5., rest + 4., room[3]],
+                &three,
+            )
+        }))
+    }
+}
 /// Cuánto falta para una fecha, en días.
 fn until(now: &SYSTEMTIME, date: &str) -> Option<i32> {
     Some(day(date)? - days_to(now.wYear.into(), now.wMonth.into(), now.wDay.into()))
@@ -224,6 +333,10 @@ impl Widget for Count {
                 d if d > 0 => (d.to_string(), tr!("días faltan").into()),
                 d => ((-d).to_string(), tr!("días pasaron").into()),
             };
+            if p.design(d) == "sheet" {
+                self.sheet(p, title, [&big, &small]);
+                return Ok(());
+            }
             let y = if title.is_empty() { 0 } else { 14 };
             let words = small.is_empty();
             let wide = if words { w - 24 } else { 84 };
@@ -300,6 +413,9 @@ impl Widget for Count {
         self.sync(d);
         self.act(what, Instant::now());
         Reply::Redraw
+    }
+    fn settle(&mut self) -> bool {
+        self.sheet.0.settle()
     }
     fn alarm(&self) -> Option<Instant> {
         match self.state {

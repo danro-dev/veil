@@ -185,9 +185,9 @@ impl Panel {
             "corners.bottom_right",
         ];
         for (i, (id, key)) in c.corners.all().into_iter().zip(keys).enumerate() {
-            let now = crate::catalog::find(id).map_or(tr!("Nada"), |a| a.title);
+            let now = crate::catalog::find(id).map_or(tr!("Nada").into(), |a| a.name());
             let pick = Action::Pick(Pick::Corner(i));
-            let kind = Kind::Button(now.into(), pick);
+            let kind = Kind::Button(now, pick);
             rows.push(
                 Row::new(tr!(crate::corners::NAMES[i]), key, kind)
                     .words(tr!("esquina puntero acción vista general reposo")),

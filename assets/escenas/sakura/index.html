@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Cerezo en flor</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#e9b9c8}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="scene" type="x">#version 300 es
+precision highp float;
+uniform sampler2D far, tree, near, grain, ridges; uniform vec2 size, lean, sun; uniform float time, wind, night, haze, disc;
+uniform vec3 top, mid, low, glow, light;
+out vec4 color;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(grain, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }
+// La rama cede más cuanto más lejos está del tronco, que entra por la derecha.
+vec2 sway(vec2 uv, float amount, float seed){
+  float free = clamp(1.05 - uv.x, 0., 1.); free *= free;
+  float t = time * .9 + seed;
+  return vec2(sin(t * .7 + uv.y * 4.) * .3, sin(t + uv.x * 5.) + .45 * sin(t * 2.3 + uv.x * 11.)) * free * amount * (.35 + wind);
+}
+vec3 over(vec3 c, vec4 a, vec3 tint){ return c * (1. - a.a) + a.rgb * tint; }
+vec3 hill(vec3 c, float y, float ridge, float close, float base, vec3 lit){
+  vec3 mist = mix(low, mid, .3), body = mix(mix(mid, low, .3), top * .6 + mid * .14, close);
+  body = mix(body, mist, smoothstep(base + .02, base - .1, y) * (1. - close * .45));
+  return mix(c, 1. - (1. - body) * (1. - lit * .5), smoothstep(-.0012, .0012, ridge - y) * (.7 + close * .3));
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / size, p = vec2((uv.x - sun.x) * size.x / size.y, uv.y - sun.y);
+  float wide = size.x / size.y;
+  vec3 c = mix(mix(low, mid, smoothstep(0., .42, uv.y)), top, smoothstep(.3, 1.05, uv.y));
+  // Nubes finas y estiradas.
+  vec2 q = vec2(uv.x * wide * 1.1 + time * .006, uv.y * 4.6 - uv.x * .8);
+  float veil = noise(q) * .5 + noise(q * 2.1 + 7.) * .3 + noise(q * 4.3 + 3.) * .2;
+  veil = smoothstep(.42, .85, veil) * smoothstep(.1, .5, uv.y) * haze;
+  c = mix(c, mix(low, vec3(1), .35 * (1. - night)), veil * .5);
+  float d = length(p), fall = exp(-d * 2.7) * .5 + exp(-d * 8.) * .42;
+  c = 1. - (1. - c) * (1. - clamp(glow * fall * (1. - night * .5), 0., .97));
+  c = mix(c, mix(glow, vec3(1), .72), smoothstep(.062, .05, d) * disc);
+  if (night > .01) {
+    vec2 g = gl_FragCoord.xy / size.y * 190., id = floor(g);
+    float h = hash(id);
+    c += step(.982, h) * smoothstep(.42, 0., length(fract(g) - .5 - (vec2(hash(id + 3.), hash(id + 5.)) - .5) * .5)) * (.35 + .5 * hash(id + 9.)) * night * smoothstep(.25, .8, uv.y) * (.75 + .25 * sin(time * (1. + h * 3.) + h * 90.));
+    c = mix(c, vec3(1., .97, .92), smoothstep(.0435, .0415, d) * night * (.92 - .12 * noise(p * 60.)));
+  }
+  // Cerros lejanos, uno tras otro, con la bruma juntada en los valles.
+  vec4 tall = texture(ridges, vec2(uv.x * wide * .22 + lean.x * .01, .5));
+  c = hill(c, uv.y, tall.x, .3, .26, glow * fall); c = hill(c, uv.y, tall.y, .5, .2, glow * fall);
+  c = hill(c, uv.y, tall.z, .7, .13, glow * fall); c = hill(c, uv.y, tall.w, .88, .06, glow * fall);
+  vec4 a = texture(far, uv + lean * .006 + sway(uv, .0035, 4.));
+  c = over(c, a * .92, mix(light, mix(mid, vec3(1), .4) * light, .35));
+  a = texture(tree, uv + lean * .012 + sway(uv, .0065, 0.));
+  // Luces y sombras anchas entre los racimos; del lado del sol, el pétalo se enciende.
+  c = over(c, a, light * (.8 + .34 * noise(uv * vec2(wide, 1.) * 5.5 + 3.)) + glow * exp(-d * 2.4) * .16);
+  a = texture(near, uv + lean * .03 + sway(uv, .011, 2.));
+  c = over(c, a * .96, light * 1.02);
+  // La luz se derrama sobre las flores que la tapan.
+  c = 1. - (1. - c) * (1. - glow * exp(-d * 3.2) * .3 * (1. - night));
+  vec2 v = uv - .5; c *= 1. - dot(v, v) * .22;
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 220., 1);
+}
+</script>
+<script id="fall" type="x">#version 300 es
+precision highp float;
+uniform vec2 size; uniform float time, blown, scale; uniform vec2 lean; uniform vec3 pointer;
+out vec2 at; out float blur, shine, fade; flat out float kind;
+vec4 rand(float n){ return fract(sin(n * vec4(12.9898, 78.233, 37.719, 93.989) + 1.7) * vec4(43758.5453, 24634.6345, 56445.2345, 13758.1453)); }
+void main(){
+  float n = float(gl_InstanceID);
+  vec4 r = rand(n + 1.), s = rand(n + 211.5);
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
+  float wide = size.x / size.y;
+  // Lejos, en foco o casi sobre el lente: pocos cerca y muchos al fondo.
+  float z = pow(r.z, 1.7), deep = mix(.45, 2.9, z);
+  float t = time * (.75 + .5 * s.x);
+  vec2 p;
+  float span = 1.3 + .3 * z;
+  p.y = 1.15 - mod(r.y * span + t * (.05 + .035 * z), span);
+  p.x = mod(r.x * (wide + .6) - (blown * (.55 + .7 * z) + t * .012), wide + .6) - .3;
+  // Caer como hoja: se hamaca y a veces gira.
+  float beat = t * (.8 + s.y * .7) + s.z * 6.3;
+  p += vec2(sin(beat) * .035 + sin(beat * .43) * .05, cos(beat * 2.) * .008) * (1. + z);
+  vec2 away = p - vec2(pointer.x * wide, pointer.y);
+  p += normalize(away + 1e-4) * exp(-dot(away, away) * 26.) * .11 * pointer.z;
+  p.x += lean.x * .02 * deep; p.y += lean.y * .02 * deep;
+  float a = s.w * 6.283 + sin(beat) * .9 + t * .25 * (s.x - .5), tip = beat * .9 + s.y * 5., roll = beat * .6 + s.x * 9.;
+  mat3 turn = mat3(cos(a), sin(a), 0, -sin(a), cos(a), 0, 0, 0, 1) * mat3(1, 0, 0, 0, cos(tip), sin(tip), 0, -sin(tip), cos(tip)) * mat3(cos(roll * .5), 0, -sin(roll * .5), 0, 1, 0, sin(roll * .5), 0, cos(roll * .5));
+  blur = abs(z - .33) * 5.2; blur = max(0., blur - .5);
+  float big = .0092 * deep * scale * (.8 + .4 * s.z), grow = 1. + blur * .22;
+  vec3 v = turn * vec3(corner * big * grow, 0);
+  // Desenfocado, el canto nunca llega a desaparecer.
+  v.xy += corner * big * .16 * blur;
+  float lens = 1. / (1. + v.z * 6.);
+  p += v.xy * lens;
+  vec3 normal = turn * vec3(0, 0, 1);
+  shine = .72 + .28 * abs(normal.y * .7 + normal.z * .5) + .1 * normal.x;
+  fade = mix(1., .62, clamp(blur / 3.4, 0., 1.)) * smoothstep(0., .25, 1. - abs(z - .5) * 1.4);
+  at = corner * .5 * grow + .5; kind = floor(s.z * 4.);
+  gl_Position = vec4(p.x / wide * 2. - 1., p.y * 2. - 1., 0, 1);
+}
+</script>
+<script id="petal" type="x">#version 300 es
+precision highp float;
+uniform sampler2D petals; uniform vec3 light, glow;
+in vec2 at; in float blur, shine, fade; flat in float kind;
+out vec4 color;
+void main(){
+  vec2 uv = clamp(at, 0., 1.);
+  float lod = max(blur, log2(max(length(dFdx(at)), length(dFdy(at))) * 128. + .001));
+  vec4 c = textureLod(petals, vec2((uv.x + kind) / 4., uv.y), min(lod, 5.));
+  c *= step(abs(at.x - .5), .5) * step(abs(at.y - .5), .5);
+  color = vec4(c.rgb * light * shine + glow * .06 * c.a, c.a) * fade;
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+const TRI = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0, 1); }`
+function build(vertex, fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, text); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const text = id => document.getElementById(id).text
+const scene = build(TRI, text('scene')), fall = build(text('fall'), text('petal'))
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { cielo: 'hora', flor: 'rosa', petalos: 45, viento: 35 }
+
+// ---- Pintar: todo sale de acá, sin una sola imagen.
+let seed = 7
+const r = (a = 1, b) => { seed = seed * 16807 % 2147483647; const v = seed / 2147483647; return b === undefined ? v * a : a + v * (b - a) }
+const paper = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return [c, c.getContext('2d')] }
+const TONES = {
+  rosa: ['#c9477c', '#ec86ad', '#f9c3d8', '#ffeaf2'], blanca: ['#c86a86', '#f0b9c8', '#fbe9ee', '#ffffff'], intensa: ['#9c1f5c', '#d84f8c', '#f28fb8', '#ffd0e2']
+}
+function outline(g, l, w) {
+  g.beginPath(); g.moveTo(0, 0)
+  g.bezierCurveTo(-w * .35, -l * .12, -w * 1.08, -l * .42, -w * .92, -l * .76)
+  g.bezierCurveTo(-w * .8, -l * 1.02, -w * .3, -l * 1.06, 0, -l * .9)
+  g.bezierCurveTo(w * .3, -l * 1.06, w * .8, -l * 1.02, w * .92, -l * .76)
+  g.bezierCurveTo(w * 1.08, -l * .42, w * .35, -l * .12, 0, 0)
+}
+function onePetal(g, l, w, tone) {
+  const f = g.createRadialGradient(0, 0, l * .04, 0, -l * .1, l)
+  f.addColorStop(0, tone[0]); f.addColorStop(.16, tone[1]); f.addColorStop(.52, tone[2]); f.addColorStop(1, tone[3])
+  outline(g, l, w); g.fillStyle = f; g.fill()
+  g.save(); g.clip()
+  g.lineCap = 'round'
+  for (let i = -3; i <= 3; i++) {
+    g.strokeStyle = tone[1]; g.globalAlpha = .2; g.lineWidth = l * .012
+    g.beginPath(); g.moveTo(0, -l * .1); g.quadraticCurveTo(i * w * .17, -l * .5, i * w * .27, -l * (.88 - Math.abs(i) * .04)); g.stroke()
+  }
+  // Un lado del pétalo queda a la sombra y toma volumen.
+  const s = g.createLinearGradient(-w, 0, w, -l * .3)
+  s.addColorStop(0, 'rgba(255,255,255,.35)'); s.addColorStop(.45, 'rgba(255,255,255,0)'); s.addColorStop(1, 'rgba(170,60,120,.2)')
+  g.globalAlpha = 1; g.fillStyle = s; g.fillRect(-l, -l * 1.1, l * 2, l * 1.2)
+  g.restore()
+}
+function bloom(tone, open, shade) {
+  const [c, g] = paper(224, 224), R = 104
+  g.translate(112, 112)
+  g.shadowColor = 'rgba(140,40,90,.38)'; g.shadowBlur = 9
+  const start = r(6.28)
+  for (let i = 0; i < 5; i++) {
+    g.save(); g.rotate(start + i * 1.2566 + r(-.07, .07)); g.scale(r(.93, 1.06), open * r(.94, 1.04))
+    onePetal(g, R, R * .56, tone); g.restore()
+  }
+  g.shadowBlur = 0
+  const heart = g.createRadialGradient(0, 0, 0, 0, 0, R * .2)
+  heart.addColorStop(0, tone[0]); heart.addColorStop(1, 'transparent')
+  g.fillStyle = heart; g.beginPath(); g.arc(0, 0, R * .2, 0, 7); g.fill()
+  for (let i = 0, n = 15; i < n; i++) {
+    const a = i / n * 6.283 + r(-.2, .2), l = R * r(.24, .5) * (.7 + open * .3), x = Math.cos(a) * l, y = Math.sin(a) * l
+    g.strokeStyle = 'rgba(255,240,246,.85)'; g.lineWidth = 1.5
+    g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(x * .5 + r(-3, 3), y * .5 + r(-3, 3), x, y); g.stroke()
+    g.fillStyle = r() > .3 ? '#f3c26b' : '#d98a4c'; g.beginPath(); g.arc(x, y, r(2, 3.1), 0, 7); g.fill()
+  }
+  if (shade) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(118,44,98,${shade})`; g.fillRect(-112, -112, 224, 224) }
+  return c
+}
+let flowers, unit = 1000
+function press() {
+  const tone = TONES[o.flor]
+  flowers = [.34, .15, 0].map(shade => Array.from({ length: 7 }, (_, i) => bloom(tone, [1, .98, .92, 1, .86, .95, 1][i], shade)))
+}
+function flower(g, x, y, size, layer) {
+  const pic = flowers[layer][Math.floor(r(7))]
+  g.save(); g.translate(x, y); g.rotate(r(6.28)); g.scale(1, r() > .45 ? 1 : r(.5, .85)); g.rotate(r(6.28))
+  g.drawImage(pic, -size, -size, size * 2, size * 2); g.restore()
+}
+function bud(g, x, y, size) {
+  const tone = TONES[o.flor], a = r(-.6, .6), ex = x + Math.sin(a) * size * 2.6, ey = y + size * r(1.6, 2.8)
+  g.strokeStyle = '#7d5a4c'; g.lineWidth = size * .13; g.lineCap = 'round'
+  g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (ex - x) * .2, y + (ey - y) * .7, ex, ey); g.stroke()
+  g.save(); g.translate(ex, ey); g.rotate(Math.PI - a * .6 + r(-.2, .2))
+  g.fillStyle = tone[1]; outline(g, size * .95, size * .42); g.fill()
+  g.fillStyle = tone[0]; g.globalAlpha = .75; g.rotate(.25); outline(g, size * .86, size * .26); g.fill(); g.globalAlpha = 1
+  g.fillStyle = '#7a3b46'; g.beginPath(); g.ellipse(0, 0, size * .17, size * .26, 0, 0, 7); g.fill()
+  g.restore()
+}
+function leaf(g, x, y, size) {
+  g.save(); g.translate(x, y); g.rotate(r(1.6, 4.6))
+  const f = g.createLinearGradient(-size * .3, 0, size * .3, 0); f.addColorStop(0, '#9a5a44'); f.addColorStop(.5, '#b98457'); f.addColorStop(1, '#7f8a52')
+  g.fillStyle = f; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-size * .34, -size * .4, -size * .2, -size * .9, 0, -size * 1.15); g.bezierCurveTo(size * .2, -size * .9, size * .34, -size * .4, 0, 0); g.fill()
+  g.restore()
+}
+// Una rama: trazo que se afina, con quiebres en los nudos, como la madera de cerezo.
+function limb(g, x, y, a, length, thick, level, spots) {
+  const steps = Math.max(5, Math.round(length / (thick * .9 + unit * .0085))), path = [[x, y, thick]]
+  let bend = 0
+  for (let i = 1; i <= steps; i++) {
+    if (r() > .72) bend = r(-.16, .16)
+    a += bend * .35 + r(-.05, .05) + (level ? .012 : .004) * Math.cos(a) * -1
+    x += Math.cos(a) * length / steps; y += Math.sin(a) * length / steps
+    const wide = thick * (1 - i / steps * (level > 1 ? .75 : .68)) * r(.92, 1.08)
+    path.push([x, y, wide])
+    const side = i % 2 ? 1 : -1
+    if (level < 3 && i > 1 && i < steps && (level ? r() < .2 : i % 3 === 1)) limb(g, x, y, a + side * r(.4, .85), length * (level ? r(.35, .6) : r(.2, .4)), wide * .6, level + 1, spots)
+    if (level > 0 && i > steps * .3 && r() < .16 || i === steps) spots.push([x, y, level])
+  }
+  for (const [tint, shift, k] of [['#2f1d25', 0, 1], ['#5b3d40', -.16, .62], ['rgba(190,140,136,.5)', -.3, .2]]) {
+    g.strokeStyle = tint; g.lineCap = g.lineJoin = 'round'
+    for (let i = 1; i < path.length; i++) {
+      const [ax, ay, w] = path[i - 1], [bx, by] = path[i]
+      g.lineWidth = Math.max(.6, w * k); g.beginPath(); g.moveTo(ax, ay + w * shift); g.lineTo(bx, by + w * shift); g.stroke()
+    }
+  }
+  if (thick > 9) for (const [px, py, w] of path) for (let i = 0; i < 5; i++) {
+    g.strokeStyle = `rgba(${r() > .5 ? '20,10,16' : '170,120,120'},.35)`; g.lineWidth = r(.7, 1.6)
+    const ox = r(-12, 12), oy = r(-.4, .4) * w; g.beginPath(); g.moveTo(px + ox, py + oy); g.lineTo(px + ox + r(-1, 1), py + oy + w * r(.08, .2)); g.stroke()
+  }
+}
+function blot(g, x, y, size, tint) {
+  const f = g.createRadialGradient(x, y, 0, x, y, size); f.addColorStop(0, tint); f.addColorStop(1, 'transparent')
+  g.fillStyle = f; g.fillRect(x - size, y - size, size * 2, size * 2)
+}
+function dress(g, spots, size, many) {
+  spots.sort((a, b) => a[1] - b[1])
+  for (const layer of [0, 1, 2]) for (const [x, y, level] of spots) {
+    // Cada racimo tapa la luz del que tiene debajo.
+    if (layer) { g.globalCompositeOperation = 'source-atop'; blot(g, x + size * .3, y + size * 1.1, size * 2.1, `rgba(112,34,92,${layer === 1 ? .34 : .2})`); g.globalCompositeOperation = 'source-over' }
+    const n = many * (layer === 1 ? 1.3 : 1) * (level > 1 ? 1 : .7), spread = size * (layer === 0 ? 1.7 : 1.35)
+    if (layer === 1) { if (r() > .5) bud(g, x + r(-1, 1) * size, y, size * r(.5, .75)); if (r() > .72) leaf(g, x, y, size * r(.8, 1.3)) }
+    for (let i = 0; i < n; i++) {
+      const a = r(6.28), d = Math.sqrt(r()) * spread
+      flower(g, x + Math.cos(a) * d, y + Math.sin(a) * d * .85 + (layer === 0 ? size * .3 : -size * .1), size * r(.62, 1.1), layer)
+    }
+  }
+}
+// Ruido y perfiles de los cerros, hechos una sola vez.
+const grain = gl.createTexture(), ridges = gl.createTexture()
+{
+  seed = 31; gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, grain)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, Uint8Array.from({ length: 65536 }, () => r(256)))
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)
+  const N = 2048, line = new Float32Array(N * 4)
+  for (let k = 0; k < 4; k++) {
+    // Suma de senos con vueltas enteras: el perfil cierra y no se corta en pantallas anchas.
+    const waves = Array.from({ length: 26 }, (_, i) => [Math.round((3 + k * 1.5) * Math.pow(1.17, i)), r(6.28), Math.pow(.86, i) * r(.5, 1.2)])
+    for (let x = 0; x < N; x++) line[x * 4 + k] = [.262, .2, .138, .078][k] + [.02, .017, .015, .013][k] * waves.reduce((v, [f, a, m]) => v + Math.sin(x / N * 6.2832 * f + a) * m, 0)
+  }
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, ridges)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, N, 1, 0, gl.RGBA, gl.FLOAT, line)
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)
+}
+// De acá en más solo se suben dibujos: derechos y con la transparencia ya aplicada.
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+const sheets = ['far', 'tree', 'near'].map(() => gl.createTexture()), petals = gl.createTexture()
+function upload(t, pic, mips) {
+  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic)
+  if (mips) gl.generateMipmap(gl.TEXTURE_2D)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+}
+function paint() {
+  press()
+  const w = canvas.width, h = canvas.height, u = unit = Math.min(h, w * .72)
+  const layer = (k, soft, work) => {
+    let [c, g] = paper(w * k, h * k); g.scale(k, k); work(g)
+    if (soft) { const [b, d] = paper(w * k, h * k); d.filter = `blur(${soft * k * h / 1080}px)`; d.drawImage(c, 0, 0); c = b }
+    return c
+  }
+  seed = 4242
+  upload(sheets[0], layer(.4, 9, g => {
+    const spots = []; limb(g, w + u * .02, u * .46, 3.32, u * .72, u * .02, 1, spots); limb(g, w * .98, -u * .02, 2.5, u * .75, u * .016, 1, spots); limb(g, w - u * .72, -u * .03, 2.35, u * .42, u * .012, 1, spots)
+    dress(g, spots, u * .03, 4)
+  }))
+  seed = 23757
+  upload(sheets[1], layer(1, 0, g => {
+    const spots = []
+    limb(g, w + u * .05, u * .035, 2.98, u * 1.12, u * .036, 0, spots)
+    limb(g, w - u * .2, u * .06, 2.42, u * .62, u * .021, 1, spots)
+    dress(g, spots, u * .031, 2.4)
+  }))
+  seed = 1234
+  upload(sheets[2], layer(.3, 26, g => { for (let i = 0; i < 16; i++) flower(g, w - u * r(-.06, .34), h + u * r(-.13, .06), u * r(.07, .12), Math.floor(r(3))) }))
+  const [c, g] = paper(512, 128)
+  for (let i = 0; i < 4; i++) { g.save(); g.translate(64 + i * 128, 112); g.rotate([0, .06, -.06, .03][i]); onePetal(g, 98, [42, 36, 46, 40][i], TONES[o.flor]); g.restore() }
+  upload(petals, c, true)
+}
+// ---- Hora: cada momento con sus colores; entre uno y otro se pasa de a poco.
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+const HOURS = [
+  // hora, arriba, medio, abajo, resplandor, luz sobre las flores, noche, sol x, y
+  [0, '#0a1233', '#1d2658', '#3d3f78', '#5a64a8', [.47, .48, .74], 1, .3, .76],
+  [5, '#141b48', '#3a3a78', '#7a5f92', '#6a5a90', [.52, .5, .74], .8, .3, .5],
+  [6.6, '#5870b4', '#dca3bd', '#ffd9bd', '#ffb98a', [1, .87, .86], 0, .3, .3],
+  [9.5, '#4f97d6', '#93c5ea', '#dfeef5', '#fff0cc', [1, 1, 1], 0, .3, .93],
+  [16, '#5093d2', '#9cc8e8', '#ecedea', '#ffeec2', [1.02, .99, .96], 0, .27, .8],
+  [18.6, '#5273b8', '#eeb0a4', '#ffdca6', '#ffb35c', [1.05, .87, .78], 0, .27, .33],
+  [19.8, '#2f3372', '#a05f98', '#f6a283', '#ff8a5c', [.88, .66, .74], .15, .25, .2],
+  [21.3, '#0c1438', '#232a60', '#4a4682', '#5a64a8', [.49, .49, .75], 1, .3, .68],
+  [24, '#0a1233', '#1d2658', '#3d3f78', '#5a64a8', [.47, .48, .74], 1, .3, .76]
+].map(k => [k[0], ...k.slice(1, 5).map(rgb), ...k.slice(5)])
+const FIXED = { amanecer: 6.6, dia: 11, atardecer: 18.8, noche: 23 }
+function moment() {
+  const d = new Date(), h = FIXED[o.cielo] ?? d.getHours() + d.getMinutes() / 60
+  const i = HOURS.findIndex(k => k[0] > h), a = HOURS[i - 1], b = HOURS[i], t = (h - a[0]) / (b[0] - a[0]), s = t * t * (3 - 2 * t)
+  return a.map((v, k) => Array.isArray(v) ? v.map((x, n) => x + (b[k][n] - x) * s) : v + (b[k] - v) * s)
+}
+let time = 20, blown = 3, last = 0, queued = false, stale = true
+const lean = [0, 0], goal = [0, 0], push = { x: .5, y: .5, v: 0 }
+addEventListener('pointermove', e => {
+  const x = e.clientX / innerWidth, y = 1 - e.clientY / innerHeight
+  push.v = Math.min(1, push.v + Math.hypot(x - push.x, y - push.y) * 5); push.x = x; push.y = y
+  goal[0] = x - .5; goal[1] = y - .5
+})
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.9e6 / Math.max(1, innerWidth * innerHeight)))
+  const w = Math.round(innerWidth * k), h = Math.round(innerHeight * k)
+  if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; stale = true }
+  wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  if (stale) { stale = false; paint() }
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  const wind = o.viento / 100, gust = .5 + .5 * Math.sin(time * .23) * Math.sin(time * .11 + 1)
+  if (!still) { time += dt * (.6 + wind * .8); blown += dt * wind * (.02 + .17 * gust) }
+  for (const i of [0, 1]) lean[i] += (goal[i] - lean[i]) * (1 - Math.exp(-dt * 2))
+  push.v *= Math.exp(-dt * 1.2)
+  const [, top, mid, low, glow, light, night, sx, sy] = moment()
+  gl.viewport(0, 0, canvas.width, canvas.height)
+  gl.disable(gl.BLEND); gl.useProgram(scene.p)
+  sheets.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t) })
+  gl.uniform1i(scene.u.grain, 4); gl.uniform1i(scene.u.ridges, 5); gl.uniform1f(scene.u.disc, Math.max(0, 1 - night * 6) * (sy < .5 ? 1 : 0))
+  gl.uniform1i(scene.u.far, 0); gl.uniform1i(scene.u.tree, 1); gl.uniform1i(scene.u.near, 2)
+  gl.uniform2f(scene.u.size, canvas.width, canvas.height); gl.uniform2fv(scene.u.lean, lean); gl.uniform2f(scene.u.sun, sx, sy)
+  gl.uniform1f(scene.u.time, time); gl.uniform1f(scene.u.wind, wind * (.6 + gust)); gl.uniform1f(scene.u.night, night); gl.uniform1f(scene.u.haze, 1 - night * .7)
+  gl.uniform3fv(scene.u.top, top); gl.uniform3fv(scene.u.mid, mid); gl.uniform3fv(scene.u.low, low); gl.uniform3fv(scene.u.glow, glow); gl.uniform3fv(scene.u.light, light)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(fall.p)
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, petals); gl.uniform1i(fall.u.petals, 3)
+  gl.uniform2f(fall.u.size, canvas.width, canvas.height); gl.uniform2fv(fall.u.lean, lean); gl.uniform3f(fall.u.pointer, push.x, push.y, push.v)
+  gl.uniform1f(fall.u.time, time); gl.uniform1f(fall.u.blown, blown); gl.uniform1f(fall.u.scale, Math.min(1, canvas.width / canvas.height * .72))
+  gl.uniform3fv(fall.u.light, light); gl.uniform3fv(fall.u.glow, glow)
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(o.petalos * 1.9 * Math.min(1.6, Math.max(.6, canvas.width / canvas.height / 1.78))))
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('opcion', m => { if (m.id === 'flor' && o.flor !== m.value) stale = true; o[m.id] = m.value; wake() })
+// Quieta, igual acompaña la hora.
+if (still) setInterval(wake, 60000)
+addEventListener('resize', size); size()
+</script></html>

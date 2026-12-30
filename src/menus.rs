@@ -3,13 +3,14 @@ use crate::{
     catalog::{self, Toggle},
     media::Order,
     modules::{self, Module},
+    system::Command as System,
     Action, Config, Entry, Knob, Page, WindowId,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Tabla de config.toml y nombre visible.
-pub const KINDS: [(&str, &str); 7] = [
+pub const KINDS: [(&str, &str); 10] = [
     ("dock", "Aplicación"),
     ("dock_back", "Dock"),
     ("flower", "Logo"),
@@ -17,6 +18,72 @@ pub const KINDS: [(&str, &str); 7] = [
     ("media", "Música"),
     ("sound", "Sonido"),
     ("clock", "Reloj"),
+    ("net", "Red"),
+    ("battery", "Batería"),
+    ("load", "Sistema"),
+];
+/// La tabla de config.toml de cada uno, en el mismo orden.
+pub const KEYS: [&str; KINDS.len()] = [
+    "menus.dock",
+    "menus.dock_back",
+    "menus.flower",
+    "menus.bar_back",
+    "menus.media",
+    "menus.sound",
+    "menus.clock",
+    "menus.net",
+    "menus.battery",
+    "menus.load",
+];
+/// Una fila y su nombre corto, en español y en inglés.
+type Quick = (&'static str, [&'static str; 2]);
+/// Las filas de cada menú que suben a los botones de arriba, con un nombre corto.
+const STRIPS: [(&str, &[Quick]); 5] = [
+    (
+        "dock",
+        &[
+            ("app.nueva", ["Nueva", "New"]),
+            ("app.carpeta", ["Carpeta", "Folder"]),
+            ("app.minimizar", ["Minimizar", "Minimize"]),
+            ("app.fijar", ["Fijar", "Pin"]),
+            ("app.cerrar", ["Cerrar", "Close"]),
+        ],
+    ),
+    (
+        "flower",
+        &[
+            ("flor.controles", ["Controles", "Controls"]),
+            ("flor.avisos", ["Avisos", "Alerts"]),
+            ("flor.oscuro", ["Oscuro", "Dark"]),
+            ("flor.captura", ["Recorte", "Snip"]),
+            ("flor.bloquear", ["Bloquear", "Lock"]),
+        ],
+    ),
+    (
+        "media",
+        &[
+            ("musica.anterior", ["Anterior", "Previous"]),
+            ("musica.pausa", ["Pausa", "Pause"]),
+            ("musica.siguiente", ["Siguiente", "Next"]),
+        ],
+    ),
+    (
+        "sound",
+        &[
+            ("sonido.bajar", ["Bajar", "Down"]),
+            ("sonido.silenciar", ["Silencio", "Mute"]),
+            ("sonido.subir", ["Subir", "Up"]),
+        ],
+    ),
+    (
+        "dock_back",
+        &[
+            ("dock.lanzador", ["Lanzador", "Launcher"]),
+            ("dock.escritorio", ["Escritorio", "Desktop"]),
+            ("dock.tareas", ["Tareas", "Tasks"]),
+            ("dock.captura", ["Recorte", "Snip"]),
+        ],
+    ),
 ];
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -43,7 +110,7 @@ impl Custom {
     /// Nunca un comando con argumentos ni una ruta de red.
     fn resolve(&self) -> Option<(&'static str, Action)> {
         if let Some(item) = catalog::all().into_iter().find(|i| i.id == self.action) {
-            return Some((item.icon, item.action));
+            return Some((item.glyph(), item.action));
         }
         program(&self.action).then(|| ("\u{e8e5}", Action::Launch(self.action.clone())))
     }
@@ -67,6 +134,14 @@ pub struct Menus {
     pub shortcuts: bool,
     pub delay: i32,
     pub radius: i32,
+    /// De qué es el menú, arriba de todo.
+    pub head: bool,
+    /// Lo más usado como botones con icono, debajo del encabezado.
+    pub quick: bool,
+    /// Los iconos llevan el color de acento.
+    pub tint: bool,
+    /// Cómo se marca la fila señalada: soft, accent o line.
+    pub mark: String,
     #[serde(skip_serializing_if = "Arrange::plain")]
     pub dock: Arrange,
     #[serde(skip_serializing_if = "Arrange::plain")]
@@ -81,6 +156,12 @@ pub struct Menus {
     pub sound: Arrange,
     #[serde(skip_serializing_if = "Arrange::plain")]
     pub clock: Arrange,
+    #[serde(skip_serializing_if = "Arrange::plain")]
+    pub net: Arrange,
+    #[serde(skip_serializing_if = "Arrange::plain")]
+    pub battery: Arrange,
+    #[serde(skip_serializing_if = "Arrange::plain")]
+    pub load: Arrange,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom: Vec<Custom>,
 }
@@ -92,6 +173,10 @@ impl Default for Menus {
             shortcuts: true,
             delay: 180,
             radius: -1,
+            head: true,
+            quick: true,
+            tint: false,
+            mark: "soft".into(),
             dock: Arrange::default(),
             dock_back: Arrange::default(),
             flower: Arrange::default(),
@@ -99,6 +184,9 @@ impl Default for Menus {
             media: Arrange::default(),
             sound: Arrange::default(),
             clock: Arrange::default(),
+            net: Arrange::default(),
+            battery: Arrange::default(),
+            load: Arrange::default(),
             custom: vec![],
         }
     }
@@ -112,6 +200,9 @@ impl Menus {
             "bar_back" => &mut self.bar_back,
             "media" => &mut self.media,
             "sound" => &mut self.sound,
+            "net" => &mut self.net,
+            "battery" => &mut self.battery,
+            "load" => &mut self.load,
             _ => &mut self.clock,
         }
     }
@@ -123,6 +214,9 @@ impl Menus {
             "bar_back" => &self.bar_back,
             "media" => &self.media,
             "sound" => &self.sound,
+            "net" => &self.net,
+            "battery" => &self.battery,
+            "load" => &self.load,
             _ => &self.clock,
         }
     }
@@ -156,6 +250,25 @@ pub enum Command {
     Sub(Vec<Item>),
     Slide(Knob),
     Line,
+    /// De qué es el menú. No se elige.
+    Head(Art),
+    /// Botones con icono, uno al lado del otro.
+    Strip(Vec<Item>),
+    /// Lleva la ventana de la aplicación a una zona de la pantalla.
+    Place(crate::spaces::Area),
+    /// La aplicación se queda por encima de las demás, o deja de estarlo.
+    Above(bool),
+    /// Minimiza lo que no es de la aplicación.
+    Alone,
+}
+/// Lo que acompaña al encabezado.
+#[derive(Clone)]
+pub enum Art {
+    Glyph(&'static str),
+    /// Icono de un programa, por su ruta.
+    App(String),
+    Logo,
+    Cover(std::sync::Arc<crate::media::Cover>),
 }
 #[derive(Clone)]
 pub struct Item {
@@ -165,6 +278,8 @@ pub struct Item {
     group: u8,
     pub title: String,
     pub icon: &'static str,
+    /// Símbolo en la tira de botones, si no es el de la fila.
+    pub face: &'static str,
     pub hint: String,
     pub command: Command,
     /// Pregunta que hay que confirmar antes de ejecutar.
@@ -178,6 +293,7 @@ impl Item {
             group: 0,
             title: title.into(),
             icon,
+            face: "",
             hint: String::new(),
             command,
             ask: None,
@@ -198,6 +314,11 @@ impl Item {
     fn toggle(id: &'static str, title: &str, key: Toggle, c: &Config) -> Self {
         Self::check(id, title, key.get(c), Command::Run(Action::Toggle(key)))
     }
+    /// Con símbolo propio en la tira de botones, donde no va una tilde.
+    fn drawn(mut self, icon: &'static str) -> Self {
+        self.face = icon;
+        self
+    }
     pub fn at(mut self, group: u8) -> Self {
         self.group = group;
         self
@@ -208,6 +329,16 @@ impl Item {
     }
     pub fn line(&self) -> bool {
         matches!(self.command, Command::Line)
+    }
+    /// No se puede señalar.
+    pub fn still(&self) -> bool {
+        matches!(self.command, Command::Line | Command::Head(_))
+    }
+    /// Encabezado: nombre y detalle.
+    pub fn head(title: &str, detail: &str, art: Art) -> Self {
+        let mut row = Self::new("menu.encabezado", title, "", Command::Head(art));
+        row.hint = detail.into();
+        row
     }
     pub fn disabled(&self) -> bool {
         matches!(self.command, Command::Run(Action::Disabled(_)))
@@ -337,6 +468,9 @@ pub fn result(action: &Action, finder: &crate::search::Finder) -> Vec<Item> {
         ],
         Action::Copy(_) => vec![run(tr!("Copiar"), "\u{e8c8}", action.clone())],
         Action::Query(_) => vec![],
+        Action::Mind(crate::mind::Do::Ask(_)) => {
+            vec![run(tr!("Preguntar"), crate::mind::GLYPH, action.clone())]
+        }
         a if catalog::title(a).is_some() => vec![
             run(tr!("Ejecutar"), "\u{e768}", a.clone()),
             run(
@@ -348,6 +482,29 @@ pub fn result(action: &Action, finder: &crate::search::Finder) -> Vec<Item> {
         a => vec![run(tr!("Abrir"), "\u{e8a7}", a.clone())],
     }
 }
+/// Sube a una tira de botones las filas más usadas. Con una sola no vale la pena.
+fn strip(kind: &str, rows: &mut Vec<Item>) -> Option<Item> {
+    let (_, picks) = STRIPS.iter().find(|s| s.0 == kind)?;
+    let fits = |r: &Item, id: &str| {
+        r.id == id && r.ask.is_none() && !r.disabled() && !matches!(r.command, Command::Sub(_))
+    };
+    let found: Vec<_> = picks
+        .iter()
+        .filter(|(id, _)| rows.iter().any(|r| fits(r, id)))
+        .collect();
+    if found.len() < 2 {
+        return None;
+    }
+    let mut items = vec![];
+    for (id, short) in found {
+        let mut item = rows.remove(rows.iter().position(|r| r.id == *id)?);
+        // El nombre entero queda para los lectores de pantalla.
+        item.hint = crate::lang::pick(short[0], short[1]).into();
+        items.push(item)
+    }
+    let all = Command::Strip(items);
+    Some(Item::new("menu.accesos", tr!("Accesos rápidos"), "", all))
+}
 /// Menú terminado: preferencias, filas propias, atajos, separadores y la fila final.
 pub fn finish(kind: &'static str, rows: Vec<Item>, c: &Config) -> Vec<Item> {
     let none = Arrange::default();
@@ -357,6 +514,11 @@ pub fn finish(kind: &'static str, rows: Vec<Item>, c: &Config) -> Vec<Item> {
         c.menus.get(kind)
     };
     let mut rows = arrange(rows, a);
+    let top = if c.menus.quick {
+        strip(kind, &mut rows)
+    } else {
+        None
+    };
     for custom in c.menus.custom.iter().filter(|v| v.menu == kind) {
         if let Some((icon, action)) = custom.resolve() {
             rows.push(Item::run("propia", &custom.title, icon, action).at(8))
@@ -387,7 +549,11 @@ pub fn finish(kind: &'static str, rows: Vec<Item>, c: &Config) -> Vec<Item> {
         }
     }
     let plain = a.order.is_empty();
-    let mut out: Vec<Item> = Vec::with_capacity(rows.len() + 4);
+    let mut out: Vec<Item> = Vec::with_capacity(rows.len() + 6);
+    if let Some(top) = top {
+        out.push(top);
+        out.push(Item::new("", "", "", Command::Line))
+    }
     for row in rows {
         let split = |last: &Item| last.group != row.group && (plain || row.group >= 8);
         if out.last().is_some_and(split) {
@@ -396,6 +562,17 @@ pub fn finish(kind: &'static str, rows: Vec<Item>, c: &Config) -> Vec<Item> {
         out.push(row)
     }
     out
+}
+/// Pone el encabezado, si está pedido. Sin botones debajo, lo separa una línea.
+pub fn crown(mut rows: Vec<Item>, head: Option<Item>, c: &Config) -> Vec<Item> {
+    if let Some(head) = head.filter(|_| c.menus.head) {
+        let strip = matches!(rows.first(), Some(r) if matches!(r.command, Command::Strip(_)));
+        if !strip {
+            rows.insert(0, Item::new("", "", "", Command::Line))
+        }
+        rows.insert(0, head)
+    }
+    rows
 }
 
 pub fn dock_back(c: &Config) -> Vec<Item> {
@@ -406,6 +583,27 @@ pub fn dock_back(c: &Config) -> Vec<Item> {
             "\u{e7f4}",
             Command::Slide(Knob::Size),
         ),
+        Item::new(
+            "dock.ampliacion",
+            tr!("Ampliación"),
+            "\u{e8a3}",
+            Command::Slide(Knob::Zoom),
+        ),
+        Item::sub(
+            "dock.borde",
+            tr!("Borde de la pantalla"),
+            "\u{e90c}",
+            [
+                (crate::lang::pick("Abajo", "Bottom"), "bottom"),
+                (tr!("Izquierda"), "left"),
+                (tr!("Derecha"), "right"),
+            ]
+            .map(|(label, v)| {
+                let run = Command::Run(Action::Set("dock_edge", v));
+                Item::check("", label, c.dock_edge == v, run)
+            })
+            .into(),
+        ),
         Item::toggle("dock.tapado", tr!("Ocultar si lo tapan"), Toggle::Hide, c),
         Item::sub(
             "dock.agregar",
@@ -415,14 +613,54 @@ pub fn dock_back(c: &Config) -> Vec<Item> {
                 .map(|(title, icon, what)| Item::run("", tr!(title), icon, Action::Extra(what)))
                 .into(),
         ),
+        Item::run(
+            "dock.lanzador",
+            tr!("Lanzador"),
+            "\u{e71d}",
+            Action::Page(Page::Launcher),
+        )
+        .at(1),
+        Item::run(
+            "dock.escritorio",
+            tr!("Mostrar escritorio"),
+            "\u{e8fc}",
+            Action::System(System::Desktop),
+        )
+        .at(1),
+        Item::run(
+            "dock.tareas",
+            tr!("Administrador de tareas"),
+            "\u{e9d9}",
+            Action::System(System::TaskManager),
+        )
+        .at(1),
+        snip("dock.captura").at(1),
+        dresses(c).at(2),
         Item::new(
             "dock.personalizar",
             tr!("Personalizar dock"),
             "\u{e713}",
             Command::Run(Action::Settings(crate::panel::section::DOCK)),
         )
-        .at(1),
+        .at(2),
     ]
+}
+fn snip(id: &'static str) -> Item {
+    let tool = Action::Launch("ms-screenclip:".into());
+    Item::run(id, tr!("Recortar la pantalla"), "\u{e7a8}", tool)
+}
+/// Cambiar de tema sin abrir Personalización.
+fn dresses(c: &Config) -> Item {
+    let mut list: Vec<_> = crate::themes::list()
+        .into_iter()
+        .map(|(id, file)| {
+            let on = c.theme == id;
+            Item::check("", &file.name, on, Command::Run(Action::Theme(id)))
+        })
+        .collect();
+    let more = Action::Settings(crate::panel::section::LOOK);
+    list.push(Item::run("", tr!("Ver con miniaturas…"), "\u{e790}", more).at(1));
+    Item::sub("tema.elegir", tr!("Tema"), "\u{e790}", list)
 }
 /// `recent` es `None` si la aplicación no publica recientes, o la lista leída hasta ahora.
 pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
@@ -459,8 +697,33 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
     }
     let n = app.windows.len();
     if n > 0 {
+        use crate::spaces::Area;
+        let zones: [(&str, &str, Area); 8] = [
+            ("Mitad izquierda", "\u{e90c}", [0., 0., 0.5, 1.]),
+            ("Mitad derecha", "\u{e90d}", [0.5, 0., 0.5, 1.]),
+            ("Dos tercios", "\u{e745}", [0., 0., 2. / 3., 1.]),
+            ("Arriba a la izquierda", "\u{e744}", [0., 0., 0.5, 0.5]),
+            ("Arriba a la derecha", "\u{e744}", [0.5, 0., 0.5, 0.5]),
+            ("Abajo a la izquierda", "\u{e744}", [0., 0.5, 0.5, 0.5]),
+            ("Abajo a la derecha", "\u{e744}", [0.5, 0.5, 0.5, 0.5]),
+            ("Al centro", "\u{e73f}", [0.15, 0.1, 0.7, 0.8]),
+        ];
+        let zones = zones
+            .into_iter()
+            .map(|(name, icon, area)| Item::new("", tr!(name), icon, Command::Place(area)));
+        rows.push(Item::sub(
+            "app.acomodar",
+            tr!("Acomodar"),
+            "\u{e9a6}",
+            zones.collect(),
+        ));
+        rows.push(Item::new(
+            "app.minimizar",
+            tr!("Minimizar"),
+            "\u{e921}",
+            Command::App(5),
+        ));
         let all = [
-            (5, tr!("Minimizar"), "\u{e921}"),
             (6, tr!("Maximizar"), "\u{e922}"),
             (7, tr!("Restaurar"), "\u{e923}"),
         ]
@@ -493,6 +756,13 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
                 targets,
             ))
         }
+    }
+    if let Some(w) = app.windows.first() {
+        let above = crate::shell::above(w.id);
+        let pin = Command::Above(!above);
+        rows.push(Item::check("app.encima", tr!("Siempre encima"), above, pin).at(1));
+        let alone = tr!("Minimizar las demás");
+        rows.push(Item::new("app.otras", alone, "\u{e921}", Command::Alone).at(1))
     }
     for (id, n, title, icon) in [
         ("app.nueva", 1, tr!("Nueva ventana"), "\u{e710}"),
@@ -541,6 +811,14 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
     }
     rows
 }
+fn power() -> Vec<Item> {
+    vec![
+        Item::new("", tr!("Suspender"), "\u{e708}", Command::Power(1)),
+        Item::new("", tr!("Reiniciar"), "\u{e777}", Command::Power(2))
+            .asking(tr!("¿Reiniciar?").into()),
+        Item::new("", tr!("Apagar"), "\u{e7e8}", Command::Power(3)).asking(tr!("¿Apagar?").into()),
+    ]
+}
 /// `profiles` son identificador, nombre y si es propio.
 pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
     let looks = profiles
@@ -561,12 +839,6 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
         .collect();
     let all = Action::Page(Page::Spaces);
     spaces.push(Item::run("", tr!("Ver y guardar…"), "\u{e74e}", all).at(1));
-    let power = vec![
-        Item::new("", tr!("Suspender"), "\u{e708}", Command::Power(1)),
-        Item::new("", tr!("Reiniciar"), "\u{e777}", Command::Power(2))
-            .asking(tr!("¿Reiniciar?").into()),
-        Item::new("", tr!("Apagar"), "\u{e7e8}", Command::Power(3)).asking(tr!("¿Apagar?").into()),
-    ];
     let link = |to: &str| Action::Launch(to.into());
     let project = link(crate::setup::PROJECT);
     let author = link(crate::setup::PROFILE);
@@ -589,6 +861,13 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
             Action::Page(Page::Launcher),
         ),
         Item::sub("flor.tareas", tr!("Tareas de Windows"), "\u{e770}", tasks),
+        Item::run(
+            "flor.asistente",
+            tr!("Asistente de IA"),
+            "\u{e99a}",
+            Action::Page(Page::Mind),
+        ),
+        dresses(c),
         Item::sub("flor.perfil", tr!("Perfil"), "\u{e790}", looks),
         Item::sub("flor.espacios", tr!("Espacios"), "\u{e737}", spaces),
         Item::run(
@@ -597,6 +876,30 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
             "\u{e80a}",
             Action::Settings(crate::panel::section::DESK),
         ),
+        Item::run(
+            "flor.fondos",
+            tr!("Fondos y escenas"),
+            "\u{eb9f}",
+            Action::Page(Page::Backgrounds),
+        ),
+        Item::run(
+            "flor.controles",
+            tr!("Centro de controles"),
+            "\u{e9e9}",
+            Action::Page(Page::Controls),
+        )
+        .at(1),
+        Item::run(
+            "flor.avisos",
+            tr!("Avisos"),
+            "\u{ea8f}",
+            Action::Page(Page::Notices),
+        )
+        .at(1),
+        Item::toggle("flor.oscuro", tr!("Modo oscuro"), Toggle::Dark, c)
+            .drawn("\u{e793}")
+            .at(1),
+        snip("flor.captura").at(1),
         Item::run(
             "flor.reposo",
             tr!("Vista de reposo"),
@@ -611,7 +914,7 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
             Command::Power(0),
         )
         .at(1),
-        Item::sub("flor.energia", tr!("Energía"), "\u{e7e8}", power).at(1),
+        Item::sub("flor.energia", tr!("Energía"), "\u{e7e8}", power()).at(1),
         Item::run(
             "flor.ajustes",
             tr!("Ajustes"),
@@ -656,13 +959,28 @@ pub fn bar_back(c: &Config, screen: &str) -> Vec<Item> {
             "\u{e70f}",
             Command::EditBar,
         ),
+        dresses(c).at(1),
+        Item::run(
+            "barra.escritorio",
+            tr!("Mostrar escritorio"),
+            "\u{e8fc}",
+            Action::System(System::Desktop),
+        )
+        .at(1),
+        Item::run(
+            "barra.tareas",
+            tr!("Administrador de tareas"),
+            "\u{e9d9}",
+            Action::System(System::TaskManager),
+        )
+        .at(1),
         Item::new(
             "barra.personalizar",
             tr!("Personalizar barra"),
             "\u{e713}",
             Command::Run(Action::Settings(crate::panel::section::BAR)),
         )
-        .at(1),
+        .at(2),
     ]
 }
 fn timers() -> Vec<Item> {
@@ -698,36 +1016,55 @@ pub fn clock(c: &Config, zones: &[(String, String)]) -> Vec<Item> {
         Item::check("", name, c.second_zone == *key, Command::Zone(key.clone()))
     }));
     vec![
-        Item::toggle("reloj.segundos", tr!("Segundos"), Toggle::Seconds, c),
+        Item::run(
+            "reloj.calendario",
+            tr!("Abrir el calendario"),
+            "\u{e787}",
+            Action::Agenda(crate::agenda::Do::Open(None)),
+        ),
+        Item::run(
+            "reloj.evento",
+            tr!("Nuevo evento"),
+            "\u{e710}",
+            Action::Agenda(crate::agenda::Do::New),
+        ),
+        Item::run(
+            "reloj.clima",
+            tr!("Clima"),
+            "\u{e706}",
+            Action::Page(Page::Weather),
+        ),
+        Item::toggle("reloj.segundos", tr!("Segundos"), Toggle::Seconds, c).at(1),
         Item::toggle(
             "reloj.formato",
             tr!("Formato de 12 horas"),
             Toggle::Clock12,
             c,
-        ),
-        Item::toggle("reloj.fecha", tr!("Fecha"), Toggle::Date, c),
-        Item::sub("reloj.zona", tr!("Segunda zona horaria"), "\u{e774}", list).at(1),
+        )
+        .at(1),
+        Item::toggle("reloj.fecha", tr!("Fecha"), Toggle::Date, c).at(1),
+        Item::sub("reloj.zona", tr!("Segunda zona horaria"), "\u{e774}", list).at(2),
         Item::sub(
             "reloj.temporizador",
             tr!("Temporizador"),
             "\u{e916}",
             timers(),
         )
-        .at(1),
+        .at(2),
         Item::sub(
             "reloj.despierto",
             tr!("Mantener despierto"),
             "\u{ec32}",
             awake(),
         )
-        .at(1),
+        .at(2),
         Item::run(
             "reloj.windows",
             tr!("Fecha y hora en Windows"),
             "\u{e823}",
             Action::Launch("ms-settings:dateandtime".into()),
         )
-        .at(2),
+        .at(3),
     ]
 }
 pub fn sound() -> Vec<Item> {
@@ -751,6 +1088,18 @@ pub fn sound() -> Vec<Item> {
             Action::Volume(0),
         ),
         Item::run(
+            "sonido.mezclador",
+            tr!("Volumen por aplicación"),
+            "\u{e9e9}",
+            Action::Page(Page::Mixer),
+        ),
+        Item::run(
+            "sonido.salidas",
+            tr!("Elegir salida y micrófono"),
+            "\u{e7f6}",
+            Action::Page(Page::Output),
+        ),
+        Item::run(
             "sonido.salida",
             tr!("Salida de audio en Windows"),
             "\u{e767}",
@@ -767,6 +1116,29 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
         Action::Page(Page::Media),
     )];
     if let Some(song) = state.select(c) {
+        let central = if song.playing {
+            (song.can.pause, tr!("Pausar"), "\u{e769}")
+        } else {
+            (song.can.play, tr!("Reproducir"), "\u{e768}")
+        };
+        let order = |make: fn(String) -> Order| Action::Player(make(song.id.clone()));
+        for (id, (can, title, icon), make) in [
+            (
+                "musica.anterior",
+                (song.can.previous, tr!("Canción anterior"), "\u{e892}"),
+                Order::Previous as fn(String) -> Order,
+            ),
+            ("musica.pausa", central, Order::Toggle),
+            (
+                "musica.siguiente",
+                (song.can.next, tr!("Canción siguiente"), "\u{e893}"),
+                Order::Next,
+            ),
+        ] {
+            if can {
+                rows.push(Item::run(id, title, icon, order(make)))
+            }
+        }
         let choose = |id: Option<String>| Command::Run(Action::Player(Order::Choose(id)));
         let mut choices = vec![Item::check(
             "",
@@ -834,6 +1206,146 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
     rows.push(Item::sub("musica.mostrar", tr!("Mostrar"), "\u{e7b3}", when).at(2));
     rows
 }
+pub fn net() -> Vec<Item> {
+    let windows = |to: &str| Action::Launch(format!("ms-settings:{to}"));
+    vec![
+        Item::run(
+            "red.lista",
+            tr!("Redes Wi-Fi"),
+            "\u{e701}",
+            Action::Page(Page::Network),
+        ),
+        Item::run(
+            "red.bluetooth",
+            "Bluetooth",
+            "\u{e702}",
+            Action::Page(Page::Bluetooth),
+        ),
+        Item::run(
+            "red.controles",
+            tr!("Centro de controles"),
+            "\u{e9e9}",
+            Action::Page(Page::Controls),
+        ),
+        Item::run(
+            "red.avion",
+            tr!("Modo avión en Windows"),
+            "\u{e709}",
+            windows("network-airplanemode"),
+        )
+        .at(1),
+        Item::run(
+            "red.vpn",
+            tr!("VPN en Windows"),
+            "\u{e705}",
+            windows("network-vpn"),
+        )
+        .at(1),
+        Item::run(
+            "red.windows",
+            tr!("Red en Windows"),
+            "\u{e839}",
+            windows("network-status"),
+        )
+        .at(1),
+    ]
+}
+pub fn battery() -> Vec<Item> {
+    let windows = |to: &str| Action::Launch(format!("ms-settings:{to}"));
+    vec![
+        Item::run(
+            "bateria.controles",
+            tr!("Centro de controles"),
+            "\u{e9e9}",
+            Action::Page(Page::Controls),
+        ),
+        Item::sub(
+            "bateria.despierto",
+            tr!("Mantener despierto"),
+            "\u{ec32}",
+            awake(),
+        ),
+        Item::sub("bateria.energia", tr!("Energía"), "\u{e7e8}", power()).at(1),
+        Item::run(
+            "bateria.ahorro",
+            tr!("Ahorro de energía en Windows"),
+            "\u{e863}",
+            windows("batterysaver"),
+        )
+        .at(1),
+        Item::run(
+            "bateria.windows",
+            tr!("Inicio y suspensión en Windows"),
+            "\u{e945}",
+            windows("powersleep"),
+        )
+        .at(1),
+    ]
+}
+pub fn load() -> Vec<Item> {
+    let windows = |to: &str| Action::Launch(format!("ms-settings:{to}"));
+    vec![
+        Item::run(
+            "carga.administrador",
+            tr!("Administrador de tareas"),
+            "\u{e9d9}",
+            Action::System(System::TaskManager),
+        ),
+        Item::run(
+            "carga.procesos",
+            tr!("Procesos"),
+            "\u{e9f5}",
+            Action::Page(Page::Processes),
+        ),
+        Item::run(
+            "carga.sistema",
+            tr!("Accesos del sistema"),
+            "\u{e770}",
+            Action::Page(Page::System),
+        ),
+        Item::run(
+            "carga.disco",
+            tr!("Almacenamiento en Windows"),
+            "\u{eda2}",
+            windows("storagesense"),
+        )
+        .at(1),
+        Item::run(
+            "carga.equipo",
+            tr!("Acerca del equipo en Windows"),
+            "\u{e977}",
+            windows("about"),
+        )
+        .at(1),
+    ]
+}
+/// Encabezado de ejemplo, para el editor y la vista previa.
+pub fn sample_head(kind: &str) -> Option<Item> {
+    let named = |title: &str, detail: &str, art| Some(Item::head(title, detail, art));
+    match kind {
+        "dock" => named(
+            tr!("Aplicación"),
+            &say!("{} ventanas", "{} windows", 2),
+            Art::App("veil:A".into()),
+        ),
+        "flower" => named("VEIL", tr!("Impulso"), Art::Logo),
+        "media" => {
+            let song = crate::media::sample();
+            let art = song.cover.map_or(Art::Glyph("\u{e8d6}"), Art::Cover);
+            named(&song.title, &song.artist, art)
+        }
+        "sound" => named(tr!("Sonido"), "64%", Art::Glyph("\u{e995}")),
+        "clock" => named("09:41", tr!("Reloj"), Art::Glyph("\u{e823}")),
+        "net" => named("Wi-Fi", tr!("Red"), Art::Glyph("\u{e701}")),
+        "battery" => named("82%", tr!("Batería"), Art::Glyph("\u{e83f}")),
+        "load" => named(
+            tr!("Sistema"),
+            &say!("Procesador 12% · Memoria 48%", "CPU 12% · Memory 48%"),
+            Art::Glyph("\u{e9d9}"),
+        ),
+        _ => None,
+    }
+}
 /// Contenido de ejemplo para el editor y la vista previa. Sin datos de la persona.
 pub fn sample(kind: &str, c: &Config) -> Vec<Item> {
     match kind {
@@ -866,6 +1378,9 @@ pub fn sample(kind: &str, c: &Config) -> Vec<Item> {
             media(c, &state)
         }
         "sound" => sound(),
+        "net" => net(),
+        "battery" => battery(),
+        "load" => load(),
         _ => clock(c, &[]),
     }
 }

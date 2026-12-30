@@ -1,0 +1,48 @@
+format = 1
+id = "nieve"
+name = "Refugio en la nieve"
+author = "VEIL"
+version = "1.0"
+permissions = []
+fps = 30
+
+[[option]]
+id = "momento"
+label = "Momento"
+kind = "choice"
+value = "hora"
+items = [
+    { value = "hora", label = "Según la hora" },
+    { value = "amanecer", label = "Amanecer" },
+    { value = "dia", label = "Día" },
+    { value = "atardecer", label = "Atardecer" },
+    { value = "noche", label = "Noche" },
+]
+
+[[option]]
+id = "nevada"
+label = "Nevada"
+kind = "range"
+max = 100
+step = 5
+value = 50
+
+[[option]]
+id = "viento"
+label = "Viento"
+kind = "range"
+max = 100
+step = 5
+value = 30
+
+[[option]]
+id = "aurora"
+label = "Aurora de noche"
+kind = "toggle"
+value = true
+
+[[option]]
+id = "refugio"
+label = "Cabaña"
+kind = "toggle"
+value = true

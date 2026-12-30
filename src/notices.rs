@@ -260,6 +260,7 @@ impl Ui {
             .and_then(|r| r.feeds.try_iter().last());
         let Some(feed) = feed else { return false };
         self.panel.notices = feed;
+        self.island_notices();
         if self.on_page(Page::Notices) {
             self.refit()
         }

@@ -56,6 +56,9 @@ fn guard() {
         }
     });
 }
+fn again() {
+    NOW.lock().unwrap().1 = Some(Instant::now())
+}
 fn mark(text: &str) {
     *NOW.lock().unwrap() = (text.into(), Some(Instant::now()))
 }
@@ -133,6 +136,8 @@ impl Ui {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
+                // Colgado es un mensaje que no termina, no una galería que se dibuja de a poco.
+                again();
             }
         }
     }
@@ -149,18 +154,21 @@ impl Ui {
         println!("Semilla {seed}");
         paths::calm();
         guard();
-        mark("arranque");
+        mark("arranque: fuentes");
         POINTER.set(Some((900, 500)));
         self.start_sources();
         self.sampler = Some(crate::monitor::Sampler::new(self.dock as isize));
         self.sync_player();
+        mark("arranque: controles");
         self.start_control();
+        mark("arranque: dock y barra");
         self.dock_in.set(true, false);
         self.layout();
         self.render();
         self.dock_icons.lazy(self.dock as isize);
         self.topbar();
         visible(self.dock, true);
+        mark("arranque: widgets");
         self.put_desk(&desk::KINDS.each_ref().map(|k| k.id)[..6]);
         unsafe {
             SetTimer(self.dock, 1, 2000, None);

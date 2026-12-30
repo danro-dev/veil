@@ -241,8 +241,7 @@ impl Ui {
         b.clear();
         let whole = [0, 0, WIDTH * peek.count as i32, HEIGHT];
         let radius = self.t.menu;
-        b.rect(0, 0, whole[2], whole[3], radius, self.t.panel);
-        b.frame(whole, radius, &self.t, 1.);
+        b.pane(whole, radius, self.t.panel, &self.t, 1.);
         for (i, w) in app
             .windows
             .iter()

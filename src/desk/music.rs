@@ -1,11 +1,27 @@
 //! Lo que suena, con sus controles.
-use super::*;
+use super::{
+    deck::{time, Deck},
+    *,
+};
 use crate::media::{Order, Session};
 use std::time::Instant;
 
-pub struct Music;
-fn time(v: f64) -> String {
-    format!("{}:{:02}", v as u64 / 60, v as u64 % 60)
+#[derive(Default)]
+pub struct Music(Deck);
+pub fn options() -> Vec<Opt> {
+    vec![
+        choice(
+            "design",
+            tr!("Diseño"),
+            &[
+                ("flat", tr!("Plano")),
+                ("vinyl", tr!("Tocadiscos")),
+                ("tape", tr!("Casete")),
+                ("cover", tr!("Tapa")),
+            ],
+        ),
+        stuff(),
+    ]
 }
 impl Music {
     fn cover(p: &Paper, s: &Session, area: Area) {
@@ -56,10 +72,23 @@ impl Music {
 }
 impl Widget for Music {
     fn every(&self, d: &Data) -> Option<Duration> {
-        let moving = d.song.is_some_and(|s| s.playing && s.length > 0.) && d.cells != [2, 1];
+        let playing = d.song.is_some_and(|s| s.playing);
+        if matches!(d.text("design"), "vinyl" | "tape") && d.moves() {
+            // Gira solo mientras suena y se ve. El brazo que baja pide algún cuadro más.
+            let ms = if self.0.moving() { 33 } else { 66 };
+            if playing || self.0.moving() {
+                return Some(Duration::from_millis(ms));
+            }
+        }
+        let moving = playing && d.song.is_some_and(|s| s.length > 0.) && d.cells != [2, 1];
         moving.then(|| Duration::from_secs(if d.calm { 60 } else { 5 }))
     }
     fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
+        let design = p.design(d);
+        if matches!(design, "vinyl" | "tape" | "cover") {
+            self.0.paint(p, d, design);
+            return Ok(());
+        }
         let (b, t, w, h) = (p.b, p.t, p.w, p.h);
         let Some(s) = d.song else {
             p.note(tr!("Nada en reproducción"), "\u{e8d6}");
@@ -102,5 +131,8 @@ impl Widget for Music {
             }
         }
         Ok(())
+    }
+    fn settle(&mut self) -> bool {
+        self.0.settle()
     }
 }

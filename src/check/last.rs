@@ -63,7 +63,12 @@ impl IUIAutomationNotificationEventHandler_Impl for Ear_Impl {
 fn client() -> IUIAutomation {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap()
+        let a: IUIAutomation2 =
+            CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap();
+        // De fábrica espera dos segundos: con el equipo cargado no alcanza, y no es lo que se mide.
+        a.SetConnectionTimeout(15_000).unwrap();
+        a.SetTransactionTimeout(15_000).unwrap();
+        a.cast().unwrap()
     }
 }
 fn root(a: &IUIAutomation, h: isize) -> IUIAutomationElement {
@@ -326,6 +331,12 @@ impl Ui {
             self.audit(&format!("{page:?}"), self.popup);
         }
         self.panel.section = section::LOOK;
+        for (i, name) in crate::panel::tab::NAMES.into_iter().enumerate() {
+            self.panel.tab = i;
+            self.open(Page::Settings);
+            self.audit(name, self.popup);
+        }
+        self.panel.tab = crate::panel::tab::GLASS;
         self.open(Page::Settings);
         // Interruptor, con el patrón y con lo que se lee después.
         let name = crate::catalog::Toggle::Motion.label();

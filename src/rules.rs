@@ -36,7 +36,7 @@ pub const WHEN: [(&str, &str, &str); 7] = [
     ("network", "Red", "Nombre de la red"),
     ("idle", "Sin tocar nada", "Minutos"),
 ];
-pub const THEN: [(&str, &str); 9] = [
+pub const THEN: [(&str, &str); 10] = [
     ("profile", "Cambiar perfil"),
     ("theme", "Cambiar tema"),
     ("space", "Abrir espacio"),
@@ -46,11 +46,12 @@ pub const THEN: [(&str, &str); 9] = [
     ("bar", "Ocultar barra"),
     ("notice", "Dar un aviso"),
     ("rest", "Reposo"),
+    ("hook", "Correr automatización"),
 ];
 impl Rule {
     /// Ocurre una vez: no hay nada que devolver cuando deja de cumplirse.
     fn once(&self) -> bool {
-        matches!(self.then.as_str(), "space" | "notice" | "rest") || self.point()
+        matches!(self.then.as_str(), "space" | "notice" | "rest" | "hook") || self.point()
     }
     /// Una hora sola, sin final.
     fn point(&self) -> bool {
@@ -522,6 +523,12 @@ impl Ui {
                 return self.tell("\u{e823}", text, None);
             }
             "rest" => return self.rest_open(),
+            "hook" => {
+                if c.hooks.list.iter().any(|f| f.id == r.target) {
+                    return self.hook(crate::hooks::Do::Run(r.target.clone()));
+                }
+                None
+            }
             _ => None,
         };
         let Some(what) = what else {

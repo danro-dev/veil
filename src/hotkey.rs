@@ -150,18 +150,23 @@ pub fn defaults() -> Map {
         ("vista.general".into(), default_binding()),
         ("veil.atajos".into(), "Ctrl+Alt+/".into()),
         (ENTER.into(), "Ctrl+Alt+F6".into()),
+        (ISLAND.into(), "Ctrl+Alt+I".into()),
     ]
     .into()
 }
 /// Entrar en la barra y el dock con el teclado.
 pub const ENTER: &str = "veil.entrar";
-/// Hasta la 0.15 no existía. Se agrega una vez, si la persona no usa la combinación en otra cosa;
-/// quien la quita deja la clave vacía.
+/// Abrir la isla.
+pub const ISLAND: &str = "isla.abrir";
+/// No existían desde el principio. Se agregan una vez, si la persona no usa la combinación en otra
+/// cosa; quien las quita deja la clave vacía.
 pub fn renew(map: &mut Map) {
-    let own = &defaults()[ENTER];
-    let taken = |v: &String| parse(v).is_ok_and(|v| Ok(v) == parse(own));
-    if !map.contains_key(ENTER) && !map.values().any(taken) {
-        map.insert(ENTER.into(), own.clone());
+    for id in [ENTER, ISLAND] {
+        let own = &defaults()[id];
+        let taken = |v: &String| parse(v).is_ok_and(|v| Ok(v) == parse(own));
+        if !map.contains_key(id) && !map.values().any(taken) {
+            map.insert(id.into(), own.clone());
+        }
     }
 }
 pub fn validate(map: &Map) -> Result<(), String> {

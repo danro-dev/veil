@@ -3,6 +3,7 @@ use crate::{
     draw::{Cache, Canvas},
     glass::{self, Shape},
     launcher::{Board, Kind, Tile, HEAD},
+    mind::mark,
     panel::{Action, Page},
     search::{Home, Mode, Row, Scope, Search, PREFIXES, SCOPES},
     shell::{Entry, WindowId},
@@ -376,9 +377,10 @@ impl Overview {
         let [w, h] = self.size;
         let f = self.frame();
         // A pantalla completa el resto de una división puede dejar un píxel afuera.
-        self.canvas.rect(0, 0, w + 1, h + 1, self.radius, t.panel);
-        if !self.full {
-            self.canvas.frame([0, 0, w, h], self.radius, t, 1.)
+        if self.full {
+            self.canvas.rect(0, 0, w + 1, h + 1, self.radius, t.panel)
+        } else {
+            self.canvas.pane([0, 0, w, h], self.radius, t.panel, t, 1.)
         }
         if self.search.home == Home::Windows {
             self.title(t)
@@ -487,7 +489,8 @@ impl Overview {
         };
         let empty = s.query.is_empty();
         let signs = empty && s.home == Home::Launcher && w >= 560;
-        let room = w - 85 - if signs { 6 * 34 } else { 0 };
+        let many = s.signs().count() as i32;
+        let room = w - 85 - if signs { many * 34 } else { 0 };
         let text = if empty { placeholder } else { &s.query };
         let size = if tall > 54 { 20 } else { 17 };
         let col = if empty { t.muted } else { t.fg };
@@ -500,8 +503,8 @@ impl Overview {
         }
         b.text(shown, [x + 60, y, room, tall], size, col, false, false);
         if signs {
-            for (i, (sign, ..)) in PREFIXES.into_iter().enumerate() {
-                let left = x + w - 10 - 34 * (6 - i as i32);
+            for (i, (sign, ..)) in s.signs().enumerate() {
+                let left = x + w - 10 - 34 * (many - i as i32);
                 let area = [left, y + (tall - 32) / 2, 32, 32];
                 let target = Target::Prefix(sign);
                 if self.hot(&target) {
@@ -668,6 +671,13 @@ impl Overview {
             y += 46;
             count = count.min(2)
         }
+        if s.reply().is_some() {
+            count = count.min(2);
+            let tall = f.height() - 2 * ROW - 6;
+            self.reply([f.x, y, f.w, tall], t);
+            y += tall + 6
+        }
+        let s = &self.search;
         let w = f.w - if side { SIDE } else { 0 };
         let emoji = s.mode().0 == Mode::Emoji;
         let rows: Vec<Row> = s.rows.iter().skip(offset).take(count).cloned().collect();
@@ -679,6 +689,50 @@ impl Overview {
             self.line(cache, area, &row, &target, emoji, t);
             self.hits.push((area, target))
         }
+    }
+    /// La respuesta del asistente, debajo de lo que se preguntó. Lo que no entra se lee en su página.
+    fn reply(&self, [x, y, w, h]: Area, t: &Theme) {
+        let (s, b) = (&self.search, &self.canvas);
+        let Some(r) = s.reply() else { return };
+        b.rect(x + 2, y + 2, w - 4, h - 4, t.inner, Self::soft(t));
+        let area = [x + 20, y + 14, w - 40, h - 28];
+        if let Some(why) = r.error.as_ref().filter(|_| r.text.is_empty()) {
+            b.glyph("\u{e783}", [x + 14, y + 12, 30, 24], 17, t.alert);
+            return b.paragraph(why, [x + 52, y + 14, w - 72, h - 28], 5, 15, t.fg);
+        }
+        if r.text.trim().is_empty() {
+            b.glyph(crate::mind::GLYPH, [x + 14, y + 12, 30, 24], 17, t.accent);
+            let text = tr!("Pensando…");
+            return b.text(
+                text,
+                [x + 52, y + 12, w - 72, 24],
+                15,
+                t.muted,
+                false,
+                false,
+            );
+        }
+        // Con esto alcanza para llenar la vista más alta.
+        let end = r
+            .text
+            .char_indices()
+            .nth(4000)
+            .map_or(r.text.len(), |c| c.0);
+        let mut known = HashMap::new();
+        let mut measure = |s: &str, f: mark::Face, n: i32| {
+            *known
+                .entry((s.to_owned(), f, n))
+                .or_insert_with(|| b.advance_in(s, n, f))
+        };
+        let laid = mark::lay(&mark::read(&r.text[..end]), area[2], &mut measure);
+        let going = s.answering && end == r.text.len();
+        // Solo renglones enteros: uno cortado al medio parece un error de dibujo.
+        let ends = laid.rows.iter().map(|r| r.y + r.tall);
+        let fits = ends.take_while(|e| *e <= area[3]).last().unwrap_or(0);
+        let room = [area[1], area[1] + fits];
+        b.clip([x + 2, y + 2, w - 4, h - 4]);
+        crate::panel::written(b, t, &laid, area, room, &mut measure, going);
+        b.unclip()
     }
     fn line(
         &self,
@@ -946,6 +1000,7 @@ impl Overview {
             ),
             Mode::Calc => (tr!("Calculadora"), hint("=")),
             Mode::Web => (tr!("Buscar en la web"), hint("?")),
+            Mode::Mind => (tr!("Preguntarle al asistente"), hint(crate::search::ASK)),
             Mode::Emoji if text.is_empty() => (tr!("Emojis y símbolos"), hint(":")),
             Mode::Clips if text.is_empty() => (
                 tr!("Todavía no copiaste ningún texto"),
@@ -989,6 +1044,7 @@ impl Overview {
             Some(Action::Copy(_) | Action::Paste(_)) => tr!("Enter copia"),
             Some(Action::Focus(_)) => tr!("Enter cambia a la ventana"),
             Some(Action::Web(_)) => tr!("Enter busca"),
+            Some(Action::Mind(crate::mind::Do::Ask(_))) => tr!("Enter pregunta"),
             Some(_) => tr!("Enter abre"),
         };
         let more = match (s.home, does) {
@@ -1013,7 +1069,7 @@ impl Overview {
             return b.text(text, area, 13, t.muted, false, false);
         }
         let mut left = x;
-        for (sign, name, _) in PREFIXES {
+        for (sign, name, _) in s.signs() {
             let name = tr!(name);
             let wide = b.measure(sign, 14, true) + b.measure(name, 13, false) + 10;
             let area = [left, y + 8, wide, 32];

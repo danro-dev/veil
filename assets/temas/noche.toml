@@ -7,6 +7,7 @@ background = "#14161f"
 text = "#f4f5fb"
 accent = "#a5c5f5"
 alert = "#ff9a98"
+second = "#c3a8f5"
 
 [shape]
 radius = 22
@@ -17,3 +18,13 @@ border_alpha = 0.2
 shadow = 0.35
 glass = true
 tint = 0.62
+material = "glass"
+shine = 0.6
+saturation = 1.4
+
+[icons]
+style = "original"
+shape = "squircle"
+color = "icon"
+scale = 0.74
+signs = false

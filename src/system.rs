@@ -380,6 +380,23 @@ fn other_zones() {
 }
 pub fn now() -> SYSTEMTIME {
     let mut t = SYSTEMTIME::default();
+    #[cfg(debug_assertions)]
+    if let Some(at) = crate::ambient::held() {
+        use windows_sys::Win32::System::Time::{
+            FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime,
+        };
+        let ticks = (at + 11_644_473_600) as u64 * 10_000_000;
+        let file = windows_sys::Win32::Foundation::FILETIME {
+            dwLowDateTime: ticks as u32,
+            dwHighDateTime: (ticks >> 32) as u32,
+        };
+        unsafe {
+            FileTimeToSystemTime(&file, &mut t);
+            let utc = t;
+            SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut t);
+        }
+        return t;
+    }
     unsafe { GetLocalTime(&mut t) }
     t
 }

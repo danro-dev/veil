@@ -1,18 +1,23 @@
 format = 1
 name = "Kawaii · Sakura"
 author = "VEIL"
-
-[light]
-background = "#fff1f7"
-text = "#40213f"
-accent = "#9d2865"
-alert = "#a11d37"
+ornament = "petals"
 
 [dark]
 background = "#291e33"
 text = "#fff0f8"
 accent = "#ffadd5"
 alert = "#ffaea1"
+second = "#d6b6ff"
+gradient = ["#35233d", "#241b33"]
+
+[light]
+background = "#fff1f7"
+text = "#361c36"
+accent = "#9d2865"
+alert = "#a11d37"
+second = "#7b4bb0"
+gradient = ["#fff6fa", "#fde4f0"]
 
 [shape]
 radius = 26
@@ -23,3 +28,13 @@ border_alpha = 0.28
 shadow = 0.22
 glass = true
 tint = 0.78
+material = "glass"
+shine = 0.7
+saturation = 1.4
+
+[icons]
+style = "pastel"
+shape = "flower"
+color = "theme"
+scale = 0.66
+signs = true

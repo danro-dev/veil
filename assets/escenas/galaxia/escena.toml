@@ -1,0 +1,43 @@
+format = 1
+id = "galaxia"
+name = "Galaxia"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse", "theme"]
+fps = 30
+
+[[option]]
+id = "color"
+label = "Color"
+kind = "choice"
+value = "natural"
+items = [
+    { value = "natural", label = "Color real" },
+    { value = "rosa", label = "Rosa" },
+    { value = "esmeralda", label = "Esmeralda" },
+    { value = "tema", label = "Tema" },
+]
+
+[[option]]
+id = "giro"
+label = "Giro"
+kind = "range"
+max = 100
+step = 5
+value = 40
+
+[[option]]
+id = "vista"
+label = "Inclinación"
+kind = "range"
+max = 100
+step = 5
+value = 60
+
+[[option]]
+id = "estrellas"
+label = "Estrellas"
+kind = "range"
+max = 100
+step = 5
+value = 60

@@ -1,0 +1,40 @@
+format = 1
+name = "Fucsia"
+author = "VEIL"
+ornament = "hearts"
+
+[dark]
+background = "#3a0a2a"
+text = "#fff0f9"
+accent = "#ff9cd4"
+alert = "#ffb29c"
+second = "#ffc2ea"
+gradient = ["#5c0f42", "#2a0722"]
+
+[light]
+background = "#ffe9f5"
+text = "#3b0728"
+accent = "#970059"
+alert = "#961717"
+second = "#d1127f"
+gradient = ["#fff3fa", "#ffcbe8"]
+
+[shape]
+radius = 32
+panel_radius = 28
+border = 1.5
+border_color = "accent"
+border_alpha = 0.4
+shadow = 0.3
+glass = true
+tint = 0.76
+material = "glass"
+shine = 0.9
+saturation = 1.5
+
+[icons]
+style = "clay"
+shape = "heart"
+color = "accent"
+scale = 0.62
+signs = true

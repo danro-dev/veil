@@ -1,0 +1,42 @@
+format = 1
+id = "luciernagas"
+name = "Luciérnagas"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse"]
+fps = 30
+
+[[option]]
+id = "color"
+label = "Bosque"
+kind = "choice"
+value = "luna"
+items = [
+    { value = "luna", label = "Luna" },
+    { value = "musgo", label = "Musgo" },
+    { value = "hechizo", label = "Hechizo" },
+    { value = "brasa", label = "Brasa" },
+]
+
+[[option]]
+id = "cantidad"
+label = "Luciérnagas"
+kind = "range"
+min = 10
+max = 120
+step = 10
+value = 60
+
+[[option]]
+id = "niebla"
+label = "Niebla"
+kind = "range"
+max = 100
+step = 5
+value = 55
+
+[[option]]
+id = "seguir"
+label = "Se acercan al puntero"
+kind = "toggle"
+value = true

@@ -1,6 +1,6 @@
 //! La escena del escritorio vista desde VEIL: cuándo se abre, cuándo se detiene y qué se le cuenta.
 //! La página vive en `veil-scene.exe`; acá solo hay mensajes. El hilo de ventanas no espera.
-use crate::{ambient, events, job, paths, scene};
+use crate::{ambient, events, films, job, paths, scene};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -29,14 +29,23 @@ const HEAVY: f32 = 15.;
 const LONG: Duration = Duration::from_secs(30);
 /// Código con el que `veil-scene` avisa que el escritorio cerró su ventana.
 const NO_DESK: i32 = 6;
+/// Y estos, que no hay video que mostrar o que Windows no trae con qué.
+const NOTHING: i32 = 8;
+const NO_PLAYER: i32 = 9;
+/// La escena de fábrica que reproduce videos sin navegador.
+pub const VIDEO: &str = "video";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Scenes {
     /// Identificador de la escena encendida, o vacío.
     pub active: String,
+    /// Carpetas cuyos videos se pasan de a uno. Vacío es solo el video elegido.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub playlist: String,
+    /// Carpetas de videos que agregó la persona.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub videos: Vec<String>,
     /// Con batería: `pause`, `slow` o `run`.
     pub battery: String,
     /// `ask` hasta que la persona lo pruebe, `icons` o `bottom`.
@@ -54,6 +63,7 @@ impl Default for Scenes {
         Self {
             active: String::new(),
             playlist: String::new(),
+            videos: vec![],
             battery: "pause".into(),
             place: "ask".into(),
             clicks: false,
@@ -70,7 +80,12 @@ impl Scenes {
             && matches!(self.battery.as_str(), "pause" | "slow" | "run")
             && matches!(self.place.as_str(), "ask" | "icons" | "bottom")
             && self.options.len() <= 200
+            && self.videos.len() <= 40
             && self.options.keys().all(|id| scene::name(id))
+    }
+    /// Hay un video de fondo, uno solo o una tanda.
+    pub fn film(&self) -> bool {
+        self.active == VIDEO
     }
     /// Lo elegido para una opción, o lo que trae la escena.
     pub fn value(&self, id: &str, o: &scene::Opt) -> toml::Value {
@@ -93,7 +108,7 @@ macro_rules! factory {
         ),)*];
     };
 }
-factory! { "aurora" "constelacion" "lluvia" "reloj" "vinilo" "ondas" "profundidad" "video" }
+factory! { "aurora" "constelacion" "lluvia" "reloj" "vinilo" "ondas" "profundidad" "vidrio" "sakura" "cielo" "mar" "galaxia" "neon" "ventana" "nubes" "luciernagas" "nieve" "seda" "ascii" "video" }
 pub fn factory(id: &str) -> bool {
     FACTORY.iter().any(|f| f.0 == id)
 }
@@ -250,11 +265,11 @@ impl Judge {
         let resting = s.battery && battery == "pause";
         let mut hidden = resting || !s.covered.is_empty() && s.covered.iter().all(|c| *c);
         let closed = if s.full {
-            Some(tr!("Cerrada mientras hay algo a pantalla completa"))
+            Some(tr!("En pausa mientras hay algo a pantalla completa"))
         } else if s.saver {
-            Some(tr!("Cerrada por el ahorro de energía"))
+            Some(tr!("En pausa por el ahorro de energía"))
         } else if s.remote {
-            Some(tr!("Cerrada en una sesión remota"))
+            Some(tr!("En pausa en una sesión remota"))
         } else {
             None
         };
@@ -270,9 +285,9 @@ impl Judge {
         }
         if since.is_some_and(|t| now.duration_since(t) > HIDDEN) {
             return Want::Closed(if resting {
-                tr!("Cerrada con batería")
+                tr!("En pausa con batería")
             } else {
-                tr!("Cerrada mientras no se ve")
+                tr!("En pausa mientras no se ve")
             });
         }
         Want::Open {
@@ -327,12 +342,75 @@ pub struct Use {
     pub gpu: f32,
     pub memory: u64,
 }
+/// El video que se ve ahora, según quien lo reproduce.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Clip {
+    pub file: String,
+    /// Lugar en la tanda, desde uno, y cuántos son.
+    pub place: usize,
+    pub of: usize,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Ready(u32),
     Line(String),
     Used(Use),
+    Clip(Clip),
+    /// Un video que no se pudo ver y por qué.
+    Skip(String, String),
     Ended(i32),
+}
+/// Por dónde iba el video: al reabrir sigue ahí. Lo escribe el hilo que lee, sin despertar a nadie.
+type Mark = Arc<Mutex<Option<(String, f64)>>>;
+fn mark_file() -> PathBuf {
+    paths::root().join("cache/video.txt")
+}
+/// Lo anotado la última vez que VEIL estuvo abierto.
+fn recall() -> Option<(String, f64)> {
+    let text = std::fs::read_to_string(mark_file()).ok()?;
+    let (second, file) = text.split_once('\n')?;
+    let second: f64 = second.parse().ok()?;
+    second.is_finite().then(|| (file.to_owned(), second))
+}
+/// Lo que cuenta el reproductor de video. Lo demás no le interesa a nadie.
+fn told(line: &str, mark: Option<&Mark>) -> Option<Event> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    let file = || v["archivo"].as_str().unwrap_or("").to_owned();
+    let count = |key: &str| v[key].as_u64().unwrap_or(0) as usize;
+    let set = |at| {
+        if let Some(mut m) = mark.and_then(|m| m.lock().ok()) {
+            *m = Some((file(), at))
+        }
+    };
+    match v["kind"].as_str()? {
+        "avance" => {
+            set(v["segundo"].as_f64().unwrap_or(0.));
+            None
+        }
+        "video" => {
+            set(0.);
+            Some(Event::Clip(Clip {
+                file: file(),
+                place: count("puesto"),
+                of: count("de"),
+            }))
+        }
+        "salto" => Some(Event::Skip(
+            file(),
+            v["por"].as_str().unwrap_or("").to_owned(),
+        )),
+        _ => None,
+    }
+}
+/// Por qué no se vio un video, para seguir la frase «Salteé «x»: …».
+pub fn reason(code: &str) -> &'static str {
+    match code {
+        "falta" => tr!("ya no está en su lugar"),
+        "permiso" => tr!("Windows no deja leerlo"),
+        "codec" => tr!("a Windows le falta el códec, que se baja de Microsoft Store"),
+        "mudo" => tr!("trae sonido pero no imagen"),
+        _ => tr!("está dañado o a medio bajar"),
+    }
 }
 /// Cómo se abre una escena. Si algo de esto cambia, hay que abrirla de nuevo.
 #[derive(Clone, Debug, PartialEq)]
@@ -468,7 +546,7 @@ pub struct Host {
 }
 impl Host {
     /// `before` es el hilo del anterior: comparten la carpeta del navegador y no pueden convivir.
-    fn open(spec: Spec, dock: isize, before: Option<JoinHandle<()>>) -> Self {
+    fn open(spec: Spec, dock: isize, before: Option<JoinHandle<()>>, mark: Option<Mark>) -> Self {
         let (send, orders) = channel::<String>();
         let (tx, events) = channel();
         let own = spec.clone();
@@ -480,7 +558,7 @@ impl Host {
                 let _ = tx.send(e);
                 events::ready(dock)
             };
-            let code = run(&own, orders, &tx, &tell).unwrap_or_else(|e| {
+            let code = run(&own, orders, &tx, &tell, mark).unwrap_or_else(|e| {
                 tell(&tx, Event::Line(e));
                 -1
             });
@@ -509,6 +587,7 @@ fn run(
     orders: Receiver<String>,
     tx: &Sender<Event>,
     tell: &(impl Fn(&Sender<Event>, Event) + Clone + Send + 'static),
+    mark: Option<Mark>,
 ) -> Result<i32, String> {
     let exe = program().ok_or(tr!("Falta veil-scene.exe junto a veil.exe"))?;
     let data = paths::root().join("cache/webview");
@@ -535,29 +614,44 @@ fn run(
     let mut input = child.stdin.take().ok_or(tr!("Sin entrada"))?;
     let output = child.stdout.take().ok_or(tr!("Sin salida"))?;
     let closed = Arc::new(Mutex::new(None::<Instant>));
-    let mark = closed.clone();
+    let shut = closed.clone();
+    // El anterior ya terminó: lo último que anotó es de verdad lo último.
+    let from = mark.as_ref().and_then(|m| m.lock().ok()?.clone());
+    let from = from.map(|(file, second)| {
+        let file = scene::json(&file);
+        format!(r#"{{"kind":"seguir","archivo":{file},"segundo":{second}}}"#)
+    });
     std::thread::spawn(move || {
-        for text in orders {
+        for text in from.into_iter().chain(orders) {
             if writeln!(input, "{text}").is_err() {
                 break;
             }
         }
-        if let Ok(mut m) = mark.lock() {
+        if let Ok(mut m) = shut.lock() {
             *m = Some(Instant::now())
         }
     });
     let (lines, say) = (tx.clone(), tell.clone());
+    let video = spec.id == VIDEO;
     std::thread::spawn(move || {
         for line in BufReader::new(output).lines().map_while(Result::ok) {
             let ready = line.contains(r#""kind":"lista""#);
-            say(
-                &lines,
-                if ready {
-                    Event::Ready(start.elapsed().as_millis() as u32)
-                } else {
-                    Event::Line(line)
-                },
-            )
+            let event = if ready {
+                Event::Ready(start.elapsed().as_millis() as u32)
+            } else if video && line.starts_with('{') {
+                match told(&line, mark.as_ref()) {
+                    Some(event) => event,
+                    None => continue,
+                }
+            } else {
+                Event::Line(line)
+            };
+            say(&lines, event)
+        }
+        // Queda anotado para la próxima vez que se abra VEIL.
+        let last = mark.as_ref().and_then(|m| m.lock().ok()?.clone());
+        if let Some((file, second)) = last {
+            let _ = std::fs::write(mark_file(), format!("{second}\n{file}"));
         }
     });
     let mut gpu = None;
@@ -642,6 +736,10 @@ pub struct Stage {
     paused: Vec<bool>,
     /// Prueba debajo de los iconos: qué escena y desde cuándo.
     pub trial: Option<(String, Instant)>,
+    /// El video que se ve y los que no se pudieron ver, con el motivo.
+    pub clip: Option<Clip>,
+    pub skips: BTreeMap<String, String>,
+    mark: Option<Mark>,
     retry: Option<Instant>,
     looked: Option<Instant>,
 }
@@ -665,7 +763,14 @@ impl Stage {
     pub fn forgive(&mut self) {
         self.broken = None;
         self.crashes.clear();
+        self.skips.clear();
         self.retry = None
+    }
+    /// Pasa al video que sigue.
+    pub fn next(&self) {
+        if let Some(h) = self.desk.as_ref().filter(|h| h.spec.id == VIDEO) {
+            h.say(r#"{"kind":"siguiente"}"#)
+        }
     }
     /// Segundos que quedan para aceptar la prueba.
     pub fn left(&self) -> Option<u64> {
@@ -680,6 +785,7 @@ impl Stage {
     }
     pub fn close(&mut self, why: &str) {
         self.why = why.into();
+        self.clip = None;
         if let Some(h) = self.desk.take() {
             self.shut(h)
         }
@@ -687,7 +793,14 @@ impl Stage {
     /// Abre un proceso y le cuenta cómo está todo ahora.
     fn start(&mut self, spec: Spec, options: Vec<String>) -> Host {
         let before = self.closing.remove(&spec.folder);
-        let host = Host::open(spec, self.dock, before);
+        // La ventana suelta empieza siempre del principio.
+        let mark = (spec.id == VIDEO && spec.place != "window").then(|| {
+            let mark = self
+                .mark
+                .get_or_insert_with(|| Arc::new(Mutex::new(recall())));
+            mark.clone()
+        });
+        let host = Host::open(spec, self.dock, before, mark);
         let art = format!(r#","portada":{}}}"#, scene::json(&self.talk.art.1));
         for (key, text) in &self.talk.last {
             host.say(match key.as_str() {
@@ -800,9 +913,21 @@ impl Stage {
                         ms as f32 / 1000.
                     )
                 }
+                Event::Clip(clip) => {
+                    self.skips.remove(&clip.file);
+                    self.clip = Some(clip)
+                }
+                Event::Skip(file, why) => {
+                    // Una vez por archivo: en cada vuelta sería un aviso repetido.
+                    if self.skips.insert(file.clone(), why.clone()).is_none() {
+                        let (name, why) = (films::name(&file), reason(&why));
+                        notice = Some(say!("Salteé «{name}»: {why}", "Skipped “{name}”: {why}"))
+                    }
+                }
                 Event::Used(u) => {
                     self.used.insert(id.clone(), u);
-                    if u.gpu > HEAVY {
+                    // Un video lo decodifica una parte aparte de la placa, y no tiene cuadros que bajar.
+                    if u.gpu > HEAVY && id != VIDEO {
                         let since = *self.heavy.get_or_insert_with(Instant::now);
                         if since.elapsed() > LONG && !self.slow {
                             notice = Some(say!(
@@ -823,6 +948,25 @@ impl Stage {
                 Event::Ended(code) => {
                     self.close("");
                     self.retry = Some(Instant::now() + Duration::from_secs(2));
+                    let end = match code {
+                        NOTHING if self.skips.is_empty() => {
+                            Some(tr!("No hay videos en esa carpeta: queda tu fondo de siempre"))
+                        }
+                        NOTHING if self.skips.len() == 1 => {
+                            // Recién se avisó cuál y por qué.
+                            Some(tr!("No se pudo ver: queda tu fondo de siempre"))
+                        }
+                        NOTHING => {
+                            Some(tr!("Ningún video se pudo ver: queda tu fondo de siempre"))
+                        }
+                        NO_PLAYER => Some(tr!("A Windows le falta el paquete de características multimedia, en Características opcionales")),
+                        _ => None,
+                    };
+                    if let Some(end) = end {
+                        self.broken = Some(id);
+                        self.why = end.into();
+                        return (true, notice.or(Some(end.into())));
+                    }
                     // Explorer se reinició: no es culpa de la escena.
                     if code == NO_DESK {
                         return (true, None);
@@ -904,10 +1048,12 @@ impl Stage {
             h.say(whole.clone())
         }
     }
-    /// La rotación solo afecta al escritorio, nunca a la ventana de prueba.
-    pub fn video(&self, path: &str) {
-        if let Some(h) = self.desk.as_ref().filter(|h| h.spec.id == "video") {
-            h.say(option("archivo", &path.into()))
+    /// Las carpetas de la tanda cambiaron.
+    pub fn tape(&self, c: &Scenes) {
+        for h in self.desk.iter().chain(&self.window) {
+            if h.spec.id == VIDEO {
+                h.say(tape(c))
+            }
         }
     }
     /// Una opción cambió: se ve en el acto, esté donde esté la escena.
@@ -934,10 +1080,21 @@ pub fn option(id: &str, v: &toml::Value) -> String {
         value(v)
     )
 }
+fn tape(c: &Scenes) -> String {
+    let list: Vec<_> = films::folders(&c.playlist)
+        .into_iter()
+        .map(scene::json)
+        .collect();
+    format!(r#"{{"kind":"carpetas","rutas":[{}]}}"#, list.join(","))
+}
 /// Todas las opciones de una escena, con lo elegido por la persona.
 pub fn options(c: &Scenes, s: &scene::Scene) -> Vec<String> {
     let list = s.options.iter();
-    list.map(|o| option(&o.id, &c.value(&s.id, o))).collect()
+    let mut out: Vec<_> = list.map(|o| option(&o.id, &c.value(&s.id, o))).collect();
+    if s.id == VIDEO {
+        out.push(tape(c))
+    }
+    out
 }
 /// La portada como dato local, para que la página no necesite ningún archivo.
 fn picture(pixels: &[u8]) -> Option<String> {
@@ -1118,12 +1275,42 @@ mod tests {
                 let clean = page.replace("http://www.w3.org/2000/svg", "");
                 assert!(!clean.contains(word), "{id}: {word}");
             }
-            assert!(page.contains("veil.quieto") || *id == "reloj", "{id}");
+            // El video no usa su página: lo muestra `veil-scene` sin navegador.
+            let still = ["reloj", VIDEO].contains(id) || page.contains("veil.quieto");
+            assert!(still, "{id}");
         }
         let c = Scenes::default();
         let rain = scene::Scene::read(&dir.join("lluvia")).unwrap();
         assert_eq!(c.value("lluvia", &rain.options[1]).as_float(), Some(55.));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn what_the_player_tells() {
+        let mark = Mark::default();
+        let say = |text: &str| told(text, Some(&mark));
+        let clip =
+            say(r#"{"kind":"video","archivo":"C:\\v\\a.mp4","puesto":2,"de":5,"segundos":9}"#);
+        let Some(Event::Clip(clip)) = clip else {
+            panic!("{clip:?}")
+        };
+        assert_eq!(
+            (clip.file.as_str(), clip.place, clip.of),
+            (r"C:\v\a.mp4", 2, 5)
+        );
+        // Por dónde va se anota sin molestar a nadie.
+        assert!(say(r#"{"kind":"avance","archivo":"C:\\v\\a.mp4","segundo":3.25}"#).is_none());
+        assert_eq!(*mark.lock().unwrap(), Some((r"C:\v\a.mp4".into(), 3.25)));
+        let skip = say(r#"{"kind":"salto","archivo":"C:\\v\\b.mkv","por":"codec"}"#);
+        assert_eq!(
+            skip,
+            Some(Event::Skip(r"C:\v\b.mkv".into(), "codec".into()))
+        );
+        for odd in ["{", "{}", "[1]", r#"{"kind":7}"#, r#"{"kind":"otra"}"#] {
+            assert!(say(odd).is_none(), "{odd}");
+        }
+        let codes = ["falta", "permiso", "codec", "mudo", "roto"];
+        let all: std::collections::HashSet<_> = codes.map(reason).into();
+        assert_eq!(all.len(), codes.len());
     }
     #[test]
     fn new_scenes_from_the_template() {

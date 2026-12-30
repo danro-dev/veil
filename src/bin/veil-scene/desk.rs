@@ -105,6 +105,18 @@ pub fn put(h: HWND, place: Place, [x, y, w, height]: [i32; 4]) -> bool {
         }
     }
 }
+/// En un `WM_WINDOWPOSCHANGING`: ninguna ventana la levanta, vive al fondo.
+///
+/// # Safety
+/// `l` tiene que ser el de ese mensaje.
+pub unsafe fn pin(place: Place, l: LPARAM) {
+    let after = match place {
+        Place::Bottom => HWND_BOTTOM,
+        Place::Under(above) => HWND(above as *mut _),
+        _ => return,
+    };
+    (*(l.0 as *mut WINDOWPOS)).hwndInsertAfter = after
+}
 /// Si bajo este punto está el escritorio y no una ventana.
 pub fn bare(p: POINT) -> bool {
     let h = unsafe { WindowFromPoint(p) };

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Cielo vivo</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#2a5fa8}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="noise" type="x">#version 300 es
+precision highp float;
+uniform float layer; out vec4 color;
+vec3 hash(vec3 p, float n){ p = mod(p, n); p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+// Los dos ruidos cierran sobre sí mismos: la textura se repite sin costura.
+float cells(vec3 p, float n){
+  p *= n; vec3 i = floor(p), f = p - i; float d = 1.;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 o = vec3(x, y, z), v = o + hash(i + o, n) - f; d = min(d, dot(v, v)); }
+  return 1. - sqrt(d);
+}
+float value(vec3 p, float n){
+  p *= n; vec3 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6. - 15.) + 10.);
+  vec2 e = vec2(0, 1);
+  #define H(o) hash(i + o, n).x
+  return mix(mix(mix(H(e.xxx), H(e.yxx), f.x), mix(H(e.xyx), H(e.yyx), f.x), f.y), mix(mix(H(e.xxy), H(e.yxy), f.x), mix(H(e.xyy), H(e.yyy), f.x), f.y), f.z);
+}
+void main(){
+  vec3 p = vec3(gl_FragCoord.xy, layer + .5) / 64.;
+  float soft = value(p, 4.) * .5 + value(p, 8.) * .27 + value(p, 16.) * .15 + value(p, 32.) * .08;
+  float puff = cells(p, 4.) * .58 + cells(p, 9.) * .28 + cells(p, 17.) * .14;
+  float fine = cells(p, 8.) * .6 + cells(p, 16.) * .4;
+  color = vec4(clamp(puff * .82 + (soft - .5) * .9 + .08, 0., 1.), fine, soft, value(p, 6.));
+}
+</script>
+<script id="cloud" type="x">#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform sampler3D grain; uniform sampler2D before; uniform vec2 size; uniform vec3 toward, sunlight, above, below, haze;
+const float HORIZON = .34;
+uniform float wide, cover, drift, turn, keep; uniform vec2 shake;
+out vec4 color;
+// Se mira desde la altura de las copas: abajo, un mar de nubes; arriba, cielo limpio.
+const float EYE = 1.62, ROOF = 2.1;
+float dense(vec3 p, float near){
+  if (p.y < 0. || p.y > ROOF) return 0.;
+  vec3 q = p; q.x += drift; q.z += drift * .25;
+  float map = textureLod(grain, vec3(q.xz * .058, .31), 0.).b * .72 + textureLod(grain, vec3(q.xz * .17, .67), 0.).b * .28;
+  // El mar llega parejo hasta cierta altura; cada tanto se levanta una torre.
+  float crest = mix(.3, .86, cover) + smoothstep(.5, .74, map + cover * .1 - .05) * 1.25 * (.3 + cover * .7) + (map - .5) * .7;
+  float d = textureLod(grain, q * vec3(.31, .34, .31), 0.).r * 1.15 - .55 + (crest - p.y) * 1.15;
+  d = min(d, .55 + cover * .5);
+  if (d <= 0.) return 0.;
+  if (near > 0. && d < .7) {
+    float a = textureLod(grain, q * .9 + vec3(0, -drift * .1, 0), 0.).g, b = textureLod(grain, q * 2.2 + vec3(.3, -drift * .2, 0), 0.).g;
+    // Un tercer grano, solo de cerca: a lo lejos no se vería.
+    float e = near > .2 ? textureLod(grain, q * 5.1 + vec3(0, -drift * .3, .5), 0.).g * near : .4 * near;
+    d -= (a * .42 + b * .22 + e * .12) * (1. - d * 1.42);
+  }
+  return clamp(d * 3.6, 0., 1.);
+}
+float phase(float c, float g){ return (1. - g * g) / pow(1. + g * g - 2. * g * c, 1.5) * .25; }
+void main(){
+  vec2 uv = gl_FragCoord.xy / size;
+  vec2 spot = uv + shake / size;
+  vec3 ray = normalize(vec3((spot.x - .5) * wide * .92, (spot.y - HORIZON) * .92, 1.));
+  float jump = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + turn);
+  vec4 sum = vec4(0, 0, 0, 1);
+  float c = dot(ray, toward), lobe = mix(phase(c, -.15), phase(c, .66), .5) * 1.9 + .72;
+  float t = .9, end = ray.y > 0. ? min(24., (ROOF - EYE) / ray.y) : 24.;
+  for (int i = 0; i < 40; i++) {
+    // De cerca se avanza corto; de lejos, el paso crece con la distancia.
+    float gap = .055 + t * .083;
+    vec3 p = vec3(0, EYE, 0) + ray * (t + gap * jump);
+    if (t > end || p.y < 0.) break;
+    float d = dense(p, .001 + exp(-t * .32));
+    if (d > .004) {
+      float deep = 0., stepped = .06;
+      vec3 q = p;
+      for (int k = 0; k < 4; k++) { q += toward * stepped; deep += dense(q, 0.) * stepped; stepped *= 1.8; }
+      // La luz se apaga al entrar; una segunda caída más lenta imita los rebotes de adentro.
+      float lit = (exp(-deep * 10.) + exp(-deep * 2.1) * .26) * (1. - exp(-d * 10.) * .4), h = clamp(p.y / 1.3, 0., 1.);
+      vec3 l = sunlight * lit * lobe * 1.75 + mix(below, above, .1 + .9 * h) * (.5 + .55 * h);
+      // Lo muy brillante se aplana sin quemarse.
+      l = 1. - exp(-l * 1.35);
+      l = mix(haze, l, exp(-t * t * .0062));
+      float thru = exp(-d * gap * 8.5);
+      sum.rgb += sum.a * (1. - thru) * l; sum.a *= thru;
+      if (sum.a < .015) { sum.a = 0.; break; }
+    }
+    t += gap;
+  }
+  color = mix(sum, textureLod(before, uv, 0.), keep);
+}
+</script>
+<script id="sky" type="x">#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform sampler2D clouds; uniform sampler3D grain; uniform vec2 size; uniform vec4 sun, moon, star; uniform vec2 lit;
+uniform vec3 top, mid, low, warm; uniform float time, dark, wide, phase;
+out vec4 color;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec3 stars(vec2 p, float cell, float share){
+  vec2 g = p * cell, id = floor(g), at = vec2(hash(id + 1.7), hash(id + 9.2)) * .7 + .15;
+  float h = hash(id), size = mix(.05, .16, pow(hash(id + 4.4), 6.));
+  float glow = smoothstep(size, 0., length(fract(g) - at)) * step(1. - share, h) * (.3 + .7 * hash(id + 2.2));
+  glow *= .78 + .22 * sin(time * (.7 + 2. * hash(id + 7.)) + h * 400.);
+  return glow * mix(vec3(1., .86, .7), vec3(.75, .86, 1.), hash(id + 5.5));
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / size, p = vec2(uv.x * wide, uv.y);
+  float y = (uv.y - .34) / .66;
+  vec3 c = mix(low, mid, smoothstep(0., .4, y)); c = mix(c, top, smoothstep(.2, 1.1, y));
+  c = mix(c, mix(low, mid, .75) * .82, smoothstep(0., -.3, y));
+  // Del lado del sol, el horizonte arde.
+  vec2 s = p - sun.xy; float d = length(s);
+  float side = exp(-length(s * vec2(.62, 1.9)) * 2.1);
+  c = 1. - (1. - c) * (1. - clamp(warm * side * .85, 0., .98));
+  vec4 cloud = textureLod(clouds, uv, 0.);
+  if (dark > .01) {
+    // La Vía Láctea cruza en diagonal.
+    vec2 m = mat2(.82, .57, -.57, .82) * (p - vec2(wide * .55, .72));
+    float n = textureLod(grain, vec3(m * .55, .4), 0.).b, k = textureLod(grain, vec3(m * 1.7, .8), 0.).b;
+    float band = exp(-pow(m.y * 3.1 + (n - .5) * .9, 2.));
+    float dust = smoothstep(.3, .75, k * .65 + n * .45) ;
+    float up = smoothstep(.0, .4, y) * dark;
+    c += (vec3(.13, .14, .23) * band * (.35 + dust) + vec3(.2, .13, .16) * band * band * dust * .5) * up;
+    c += (stars(p, 46., .3) + stars(p + 3.1, 105., .22 + .42 * band) * .62) * up;
+    // Fugaz: una raya que nace, corre y se apaga.
+    if (star.w > 0.) {
+      vec2 v = p - star.xy, along = vec2(cos(star.z), sin(star.z));
+      float x = dot(v, along), y = abs(dot(v, vec2(-along.y, along.x))), run = 1. - star.w;
+      float tail = smoothstep(run * .55 - .26, run * .55, x) * step(x, run * .55);
+      c += tail * tail * smoothstep(.0022, 0., y) * sin(run * 3.14) * vec3(.9, .95, 1.) * dark;
+    }
+  }
+  if (moon.w > .005) {
+    vec2 v = (p - moon.xy) / moon.z; float r = length(v), edge = fwidth(r) * 1.2;
+    vec3 n = vec3(v, sqrt(max(0., 1. - r * r)));
+    float face = dot(n, vec3(lit * sin(phase), -cos(phase)));
+    float sea = textureLod(grain, vec3(v * .16 + .37, .22), 0.).b * .7 + textureLod(grain, vec3(v * .5 + .1, .6), 0.).b * .3;
+    vec3 rock = mix(vec3(.66, .67, .72), vec3(1., .985, .95), smoothstep(.36, .62, sea));
+    float shine = smoothstep(-.06, .16, face), disk = smoothstep(1. + edge, 1. - edge, r);
+    float half_ = .5 - .5 * cos(phase);
+    c += vec3(.5, .6, .85) * (exp(-r * .42) * .3 + exp(-r * 1.6) * .25) * half_ * moon.w * dark;
+    // De día la parte oscura no se ve: es cielo. De noche tapa las estrellas.
+    c = mix(c, c * .25 + top * .6 + vec3(.02), disk * dark * .9);
+    c = mix(c, mix(c + rock * .3, rock, .35 + .65 * dark), disk * shine * moon.w);
+  }
+  if (sun.w > .001) {
+    float disc = smoothstep(sun.z, sun.z * .9, d);
+    c = mix(c, mix(warm, vec3(1.), .8), disc * sun.w);
+    c = 1. - (1. - min(c, 1.)) * (1. - clamp(warm * (exp(-d * 9.) * .5 + exp(-d * 26.) * .4) * sun.w, 0., 1.));
+  }
+  c = c * cloud.a + cloud.rgb;
+  // Resplandor por delante de las nubes: el sol no se recorta contra ellas.
+  c = 1. - (1. - min(c, 1.)) * (1. - warm * exp(-d * 5.) * .16 * sun.w);
+  vec2 v = uv - .5; c *= 1. - dot(v, v) * .18;
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 180., 1);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+gl.getExtension('EXT_color_buffer_float')
+const TRI = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0, 1); }`
+function build(fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, text] of [[gl.VERTEX_SHADER, TRI], [gl.FRAGMENT_SHADER, document.getElementById(fragment).text]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, text); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(fragment, gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const noise = build('noise'), cloud = build('cloud'), sky = build('sky')
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { momento: 'hora', nubes: 50, viento: 30, fugaces: true }
+// ---- Ruido en volumen: 64 rebanadas dibujadas por la placa, una sola vez.
+const grain = gl.createTexture()
+gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, grain)
+gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, 64, 64, 64)
+for (const k of ['MIN', 'MAG']) gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_${k}_FILTER`], gl.LINEAR)
+for (const k of 'STR') gl.texParameteri(gl.TEXTURE_3D, gl['TEXTURE_WRAP_' + k], gl.REPEAT)
+{
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, 64, 64); gl.useProgram(noise.p)
+  for (let i = 0; i < 64; i++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, grain, 0, i); gl.uniform1f(noise.u.layer, i); gl.drawArrays(gl.TRIANGLES, 0, 3) }
+  gl.deleteFramebuffer(f)
+}
+// ---- Nubes en chico y con memoria: cada cuadro suma detalle al anterior.
+let low = [], turn = 0, fresh = 0
+function room(w, h) {
+  for (const t of low) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f) }
+  low = [0, 1].map(() => {
+    const t = gl.createTexture(), f = gl.createFramebuffer()
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h)
+    for (const k of ['MIN_FILTER', 'MAG_FILTER']) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl.LINEAR)
+    for (const k of 'ST') gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_WRAP_' + k], gl.CLAMP_TO_EDGE)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+    return { t, f, w, h }
+  })
+  fresh = 0
+}
+// ---- Sol y luna. Sin ubicación ni red: el huso horario alcanza para saber de qué lado del mundo estás.
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+const south = /^(Australia|Antarctica)\/|Argentina|Buenos_Aires|Santiago|Montevideo|Asuncion|Sao_Paulo|Campo_Grande|Cuiaba|La_Paz|Lima|Punta_Arenas|Auckland|Johannesburg|Maputo|Harare|Windhoek/.test(zone)
+const WHEN = { amanecer: 1.4, dia: 40, atardecer: 1.2, noche: -40 }
+function heavens() {
+  const now = new Date(), year = (now - new Date(now.getFullYear(), 0, 1)) / 864e5
+  const tilt = -.409 * Math.cos((year + 10) / 365.25 * 6.2832), place = south ? -.6 : .68
+  const at = turn => Math.asin(Math.sin(place) * Math.sin(tilt) + Math.cos(place) * Math.cos(tilt) * Math.cos(turn))
+  let angle = (now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600 - 12.7) / 24 * 6.2832
+  if (o.momento !== 'hora') {
+    // Se busca el instante del día en que el sol está a esa altura.
+    const want = WHEN[o.momento] / 57.3; let best = 9
+    for (let k = 0; k <= 180; k++) { const a = k / 180 * 3.1416, e = Math.abs(at(a) - want); if (e < best) { best = e; angle = o.momento === 'amanecer' ? -a : a } }
+    if (o.momento === 'dia') angle = .55; if (o.momento === 'noche') angle = 2.75
+  }
+  // Edad de la luna contada desde una luna nueva conocida (6 de enero de 2000).
+  const age = ((now - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588) % 1 * 6.2832
+  return { high: at(angle), angle, moonHigh: at(angle - age) * .92, moonAngle: angle - age, age }
+}
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// Altura del sol en grados y sus colores: arriba, medio, horizonte, fuego, luz en las nubes, nubes por arriba y por abajo.
+const LOOKS = [
+  [-90, '#050a1d', '#0d1734', '#1b2a4e', '#000000', '#2c3a66', '#131c3a', '#0c132a'],
+  [-13, '#060c22', '#111c3f', '#24315a', '#1a1630', '#2a3660', '#141e3e', '#0d152e'],
+  [-6, '#14214f', '#3f3d7c', '#a0637f', '#c8553c', '#8a4c6a', '#33397a', '#271f48'],
+  [-1.5, '#25407f', '#7c669f', '#f0906c', '#ff6a35', '#ff7a55', '#5660a4', '#5a3c6e'],
+  [2.5, '#2f61ac', '#a98fb6', '#ffc089', '#ff9040', '#ff9f5c', '#7f92cc', '#86628f'],
+  [9, '#2f74c4', '#93b6dc', '#fbe3ca', '#ffc070', '#ffd7a4', '#a3c0ea', '#9a9fca'],
+  [24, '#1f65b9', '#63a5de', '#cfe6f4', '#fff0cc', '#fff3df', '#b4d2f5', '#8fb0de'],
+  [90, '#185cb2', '#549ddc', '#bfdef3', '#fff6e0', '#fffaf0', '#b9d6f7', '#93b4e0']
+].map(k => [k[0], ...k.slice(1).map(rgb)])
+function look(high) {
+  const e = high * 57.3, i = Math.max(1, LOOKS.findIndex(k => k[0] >= e)), a = LOOKS[i - 1], b = LOOKS[i], t = (e - a[0]) / (b[0] - a[0])
+  return a.map((v, k) => k ? v.map((x, n) => x + (b[k][n] - x) * t) : e)
+}
+const step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+let time = 100, drift = 4, last = 0, queued = false, shot = null, next = 25
+// Halton: corrimientos parejos para que la memoria suavice los bordes.
+const halton = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = Math.floor(i / b) } return r }
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.7e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k
+  const s = Math.sqrt(1.7e5 / Math.max(1, innerWidth * innerHeight))
+  room(Math.max(64, Math.round(innerWidth * s)), Math.max(64, Math.round(innerHeight * s))); wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) { time += dt; drift += dt * o.viento / 100 * .055 }
+  const wide = canvas.width / canvas.height, h = heavens(), [e, top, mid, haze, warm, sunlight, above, below] = look(h.high)
+  const dark = step(-3, -11, e), way = south ? -1 : 1
+  // El recorrido: sale por un costado, cruza alto y baja por el otro.
+  const path = (angle, high) => [wide * (.56 + way * .33 * Math.sin(angle) * Math.min(1, 1.3 / Math.sqrt(wide / 1.78))), high * 1.05 + .34]
+  const [sx, sy] = path(h.angle, h.high), [mx, my] = path(h.moonAngle, h.moonHigh)
+  const moonUp = step(-.06, .06, h.moonHigh), full = .5 - .5 * Math.cos(h.age)
+  // De noche la que ilumina es la luna.
+  const lamp = dark > .5 ? [mx, my] : [sx, sy], gain = dark > .5 ? .25 + moonUp * full * 1.1 : 1
+  const v = [(lamp[0] / wide - .5) * wide * .92, Math.max(.035, (lamp[1] - .34) * .92), 1], n = Math.hypot(...v), toward = v.map(k => k / n)
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, grain)
+  gl.activeTexture(gl.TEXTURE0); gl.useProgram(cloud.p)
+  gl.uniform1i(cloud.u.before, 0); gl.uniform1i(cloud.u.grain, 2)
+  gl.uniform2f(cloud.u.size, low[0].w, low[0].h); gl.uniform3fv(cloud.u.toward, toward)
+  gl.uniform3fv(cloud.u.sunlight, sunlight.map(k => k * gain)); gl.uniform3fv(cloud.u.above, above); gl.uniform3fv(cloud.u.haze, haze); gl.uniform3fv(cloud.u.below, below)
+  gl.uniform1f(cloud.u.wide, wide); gl.uniform1f(cloud.u.cover, o.nubes / 100); gl.uniform1f(cloud.u.drift, drift)
+  gl.viewport(0, 0, low[0].w, low[0].h)
+  // Al empezar, o quieta, se junta todo el detalle de una vez.
+  for (let i = o.nubes ? still ? 40 : fresh ? 1 : 10 : 0; i--;) {
+    turn++; fresh++
+    gl.bindFramebuffer(gl.FRAMEBUFFER, low[turn & 1].f); gl.bindTexture(gl.TEXTURE_2D, low[1 - (turn & 1)].t)
+    gl.uniform1f(cloud.u.turn, turn * .618034 % 1); gl.uniform2f(cloud.u.shake, halton(turn % 16 + 1, 2) - .5, halton(turn % 16 + 1, 3) - .5)
+    gl.uniform1f(cloud.u.keep, 1 - Math.max(1 / fresh, .07))
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+  if (!o.nubes) { gl.bindFramebuffer(gl.FRAMEBUFFER, low[turn & 1].f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); fresh = 0 }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height)
+  gl.useProgram(sky.p); gl.bindTexture(gl.TEXTURE_2D, low[turn & 1].t)
+  gl.uniform1i(sky.u.clouds, 0); gl.uniform1i(sky.u.grain, 2)
+  gl.uniform2f(sky.u.size, canvas.width, canvas.height); gl.uniform1f(sky.u.wide, wide); gl.uniform1f(sky.u.time, time); gl.uniform1f(sky.u.dark, dark)
+  gl.uniform4f(sky.u.sun, sx, sy, .034, step(-.05, .02, h.high)); gl.uniform4f(sky.u.moon, mx, my, .04, moonUp * (.24 + .76 * dark))
+  gl.uniform1f(sky.u.phase, h.age)
+  // El lado iluminado mira al sol.
+  const side = Math.sin(h.age) > 0 ? way : -way; gl.uniform2f(sky.u.lit, Math.abs(1) * way * .93, -.36 * way * side)
+  if (o.fugaces && !still && dark > .6 && time > next) { shot = { t: time, x: wide * (.25 + Math.random() * .6), y: .7 + Math.random() * .28, a: Math.random() > .5 ? -.45 : 3.6 }; next = time + 20 + Math.random() * 70 }
+  const left = shot ? 1 - (time - shot.t) / .9 : 0
+  gl.uniform4f(sky.u.star, shot?.x ?? 0, shot?.y ?? 0, shot?.a ?? 0, Math.max(0, left))
+  gl.uniform3fv(sky.u.top, top); gl.uniform3fv(sky.u.mid, mid); gl.uniform3fv(sky.u.low, haze); gl.uniform3fv(sky.u.warm, warm)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('opcion', m => { o[m.id] = m.value; fresh = 0; wake() })
+if (still) setInterval(() => { fresh = 0; wake() }, 60000)
+addEventListener('resize', size); size()
+</script></html>

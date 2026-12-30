@@ -1,0 +1,40 @@
+format = 1
+name = "Coquette"
+author = "VEIL"
+ornament = "bows"
+
+[dark]
+background = "#2e151e"
+text = "#fdf0e8"
+accent = "#f5b8c3"
+alert = "#ffb3a0"
+second = "#ecd3ad"
+gradient = ["#42202c", "#241018"]
+
+[light]
+background = "#fcf5ec"
+text = "#411824"
+accent = "#8f2c47"
+alert = "#9a2418"
+second = "#a85d6c"
+gradient = ["#fffaf2", "#f8e1df"]
+
+[shape]
+radius = 30
+panel_radius = 28
+border = 1.0
+border_color = "accent"
+border_alpha = 0.3
+shadow = 0.22
+glass = true
+tint = 0.8
+material = "frost"
+shine = 0.55
+saturation = 1.2
+
+[icons]
+style = "pastel"
+shape = "circle"
+color = "theme"
+scale = 0.68
+signs = true

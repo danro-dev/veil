@@ -5,6 +5,19 @@
 pub mod en;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// Una tabla por área, cada una en orden. Un texto va en una sola.
+pub const TABLES: [&[(&str, &str)]; 9] = [
+    en::EN,
+    en::agenda::EN,
+    en::weather::EN,
+    en::island::EN,
+    en::links::EN,
+    en::themes::EN,
+    en::widgets::EN,
+    en::scenes::EN,
+    en::menus::EN,
+];
+
 static SPANISH: AtomicBool = AtomicBool::new(cfg!(test));
 #[cfg(test)]
 thread_local! {
@@ -59,8 +72,10 @@ pub fn tr(text: &str) -> &str {
     }
 }
 pub fn english(text: &str) -> Option<&'static str> {
-    let i = en::EN.binary_search_by_key(&text, |r| r.0).ok()?;
-    Some(en::EN[i].1)
+    TABLES.iter().find_map(|t| {
+        let i = t.binary_search_by_key(&text, |r| r.0).ok()?;
+        Some(t[i].1)
+    })
 }
 /// Un número con coma en español y con punto en inglés.
 #[allow(dead_code)]

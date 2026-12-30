@@ -34,6 +34,8 @@ struct Shared {
     now: Option<Sound>,
     /// Hubo un cambio sin mirar y si lo hizo VEIL.
     fresh: Option<bool>,
+    /// Pasó a sonar por otro lado: su nombre y si son auriculares.
+    moved: Option<(String, bool)>,
 }
 type Latest = Arc<Mutex<Shared>>;
 fn put(latest: &Latest, now: Option<Sound>, own: Option<bool>, dock: isize) {
@@ -159,7 +161,12 @@ impl Audio {
                         Order::Again => {
                             drop(out.take());
                             out = Output::open(&all, &own, dock).ok();
-                            tell(&out)
+                            tell(&out);
+                            let name = crate::output::current();
+                            if let (Some(name), Ok(mut s)) = (name, own.lock()) {
+                                s.moved = Some((name, crate::output::worn()))
+                            }
+                            events::ready(dock)
                         }
                         order => {
                             if let Some(o) = &out {
@@ -185,6 +192,10 @@ impl Audio {
     }
     pub fn now(&self) -> Option<Sound> {
         self.latest.lock().ok()?.now
+    }
+    /// La salida a la que se pasó desde la última vez.
+    pub fn moved(&self) -> Option<(String, bool)> {
+        self.latest.lock().ok()?.moved.take()
     }
     /// Si hubo un cambio desde la última vez y si lo hizo VEIL.
     pub fn fresh(&self) -> Option<bool> {

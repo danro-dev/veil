@@ -10,7 +10,7 @@ Open **Processes**, right-click the app icon and choose **Exit** if available. W
 
 ## My wallpaper videos won’t play
 
-Open **Wallpapers → Slideshow**, pick the folder and press **Start**. Use MP4, M4V or WebM with a codec supported by WebView2, such as H.264 in MP4. Check reduced motion, battery settings and other apps drawing the desktop. VEIL must stay open for videos.
+Open **Wallpapers → Videos**. If it says it’s paused, the reason is right there: a window covering it, the battery, a remote session. If a file is listed as one that couldn’t be played, it also says why. When a codec is missing, install the one it names from the Microsoft Store (HEVC, AV1 or VP9) or convert the file to H.264. VEIL must stay open.
 
 ## I want the Windows taskbar back
 
@@ -44,7 +44,7 @@ Paste that path into File Explorer to open it.
 | `cache` | Thumbnails and lists that can be made again |
 | `veil.log` | Errors, if there were any |
 
-Nothing leaves your computer: VEIL has no account and sends no statistics. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
+VEIL has no account, sends no statistics and doesn’t connect to the internet out of the box. Weather, calendar subscriptions, the assistant and automations do, only if you turn them on. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
 
 ## Something is wrong
 

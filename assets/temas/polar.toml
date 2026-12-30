@@ -1,0 +1,39 @@
+format = 1
+name = "Aurora polar"
+author = "VEIL"
+
+[dark]
+background = "#101a2b"
+text = "#fafefd"
+accent = "#82f0c6"
+alert = "#ffb2b6"
+second = "#b8a2ff"
+gradient = ["#0f3338", "#2a1b46"]
+
+[light]
+background = "#eef8f6"
+text = "#0d181e"
+accent = "#085747"
+alert = "#92212d"
+second = "#6c46b8"
+gradient = ["#e2f7ee", "#ebe4fb"]
+
+[shape]
+radius = 26
+panel_radius = 24
+border = 1.0
+border_color = "accent"
+border_alpha = 0.22
+shadow = 0.42
+glass = true
+tint = 0.66
+material = "glass"
+shine = 0.7
+saturation = 1.6
+
+[icons]
+style = "glass"
+shape = "squircle"
+color = "theme"
+scale = 0.72
+signs = true

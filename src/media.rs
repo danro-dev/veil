@@ -61,7 +61,12 @@ pub struct State {
     pub chosen: Option<String>,
 }
 enum Wake {
+    /// Cambió lo que suena o por dónde va.
     Changed,
+    /// Windows pasó a otra sesión.
+    Current,
+    /// Se abrió o se cerró una sesión.
+    Listed,
     Order(Order),
     Stop,
 }
@@ -199,6 +204,8 @@ impl Session {
     }
 }
 struct Watch {
+    id: String,
+    app: String,
     source: Source,
     tokens: [Option<i64>; 3],
 }
@@ -217,22 +224,51 @@ impl Drop for Watch {
     }
 }
 macro_rules! notify {
-    ($tx:expr) => {{
+    ($tx:expr, $wake:ident) => {{
         let tx = $tx.clone();
         TypedEventHandler::new(move |_, _| {
-            let _ = tx.send(Wake::Changed);
+            let _ = tx.send(Wake::$wake);
             Ok(())
         })
     }};
 }
 impl Watch {
-    fn new(source: Source, tx: &Sender<Wake>) -> Self {
+    fn new(source: Source, app: String, tx: &Sender<Wake>) -> Self {
         let tokens = [
-            source.PlaybackInfoChanged(&notify!(tx)).ok(),
-            source.MediaPropertiesChanged(&notify!(tx)).ok(),
-            source.TimelinePropertiesChanged(&notify!(tx)).ok(),
+            source.PlaybackInfoChanged(&notify!(tx, Changed)).ok(),
+            source.MediaPropertiesChanged(&notify!(tx, Changed)).ok(),
+            source.TimelinePropertiesChanged(&notify!(tx, Changed)).ok(),
         ];
-        Self { source, tokens }
+        Self {
+            id: String::new(),
+            app,
+            source,
+            tokens,
+        }
+    }
+    /// Las sesiones abiertas. Las que ya se miraban siguen siendo las mismas.
+    fn all(
+        sources: impl IntoIterator<Item = Source>,
+        mut old: Vec<Self>,
+        tx: &Sender<Wake>,
+    ) -> Vec<Self> {
+        let mut counts = std::collections::HashMap::new();
+        let mut out = vec![];
+        for source in sources {
+            let Ok(app) = source.SourceAppUserModelId() else {
+                continue;
+            };
+            let app = app.to_string();
+            let mut watch = match old.iter().position(|w| w.source == source) {
+                Some(i) => old.swap_remove(i),
+                None => Self::new(source, app.clone(), tx),
+            };
+            let n = counts.entry(app).or_insert(0);
+            watch.id = format!("{}#{n}", watch.app);
+            *n += 1;
+            out.push(watch)
+        }
+        out
     }
     fn control(&self, order: &Order) -> Result<bool> {
         let s = &self.source;
@@ -263,55 +299,50 @@ impl Watch {
 }
 fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State>) -> Result<()> {
     let manager = Manager::RequestAsync()?.join()?;
-    let list = manager.SessionsChanged(&notify!(tx)).ok();
-    let cur = manager.CurrentSessionChanged(&notify!(tx)).ok();
+    let list = manager.SessionsChanged(&notify!(tx, Listed)).ok();
+    let cur = manager.CurrentSessionChanged(&notify!(tx, Current)).ok();
     let mut state = State::default();
-    let mut watches: Vec<(String, Watch)> = vec![];
+    let mut watches: Vec<Watch> = vec![];
+    // Las sesiones se piden solo si cambió la lista. Antes se pedían en cada aviso, y VEIL 1.1.4 se
+    // cerró una vez justo ahí por memoria liberada dos veces. La causa exacta no quedó probada.
+    let (mut listed, mut turned) = (true, true);
+    let mut seen = Instant::now();
+    let mut current = None;
     loop {
-        if let Ok(all) = manager.GetSessions() {
-            let mut counts = std::collections::HashMap::new();
-            let mut sessions = vec![];
-            let mut next = vec![];
-            let current = manager
-                .GetCurrentSession()
-                .and_then(|s| s.SourceAppUserModelId())
-                .ok()
-                .map(|s| s.to_string());
-            state.current = None;
-            for source in all {
-                let Ok(name) = source.SourceAppUserModelId() else {
-                    continue;
-                };
-                let app = name.to_string();
-                let n = counts.entry(app.clone()).or_insert(0);
-                let id = format!("{app}#{n}");
-                *n += 1;
-                let watch = Watch::new(source, tx);
-                let old = state.sessions.iter().find(|o| o.id == id);
-                if let Ok(session) = Session::read(&watch.source, id.clone(), app, old) {
-                    if state.current.is_none() && Some(&session.app) == current.as_ref() {
-                        state.current = Some(id.clone())
-                    }
-                    sessions.push(session);
-                }
-                next.push((id, watch));
+        // Si Windows no contesta quedan las que había, y se vuelve a pedir en la próxima vuelta.
+        if let Some(Ok(all)) = listed.then(|| manager.GetSessions()) {
+            watches = Watch::all(all, std::mem::take(&mut watches), tx);
+            (listed, seen) = (false, Instant::now());
+            #[cfg(test)]
+            ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        if turned {
+            let source = manager.GetCurrentSession();
+            current = source.and_then(|s| s.SourceAppUserModelId()).ok();
+            turned = false
+        }
+        let mut sessions = vec![];
+        for w in &watches {
+            let old = state.sessions.iter().find(|o| o.id == w.id);
+            if let Ok(s) = Session::read(&w.source, w.id.clone(), w.app.clone(), old) {
+                sessions.push(s)
             }
-            watches = next;
-            if state
-                .chosen
-                .as_ref()
-                .is_some_and(|id| !watches.iter().any(|(k, _)| k == id))
-            {
-                state.chosen = None;
-            }
-            let update = !sessions.is_empty() || !state.sessions.is_empty();
-            state.sessions = sessions;
-            if update {
-                *shared.lock().unwrap() = state.clone();
-                if hwnd != 0 {
-                    unsafe {
-                        PostMessageW(hwnd as _, UPDATE, 0, 0);
-                    }
+        }
+        // Una que no contesta puede haberse cerrado sin aviso.
+        let lost = sessions.len() < watches.len();
+        let named = |s: &&Session| current.as_ref().is_some_and(|c| *c == s.app);
+        state.current = sessions.iter().find(named).map(|s| s.id.clone());
+        let gone = |id: &String| !watches.iter().any(|w| w.id == *id);
+        if state.chosen.as_ref().is_some_and(gone) {
+            state.chosen = None
+        }
+        let update = !sessions.is_empty() || !state.sessions.is_empty();
+        state.sessions = sessions;
+        if update {
+            *shared.lock().unwrap() = state.clone();
+            if hwnd != 0 {
+                unsafe {
+                    PostMessageW(hwnd as _, UPDATE, 0, 0);
                 }
             }
         }
@@ -328,6 +359,10 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
                     }),
             )
             .ok();
+        if first.is_none() && (lost || seen.elapsed().as_secs() >= 60) {
+            // Por si algún aviso no llegó.
+            (listed, turned) = (true, true)
+        }
         for event in first.into_iter().chain(rx.try_iter()) {
             match event {
                 Wake::Stop => {
@@ -340,6 +375,8 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
                     return Ok(());
                 }
                 Wake::Changed => {}
+                Wake::Current => turned = true,
+                Wake::Listed => (listed, turned) = (true, true),
                 Wake::Order(Order::Mix(app, change)) => {
                     state.volume = crate::mixer::adjust(&app, change)
                         .ok()
@@ -357,13 +394,37 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
                         | Order::Repeat(s) => s,
                         _ => continue,
                     };
-                    if let Some((_, watch)) = watches.iter().find(|(key, _)| key == id) {
+                    if let Some(watch) = watches.iter().find(|w| w.id == *id) {
                         let _ = watch.control(order);
                     }
                 }
             }
         }
     }
+}
+/// Cuántas veces se pidió la lista de sesiones.
+#[cfg(test)]
+static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[test]
+#[ignore = "lee lo que suena en este equipo durante veinte segundos"]
+fn events_do_not_ask_for_the_sessions_again() {
+    crate::draw::init();
+    let player = Player::start(0);
+    let (mut passes, mut last) = (0, None);
+    let end = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < end {
+        let state = player.read();
+        let stamp = state.sessions.first().map(|s| s.stamp);
+        if stamp != last {
+            (passes, last) = (passes + 1, stamp)
+        }
+        std::thread::sleep(Duration::from_millis(5))
+    }
+    let asked = ASKED.load(std::sync::atomic::Ordering::Relaxed);
+    let n = player.read().sessions.len();
+    println!("{n} sesiones, {passes} lecturas, la lista se pidió {asked} veces");
+    assert!((1..=3).contains(&asked))
 }
 #[test]
 fn time_bounds() {

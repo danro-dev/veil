@@ -114,7 +114,13 @@ impl Ui {
                         s.cpu,
                         s.memory
                     ),
+                    (Module::Weather, _) => crate::weather::glance()
+                        .map_or_else(|| tr!("Elegir un lugar para el clima").into(), |g| g.label),
                     (Module::Language, _) => tr!("Idioma del teclado").into(),
+                    (Module::Event, _) => {
+                        let e = self.agenda.coming.as_ref()?;
+                        say!("Próximo: {}", "Next: {}", e.text)
+                    }
                     (Module::Zone, _) => {
                         let zones = system::zones();
                         zones.into_iter().find(|z| z.0 == self.c.second_zone)?.1
@@ -183,8 +189,7 @@ impl Ui {
         let canvas = Canvas::new(width, height);
         let t = &self.t;
         canvas.clear();
-        canvas.rect(0, 0, width, height, px(9), t.panel);
-        canvas.frame([0, 0, width, height], px(9), t, scale);
+        canvas.pane([0, 0, width, height], px(9), t.panel, t, scale);
         let area = [px(8), 0, width - px(16), height];
         canvas.text(text, area, size, t.fg, false, true);
         let center = POINT {

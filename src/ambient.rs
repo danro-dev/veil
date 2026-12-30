@@ -74,8 +74,36 @@ pub fn minutes(text: &str) -> Option<u32> {
     let (h, m) = (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?);
     (h < 24 && m < 60).then_some(h * 60 + m)
 }
+/// Hora fija de las capturas, en segundos desde 1970. Cero es la de verdad.
+#[cfg(debug_assertions)]
+static HELD: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+/// Para el reloj de VEIL a esta hora de hoy, solo en las capturas.
+#[cfg(debug_assertions)]
+pub fn hold(hour: u16, minute: u16, second: u16) {
+    HELD.store(0, std::sync::atomic::Ordering::Relaxed);
+    let (t, clock) = (crate::system::now(), |h: u16, m: u16, s: u16| {
+        h as i64 * 3600 + m as i64 * 60 + s as i64
+    });
+    let at = unix() - clock(t.wHour, t.wMinute, t.wSecond) + clock(hour, minute, second);
+    HELD.store(at, std::sync::atomic::Ordering::Relaxed)
+}
+/// Y ese día, contado desde 1970: el calendario de muestra tiene el suyo.
+#[cfg(debug_assertions)]
+pub fn hold_day(day: i64) {
+    let at = unix();
+    let at = at + (day - at.div_euclid(86_400)) * 86_400;
+    HELD.store(at, std::sync::atomic::Ordering::Relaxed)
+}
+#[cfg(debug_assertions)]
+pub fn held() -> Option<i64> {
+    Some(HELD.load(std::sync::atomic::Ordering::Relaxed)).filter(|v| *v != 0)
+}
 /// Segundos desde 1970.
 pub fn unix() -> i64 {
+    #[cfg(debug_assertions)]
+    if let Some(at) = held() {
+        return at;
+    }
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)

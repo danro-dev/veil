@@ -51,7 +51,7 @@ pub enum Show {
 }
 impl Show {
     /// Los niveles admiten los tres estilos. El resto siempre es una píldora con texto.
-    fn level(&self) -> Option<(&'static str, u8, bool)> {
+    pub fn level(&self) -> Option<(&'static str, u8, bool)> {
         match self {
             Self::Volume(s) => {
                 let icon = match s.value {
@@ -65,6 +65,15 @@ impl Show {
             }
             Self::Light(v) => Some(("\u{e706}", *v, false)),
             _ => None,
+        }
+    }
+    /// Lo que no es un nivel, en un renglón: símbolo, texto y color.
+    pub fn said(&self) -> (&'static str, String, Option<u32>) {
+        let (text, _) = self.words();
+        match self {
+            Self::Said(icon, _, color) => (icon, text, *color),
+            Self::Song(_) => ("\u{e8d6}", text, None),
+            _ => ("\u{e84b}", text, None),
         }
     }
     fn size(&self, style: &str, b: &Canvas) -> [i32; 2] {
@@ -91,8 +100,7 @@ impl Show {
     pub fn draw(&self, b: &Canvas, t: &Theme, style: &str, [w, h]: [i32; 2]) {
         let r = h.min(56) / 2;
         b.clear();
-        b.rect(0, 0, w, h, r, t.panel);
-        b.frame([0, 0, w, h], r, t, 1.);
+        b.pane([0, 0, w, h], r, t.panel, t, 1.);
         let Some((icon, value, off)) = self.level() else {
             return self.pill(b, t, [w, h]);
         };
@@ -159,7 +167,7 @@ fn corner(place: &str, a: &RECT, [w, h]: [i32; 2], air: i32) -> [i32; 2] {
     }
 }
 pub struct Pill {
-    hwnd: HWND,
+    pub hwnd: HWND,
     canvas: Canvas,
     at: [i32; 2],
     pub what: Option<Show>,
@@ -219,6 +227,9 @@ impl Ui {
         self.pop(Show::Said(icon, text.into(), color))
     }
     fn pop(&mut self, what: Show) {
+        if self.island_takes(&what) {
+            return;
+        }
         let screens = crate::displays();
         let id = monitor_at(cursor());
         let d = *screens.iter().find(|d| d.id == id).unwrap_or(&screens[0]);

@@ -24,6 +24,8 @@ pub enum Purpose {
     WallFolder,
     WallImage,
     SlidesFolder,
+    /// Videos para el fondo: una carpeta o uno suelto.
+    Videos(bool),
     /// Imagen de un momento del día, o de uno nuevo.
     Moment(Option<usize>),
     SceneFolder,
@@ -38,6 +40,10 @@ pub enum Purpose {
     RuleImage(usize),
     /// Carpeta para el dock.
     DockFolder,
+    AgendaImport,
+    AgendaExport,
+    /// Un archivo de texto para el asistente.
+    MindFile,
 }
 pub type Answer = Receiver<(Purpose, Option<PathBuf>)>;
 
@@ -72,6 +78,7 @@ impl Purpose {
                 name: None,
             },
             Self::WallFolder => folder(tr!("Agregar una carpeta de imágenes")),
+            Self::Videos(true) => folder(tr!("Agregar una carpeta de videos")),
             Self::SlidesFolder => folder(tr!("Carpeta de la presentación")),
             Self::SceneFolder => folder(tr!("Traer una escena")),
             Self::WidgetFolder(..) => folder(tr!("Carpeta de fotos")),
@@ -81,6 +88,14 @@ impl Purpose {
             Self::WidgetLink(_, false) => Ask {
                 title: tr!("Agregar un acceso"),
                 kinds: (tr!("Cualquier archivo"), "*.*"),
+                name: None,
+            },
+            Self::MindFile => Ask {
+                title: tr!("Elegir un texto"),
+                kinds: (
+                    tr!("Archivos de texto"),
+                    "*.txt;*.md;*.csv;*.json;*.log;*.xml;*.html;*.css;*.js;*.ts;*.py;*.rs;*.toml;*.yaml;*.yml;*.ini;*.srt",
+                ),
                 name: None,
             },
             Self::WallImage
@@ -94,10 +109,20 @@ impl Purpose {
                 ),
                 name: None,
             },
-            Self::SceneFile(_, _, true) => Ask {
+            Self::SceneFile(_, _, true) | Self::Videos(false) => Ask {
                 title: tr!("Elegir video"),
-                kinds: ("Videos", "*.mp4;*.webm"),
+                kinds: ("Videos", "*.mp4;*.m4v;*.mov;*.mkv;*.webm"),
                 name: None,
+            },
+            Self::AgendaImport => Ask {
+                title: tr!("Importar eventos"),
+                kinds: (tr!("Calendario"), "*.ics;*.ical;*.ifb"),
+                name: None,
+            },
+            Self::AgendaExport => Ask {
+                title: tr!("Exportar eventos"),
+                kinds: (tr!("Calendario"), "*.ics"),
+                name: Some(tr!("Mis eventos.ics").into()),
             },
             Self::SkipFolder => Ask {
                 title: tr!("Carpeta que no se busca"),

@@ -1,12 +1,17 @@
 mod about;
+mod agenda;
 mod backgrounds;
 mod calendar;
 mod controls;
 mod desktop;
 mod devices;
 mod flow;
+mod home;
+mod island;
+mod links;
 mod look;
 mod media;
+mod mind;
 mod network;
 mod notices;
 mod quick;
@@ -14,7 +19,9 @@ mod rules;
 mod settings;
 mod short;
 mod spaces;
+mod style;
 mod tray;
+mod weather;
 mod welcome;
 use crate::catalog::Toggle;
 use crate::{
@@ -25,15 +32,23 @@ use crate::{
     wifi, Canvas, Config, Theme, WindowId,
 };
 pub use about::Paper;
-pub use backgrounds::{Back, Wall};
+pub use backgrounds::{Back, Wall, FILMS};
 pub use desktop::Do;
 pub use devices::Do as Blue;
 use flow::Flow;
+pub use links::{Slot, Web};
 pub use look::{dressed, Incoming};
+#[cfg(debug_assertions)]
+pub use mind::example as talked;
+pub use mind::{written, Press, Talk};
 pub use quick::Do as Tap;
 #[cfg(test)]
 pub use settings::Button;
 pub use settings::{section, Field, Pick, View};
+#[cfg(debug_assertions)]
+pub use style::scenery;
+pub use style::{tab, Tint, Wish};
+pub use weather::warmth;
 #[derive(Debug, PartialEq, Clone, Copy, Default)]
 pub enum Page {
     #[default]
@@ -47,7 +62,10 @@ pub enum Page {
     Sidebar,
     System,
     Media,
+    /// El mes chico que sale del reloj.
     Calendar,
+    /// Mes, semana y lista, con todo para escribir eventos.
+    Agenda,
     Tray,
     Processes,
     Network,
@@ -69,6 +87,10 @@ pub enum Page {
     Timer,
     /// Una nota rápida.
     Note,
+    /// El clima de estos días.
+    Weather,
+    /// La conversación con la IA.
+    Mind,
     /// El primer minuto.
     Welcome,
     /// Lo nuevo de esta versión, o la pregunta del segundo día.
@@ -78,8 +100,12 @@ impl Page {
     pub fn size(self) -> (i32, i32) {
         match self {
             Self::Media => (404, 250),
-            Self::Calendar => (356, 396),
-            Self::Settings | Self::Backgrounds | Self::Welcome => (760, 600),
+            Self::Calendar => (356, 560),
+            Self::Agenda => agenda::SIZE,
+            Self::Settings | Self::Backgrounds => (892, 688),
+            Self::Welcome => (760, 600),
+            Self::Weather => (404, 642),
+            Self::Mind => (460, 620),
             Self::System | Self::Tray | Self::Processes => (518, 504),
             Self::Network => (400, 454),
             _ => (412, 420),
@@ -110,11 +136,13 @@ impl Page {
                     | Self::Welcome
                     | Self::Bluetooth
                     | Self::Output
+                    | Self::Agenda
+                    | Self::Mind
             )
     }
     /// Páginas con campos de texto.
     pub fn writes(self) -> bool {
-        self.rows() || self == Self::Spaces
+        self.rows() || matches!(self, Self::Spaces | Self::Weather)
     }
     /// Páginas grandes con filas de ajustes: se acortan y se desplazan.
     pub fn rows(self) -> bool {
@@ -181,6 +209,22 @@ pub enum Action {
     EditBar,
     Write(Field),
     Theme(String),
+    /// Pestaña de Apariencia.
+    Tab(usize),
+    /// Estante de la galería.
+    Shelf(crate::themes::Shelf),
+    Surprise,
+    /// Abre el editor de colores del tema en uso. Uno de fábrica se copia antes.
+    EditTheme,
+    /// Cierra el editor: guarda o descarta.
+    Palette(bool),
+    /// En el editor: qué color, de qué versión, con qué valor, y un paso de un deslizador.
+    Role(crate::themes::Role),
+    Side(bool),
+    Shade(u32),
+    Tone(usize, i32),
+    /// Lo que una aplicación pide para su icono.
+    Wish(String, Wish),
     /// Color de acento elegido a mano.
     Accent(String),
     /// Tamaño del dock con sus medidas en proporción.
@@ -235,6 +279,7 @@ pub enum Action {
     /// Más o menos brillo.
     Light(i32),
     Notice(crate::notices::Do),
+    Island(crate::island::Do),
     Space(crate::spaces::Do),
     Blue(Blue),
     /// Salida o micrófono, por su identificador.
@@ -248,10 +293,18 @@ pub enum Action {
     Short(crate::short::Do),
     /// Aplicación que ya no calla a VEIL.
     Unquiet(usize),
+    /// Eventos, recordatorios y calendarios suscritos.
+    Agenda(crate::agenda::Do),
     /// Lo que VEIL usa de Windows sin garantía.
     Windows(crate::compat::Do),
     /// Bienvenida, y empezar con Windows.
     Welcome(crate::welcome::Do),
+    /// Lugar y datos del clima.
+    Weather(crate::weather::Do),
+    /// El asistente.
+    Mind(crate::mind::Do),
+    /// Automatizaciones y avisos de otros programas.
+    Hook(crate::hooks::Do),
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Slider {
@@ -265,6 +318,8 @@ pub enum Slider {
     Light(usize),
     /// Una aplicación del mezclador.
     Mix(usize),
+    /// Tono, intensidad o luz en el editor de colores.
+    Tone(usize),
 }
 pub struct Panel {
     pub back: Back,
@@ -299,6 +354,10 @@ pub struct Panel {
     /// Tema señalado que todavía no se probó.
     pub wanted: Option<String>,
     pub thumbs: look::Thumbs,
+    pub hero: home::Hero,
+    pub tab: usize,
+    pub shelf: crate::themes::Shelf,
+    pub tint: Tint,
     pub incoming: Option<Incoming>,
     pub handles: Vec<([i32; 4], usize)>,
     /// Fila de menú que se arrastra: de dónde salió y dónde está.
@@ -315,7 +374,7 @@ pub struct Panel {
     /// Botones de icono solo, con su nombre.
     pub tips: Vec<([i32; 4], String, Action)>,
     pub page: Page,
-    /// Alto de Personalización en unidades: 600, o menos si la pantalla es baja.
+    /// Alto de Personalización en unidades: el de fábrica, o menos si la pantalla es baja.
     pub tall: i32,
     pub music: crate::media::State,
     pub song_id: Option<String>,
@@ -380,6 +439,18 @@ pub struct Panel {
     pub tempo: Option<crate::desk::Dial>,
     /// La nota abierta.
     pub sheet: Option<crate::desk::Sheet>,
+    pub sky: weather::Sky,
+    pub places: crate::weather::Finder,
+    /// Los widgets dibujados para la galería.
+    pub samples: crate::desk::thumbs::Thumbs,
+    /// La opción del widget que se elige de una lista.
+    pub chosen: String,
+    /// La página Calendario.
+    pub board: crate::agenda::board::Board,
+    /// La conversación con el asistente y lo que se está escribiendo.
+    pub talk: Talk,
+    /// Estado de cada conexión.
+    pub web: Web,
     /// Alto de las páginas que dependen de su contenido.
     own_tall: Option<i32>,
 }
@@ -389,6 +460,8 @@ impl Default for Panel {
             back: Back::default(),
             find: String::new(),
             view: View::Rows,
+            shelf: Default::default(),
+            chosen: String::new(),
             menu: 0,
             goal: None,
             mark: None,
@@ -405,6 +478,10 @@ impl Default for Panel {
             saved: None,
             wanted: None,
             thumbs: Default::default(),
+            hero: Default::default(),
+            tab: 0,
+            samples: Default::default(),
+            tint: Default::default(),
             incoming: None,
             handles: vec![],
             moving: None,
@@ -416,7 +493,7 @@ impl Default for Panel {
             factory: Config::factory(),
             over: None,
             tips: vec![],
-            tall: 600,
+            tall: Page::Settings.size().1,
             page: Page::Settings,
             music: Default::default(),
             song_id: None,
@@ -469,6 +546,11 @@ impl Default for Panel {
             wipe: Default::default(),
             tempo: None,
             sheet: None,
+            sky: Default::default(),
+            places: Default::default(),
+            board: Default::default(),
+            talk: Default::default(),
+            web: Default::default(),
             own_tall: None,
         }
     }
@@ -529,9 +611,12 @@ impl Painter<'_> {
     }
     /// Fondo del control bajo el puntero. Pulsado, un tono más.
     fn glow(&self, r: Area, radius: i32) {
+        self.glow_on(r, r, radius)
+    }
+    /// El mismo realce, dibujado más chico que la zona que lo provoca.
+    fn glow_on(&self, r: Area, [x, y, w, h]: Area, radius: i32) {
         if let Some((_, t, down)) = self.p.over.filter(|o| o.0 == roomy(r)) {
             let strength = if down { 0.16 } else { 0.09 };
-            let [x, y, w, h] = r;
             self.b
                 .rect(x, y, w, h, radius, alpha(self.t.fg, strength * t))
         }
@@ -591,6 +676,7 @@ impl Painter<'_> {
             Page::Backgrounds => self.backgrounds(c),
             Page::Media => self.music(c),
             Page::Calendar => self.calendar(c),
+            Page::Agenda => self.agenda(c),
             Page::Network => self.network(c.unit() + 12),
             Page::Tray => self.tray(c),
             Page::Processes => self.processes(),
@@ -604,6 +690,8 @@ impl Painter<'_> {
             Page::Folder => self.folder(),
             Page::Timer => self.timer(),
             Page::Note => self.note(c),
+            Page::Weather => self.weather(c),
+            Page::Mind => self.mind(),
             Page::Welcome => self.welcome(c),
             Page::News => self.news(),
             _ => unreachable!(),
@@ -622,7 +710,7 @@ impl Panel {
     }
     pub fn size(&self) -> (i32, i32) {
         if self.page.rows() {
-            (760, self.tall)
+            (Page::Settings.size().0, self.tall)
         } else if self.page == Page::Media && self.music.sessions.len() > 1 {
             (404, 300)
         } else {
@@ -668,6 +756,7 @@ impl Panel {
         self.over = None;
         self.status.clear();
         self.networks.clear();
+        self.talk.enter()
     }
     pub fn track(&self, x: i32, y: i32) -> Option<Slider> {
         self.tracks
@@ -751,10 +840,12 @@ impl Panel {
             Page::Spaces => tr!("Espacios"),
             Page::Timer => tr!("Temporizador"),
             Page::Note => tr!("Notas"),
+            Page::Weather => tr!("Clima"),
+            Page::Mind => tr!("Asistente"),
             Page::Tray => tr!("Bandeja"),
             Page::Processes => tr!("Procesos en segundo plano"),
             Page::Sidebar => tr!("Accesos"),
-            Page::Calendar => tr!("Calendario"),
+            Page::Calendar | Page::Agenda => tr!("Calendario"),
             Page::Welcome => tr!("Bienvenida a VEIL"),
             Page::News if self.welcome.note == crate::welcome::Note::Login => {
                 tr!("¿Abrir VEIL con Windows?")
@@ -771,6 +862,8 @@ impl Panel {
         .into()
     }
     pub fn paint(&mut self, b: &Canvas, t: &Theme, c: &Config) {
+        // La galería dice si le faltan miniaturas: en las demás páginas no queda nada pendiente.
+        self.thumbs.pending = false;
         self.list = 0..0;
         self.total = 0;
         self.height = 0;
@@ -783,8 +876,7 @@ impl Panel {
         let page = self.page;
         // El lienzo está escalado: dibujar siempre en unidades lógicas.
         let (w, h) = self.size();
-        b.rect(0, 0, w, h, t.radius, t.panel);
-        b.frame([0, 0, w, h], t.radius, t, 1.);
+        b.pane([0, 0, w, h], t.radius, t.panel, t, 1.);
         let mut ui = Painter {
             b,
             t,
@@ -798,18 +890,14 @@ impl Panel {
             (tr!("Cerrar"), Action::Close)
         };
         ui.icon([w - 48, 9, 32, 32], "\u{e711}", name, close, false);
-        if !matches!(page, Page::Calendar | Page::Welcome) {
+        if !matches!(page, Page::Calendar | Page::Agenda | Page::Welcome) {
             let name = ui.p.title();
             b.text(&name, [18, 9, w - 80, 33], 18, t.fg, true, false);
-            if page == Page::Settings && c.theme == "kawaii" && !t.contrast {
-                let x = 32 + b.measure(&name, 18, true);
-                if x + 20 < w - 340 {
-                    // Cinco pétalos dibujados con la paleta, sin depender de emojis.
-                    for (dx, dy) in [(0, -6), (6, -2), (4, 5), (-4, 5), (-6, -2)] {
-                        b.rect(x + dx - 4, 21 + dy, 9, 9, 4, t.accent)
-                    }
-                    b.rect(x - 2, 23, 5, 5, 2, t.bg | 0xff00_0000);
-                }
+            // El adorno del tema, si queda lugar antes de los botones.
+            let x = 32 + b.measure(&name, 18, true);
+            let taken = if page == Page::Settings { 340 } else { 96 };
+            if x + 14 < w - taken {
+                t.charm.draw(b, [x as f32, 25.], 19., -8., t)
             }
         }
         if page == Page::Settings {
@@ -847,9 +935,12 @@ impl Panel {
             Page::Media
                 | Page::Processes
                 | Page::Calendar
+                | Page::Agenda
                 | Page::Network
                 | Page::Folder
                 | Page::Note
+                | Page::Weather
+                | Page::Mind
                 | Page::Welcome
                 | Page::News
         ) {
@@ -895,7 +986,12 @@ impl Panel {
         n.off = matches!(action, Action::Disabled(_));
         n.focus = match (&self.editing, action) {
             (Some((field, _)), Action::Write(f)) => f == field,
+            (_, Action::Agenda(crate::agenda::Do::Page(crate::agenda::board::Do::Field(s)))) => {
+                self.keyboard == Some(i) || self.keyboard.is_none() && self.board.focus == Some(*s)
+            }
             (Some(_), _) => false,
+            // En el asistente se escribe sin elegir antes el campo.
+            (None, Action::Mind(crate::mind::Do::Field)) => self.keyboard.is_none_or(|k| k == i),
             _ => self.keyboard == Some(i),
         };
         n.away = self.list.contains(&i) && self.beyond(*y, *h);
@@ -916,7 +1012,10 @@ fn roomy([x, y, w, h]: Area) -> Area {
     [x, y - more / 2, w, h + more]
 }
 #[cfg(test)]
-const PAGES: [Page; 20] = [
+const PAGES: [Page; 23] = [
+    Page::Agenda,
+    Page::Weather,
+    Page::Mind,
     Page::Processes,
     Page::Bluetooth,
     Page::Output,
@@ -1001,14 +1100,18 @@ fn full_panel() -> Panel {
 #[cfg(test)]
 fn cases(page: Page) -> usize {
     if page == Page::Settings {
-        section::NAMES.len() + 11
+        section::NAMES.len() + 15 + tab::NAMES.len()
     } else if page == Page::Controls {
         3
+    } else if page == Page::Agenda {
+        crate::agenda::sample::CASES.len()
+    } else if page == Page::Mind {
+        7
     } else if matches!(page, Page::Folder | Page::Welcome | Page::Bluetooth) {
         4
     } else if matches!(
         page,
-        Page::News | Page::Notices | Page::Spaces | Page::Timer | Page::Output
+        Page::Calendar | Page::News | Page::Notices | Page::Spaces | Page::Timer | Page::Output
     ) {
         2
     } else {
@@ -1034,8 +1137,16 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
         9 => View::Pick(Pick::Corner(0)),
         10 => View::Pick(Pick::Quiet),
         11 => View::About,
+        12 => View::Flow(0),
+        13 => View::Pick(Pick::Model),
+        14 => View::Palette,
         _ => View::Rows,
     };
+    // Las demás pestañas de Apariencia; la primera ya se vio con su sección.
+    p.tab = case.saturating_sub(last + 12);
+    if p.tab > 0 || p.view == View::Palette {
+        p.section = section::LOOK
+    }
     if case == last + 6 {
         p.find = "a".into()
     }
@@ -1048,6 +1159,16 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
         p.sample_devices(case)
     }
     let mut c = c.clone();
+    if page == Page::Mind {
+        p.sample_mind(case)
+    }
+    if page == Page::Settings && case >= last + 12 {
+        // Conexiones con todo encendido: andando y con errores.
+        p.section = section::LINKS;
+        p.show_links(&mut c, case == last + 15)
+    } else {
+        p.web = Default::default()
+    }
     c.notices.on = case > 0;
     if page == Page::Spaces {
         p.sample_spaces(case, &mut c)
@@ -1057,6 +1178,20 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
     }
     if matches!(page, Page::Welcome | Page::News) {
         p.sample_welcome(case)
+    }
+    if p.view == View::Palette {
+        // Un tema con las dos versiones, para que estén todos los controles.
+        c.theme = "noche".into();
+        p.tint.role = crate::themes::Role::ALL[case % 5].0
+    }
+    if matches!(page, Page::Agenda | Page::Calendar) {
+        // El chico: un día con de todo, y uno sin nada.
+        let case = if page == Page::Calendar {
+            case * 10
+        } else {
+            case
+        };
+        p.board = crate::agenda::sample::board(case, &c)
     }
     let c = &c;
     p.settle(c);

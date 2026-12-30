@@ -21,6 +21,10 @@ const OTHER: &str = "Veil.Prueba.Barra2";
 const OWN: usize = 2;
 const LIMIT: Duration = Duration::from_secs(2);
 
+#[link(name = "imm32")]
+extern "system" {
+    fn ImmDisableIME(thread: u32) -> i32;
+}
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -38,6 +42,9 @@ impl Explorer {
     }
     fn live(send: Sender<(u32, [isize; 2])>) {
         unsafe {
+            // Nadie escribe en esta barra. En un escritorio que no se muestra, la primera ventana de
+            // cada hilo esperaba dos segundos al servicio de escritura.
+            ImmDisableIME(0);
             let bars = [MAIN, OTHER].map(|name| {
                 let name = wide(name);
                 let class = WNDCLASSW {

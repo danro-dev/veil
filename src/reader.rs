@@ -1,7 +1,7 @@
 //! De lo dibujado a lo que se lee en voz alta: arma la lista de controles de cada ventana y cumple
 //! lo que pide un lector con las mismas funciones que un clic o una tecla.
 use crate::{
-    bar, catalog, cursor,
+    agenda, bar, catalog, cursor,
     dock::Hit,
     extras::{self, Face},
     hints::Spot,
@@ -92,6 +92,11 @@ impl Ui {
         }
         if what & uia::DESK != 0 {
             for (h, s) in self.desk.surfaces() {
+                send(h, Some(s))
+            }
+        }
+        if what & uia::ISLAND != 0 {
+            if let Some((h, s)) = self.island_surface() {
                 send(h, Some(s))
             }
         }
@@ -239,6 +244,13 @@ impl Ui {
                 (
                     say!("Volumen de {name}", "{name} volume"),
                     percent(self.level_of(k)?),
+                )
+            }
+            Slider::Tone(i) => {
+                let now = f64::from(p.tint.part(i)) * 100.;
+                (
+                    crate::panel::Tint::name(i).into(),
+                    [now.round(), 0., 100., 1.],
                 )
             }
             Slider::Option(i) => {
@@ -519,6 +531,8 @@ impl Ui {
             if let Some(n) = s.and_then(find) {
                 self.menu_order(h, n, order.what)
             }
+        } else if self.island_surface().is_some_and(|s| s.0 == h) {
+            self.island_order(order)
         } else if let Some((_, s)) = self.desk.surfaces().into_iter().find(|s| s.0 == h) {
             if let Some(n) = find(s) {
                 self.desk_read(h, n.source, order.what)
@@ -570,6 +584,9 @@ impl Ui {
                 Some(Action::Find) => {
                     self.panel.find = text;
                     self.panel()
+                }
+                Some(Action::Agenda(agenda::Do::Page(agenda::board::Do::Field(slot)))) => {
+                    self.board_write(slot, &text)
                 }
                 _ => {}
             },

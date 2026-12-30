@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     desk,
-    panel::{Do, Pick, View},
+    panel::{Do, View},
     paths,
 };
 use std::time::Instant;
@@ -27,6 +27,10 @@ impl Ui {
         let mut c = self.c.clone();
         // Todos piden la primera celda: cada uno termina en la libre más cercana.
         c.desk = kinds.iter().map(|k| desk::sample(k)).collect();
+        // Con todos a la vez, en una pantalla chica no entran medianos.
+        for spot in c.desk.iter_mut().skip(11) {
+            spot.size = "small".into()
+        }
         c.show_desk = true;
         self.save(c);
         assert_eq!(self.desk.tiles.len(), kinds.len(), "un widget por ventana")
@@ -171,7 +175,8 @@ impl Ui {
             assert!(unsafe { IsWindowVisible(*hwnd) } != 0)
         }
         // Los widgets descansan mientras tanto.
-        self.until("Imagen de reposo", 10, |ui| ui.rest.settled());
+        // Sin optimizar, desenfocar una foto grande tarda.
+        self.until("Imagen de reposo", 40, |ui| ui.rest.settled());
         self.rest_tick();
         assert!(self.rest.open(), "quedarse quieto no la cierra");
         self.send(list[0].0, WM_KEYDOWN, VK_SPACE.into());
@@ -188,7 +193,7 @@ impl Ui {
         self.put_desk(&["scene"]);
         self.action(Action::Desk(Do::Options("scene".into())));
         self.until("Escenas", 10, |ui| ui.panel.back.scenes.len() >= 8);
-        self.press_panel(&Action::Pick(Pick::Widget));
+        self.press_panel(&Action::Desk(Do::Pick("scene".into())));
         self.press_panel(&Action::Picked("aurora".into()));
         self.dismiss(false);
         let live = |ui: &Self| ui.desk.stages.get("scene").is_some_and(|s| s.ready());

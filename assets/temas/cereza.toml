@@ -1,0 +1,40 @@
+format = 1
+name = "Cereza"
+author = "VEIL"
+ornament = "hearts"
+
+[dark]
+background = "#2b0b12"
+text = "#fff4ea"
+accent = "#ffa3ac"
+alert = "#ffc089"
+second = "#f3dfc2"
+gradient = ["#470f1b", "#1f080d"]
+
+[light]
+background = "#fff8ef"
+text = "#3e0c15"
+accent = "#a9112a"
+alert = "#8a3a00"
+second = "#4a7030"
+gradient = ["#fffbf4", "#fbe3da"]
+
+[shape]
+radius = 26
+panel_radius = 24
+border = 1.0
+border_color = "accent"
+border_alpha = 0.26
+shadow = 0.28
+glass = true
+tint = 0.76
+material = "glass"
+shine = 0.75
+saturation = 1.4
+
+[icons]
+style = "gradient"
+shape = "circle"
+color = "theme"
+scale = 0.7
+signs = true

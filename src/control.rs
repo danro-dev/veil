@@ -133,6 +133,9 @@ impl Ui {
         if page == Page::Notices {
             self.watch_notices()
         }
+        if page == Page::Weather {
+            self.weather_page()
+        }
         if page == Page::Spaces {
             self.panel.profiles = crate::profiles::list();
             self.fill_spaces()
@@ -144,6 +147,8 @@ impl Ui {
         self.panel.settle(&self.c)
     }
     pub fn leave_page(&mut self, next: Option<Page>) {
+        // Cerrar el panel con el editor de colores abierto también guarda.
+        self.keep_draft();
         if self.panel.page == Page::Processes {
             self.panel.processes.clear();
             if next != Some(Page::Processes) {
@@ -273,13 +278,17 @@ impl Ui {
         let Some(audio) = &self.control.audio else {
             return;
         };
-        let (now, fresh) = (audio.now(), audio.fresh());
+        let (now, fresh, moved) = (audio.now(), audio.fresh(), audio.moved());
+        if let Some((name, worn)) = moved {
+            self.island_output(name, worn)
+        }
         if fresh.is_none() && now == self.panel.quick.sound {
             return;
         }
         self.panel.quick.sound = now;
         if let Some(s) = now {
             self.panel.system.sound = system::level(s.value, s.muted);
+            self.desk_outside();
             self.topbar();
             if let Some(own) = fresh {
                 self.osd(Show::Volume(s), own)
@@ -607,6 +616,9 @@ impl Ui {
         let own = own.is_some_and(|t| t.elapsed().as_secs() < 5);
         if !first {
             let show = Show::Song(Box::new(s.clone()));
+            if self.island_song(&show) {
+                return;
+            }
             self.osd(show, own)
         }
     }

@@ -1,5 +1,5 @@
 //! Con el movimiento reducido en Windows se muestra solo la vista fija: sin navegador.
-use crate::{create, desk, exit, scene, Args, END};
+use crate::{create, desk, exit, scene, window, Args, END};
 use std::{cell::RefCell, io::BufRead, ptr::null_mut};
 use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 use windows_sys::Win32::Graphics::{Gdi, GdiPlus::*};
@@ -23,7 +23,7 @@ pub fn show(args: &Args) {
         IMAGE.set(image);
         let mut first = None;
         for (area, _) in &args.zones {
-            let Some(h) = create(args.place, *area, false, "VEIL · Escena quieta") else {
+            let Some(h) = create(window, args.place, *area, false, "VEIL · Escena quieta") else {
                 std::process::exit(exit::NO_DESK)
             };
             if !desk::put(h, args.place, *area) {

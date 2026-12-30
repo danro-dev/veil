@@ -7,6 +7,8 @@ use windows_sys::Win32::System::{Diagnostics::ToolHelp::*, ProcessStatus::*, Thr
 
 /// Vueltas hasta que se repiten todas las secciones, temas, formas y bordes.
 const CYCLE: usize = 16;
+/// Desde cuándo se compara. El primer ciclo no alcanza: Windows y las galerías siguen reservando.
+const WARM: usize = 2 * CYCLE;
 /// Lo que el proceso tiene pedido a Windows.
 #[derive(Clone, Copy, Debug)]
 struct Held {
@@ -30,16 +32,34 @@ fn title(h: isize) -> String {
     let n = unsafe { GetWindowTextW(h as HWND, text.as_mut_ptr(), 96) };
     String::from_utf16_lossy(&text[..n as usize])
 }
+/// Las ventanas de este proceso, con su clase y su título.
+fn mine() -> Vec<(isize, String)> {
+    unsafe extern "system" fn add(h: HWND, all: isize) -> i32 {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, &mut pid);
+        if pid == GetCurrentProcessId() {
+            let mut class = [0u16; 96];
+            let n = GetClassNameW(h, class.as_mut_ptr(), 96);
+            let class = String::from_utf16_lossy(&class[..n as usize]);
+            let all = &mut *(all as *mut Vec<(isize, String)>);
+            all.push((h as isize, format!("{class} «{}»", title(h as isize))))
+        }
+        1
+    }
+    let mut all: Vec<(isize, String)> = vec![];
+    unsafe {
+        EnumWindows(Some(add), &raw mut all as isize);
+    }
+    let over = crate::shade::owners();
+    for (h, name) in &mut all {
+        if let Some((_, of)) = over.iter().find(|(shade, _)| shade == h) {
+            name.push_str(&format!(" de «{}»", title(*of)))
+        }
+    }
+    all
+}
 impl Held {
     fn now() -> Self {
-        unsafe extern "system" fn count(h: HWND, total: isize) -> i32 {
-            let mut pid = 0;
-            GetWindowThreadProcessId(h, &mut pid);
-            if pid == GetCurrentProcessId() {
-                *(total as *mut usize) += 1
-            }
-            1
-        }
         unsafe {
             let me = GetCurrentProcess();
             let mut m = PROCESS_MEMORY_COUNTERS_EX::default();
@@ -47,8 +67,7 @@ impl Held {
             GetProcessMemoryInfo(me, (&raw mut m).cast(), size);
             let mut handles = 0;
             GetProcessHandleCount(me, &mut handles);
-            let mut windows = 0usize;
-            EnumWindows(Some(count), &raw mut windows as isize);
+            let windows = mine().len();
             let all = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
             let mut t = THREADENTRY32 {
                 dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
@@ -119,8 +138,8 @@ impl Ui {
         let args: Vec<_> = std::env::args().collect();
         let rounds = args.iter().position(|a| a == "--vueltas");
         let rounds = rounds.and_then(|i| args.get(i + 1)?.parse().ok());
-        let rounds: usize = rounds.unwrap_or(2 * CYCLE);
-        assert!(rounds >= 2 * CYCLE, "pocas vueltas para comparar");
+        let rounds: usize = rounds.unwrap_or(2 * WARM);
+        assert!(rounds >= WARM + CYCLE, "pocas vueltas para comparar");
         let factory = self.c.clone();
         POINTER.set(Some((900, 500)));
         self.start_sources();
@@ -137,14 +156,17 @@ impl Ui {
         visible(self.top, true);
         self.put_desk(&["clock", "calendar", "system", "music", "tasks"]);
 
-        // El primer ciclo llena las memorias de iconos, miniaturas y medidas.
+        // Los dos primeros ciclos llenan las memorias de iconos, miniaturas y medidas.
         let start = Instant::now();
         let mut opened = 0;
         let mut first = Held::now();
         for i in 0..rounds {
-            if i == CYCLE {
-                first = self.settle_down();
-                println!("Tras {CYCLE} vueltas: {first}")
+            if i > 0 && i % CYCLE == 0 {
+                let now = self.settle_down();
+                println!("Tras {i} vueltas: {now}");
+                if i == WARM {
+                    first = now
+                }
             }
             opened += self.long_round(i)
         }
@@ -156,7 +178,7 @@ impl Ui {
         );
 
         let (names, count) = (self.app_names(), Held::now().windows);
-        let dressed = crate::glass::dressed();
+        let before = mine();
         for i in 0..50 {
             // Bloqueo, suspensión, pantalla apagada; a veces varias y en otro orden.
             let flags: &[usize] = [&[2][..], &[1, 2], &[4, 2, 1]][i % 3];
@@ -189,13 +211,9 @@ impl Ui {
         let shell = self.settle_down();
         println!("Tras 20 avisos de Explorer y de pantallas: {shell}");
         assert_eq!(self.app_names(), names);
-        let more = crate::glass::dressed();
-        let more: Vec<_> = more
-            .iter()
-            .filter(|h| !dressed.contains(h))
-            .map(|h| title(*h))
-            .collect();
-        assert_eq!(shell.windows, count, "con cristal nuevo: {more:?}");
+        let mut more = mine();
+        more.retain(|w| !before.contains(w));
+        assert_eq!(shell.windows, count, "ventanas nuevas: {more:#?}");
 
         let mut bad = vec![];
         for (what, from, end) in [
@@ -257,6 +275,12 @@ impl Ui {
         self.panel.scroll_by(400);
         self.panel();
         self.breathe(5);
+        // La galería de temas se pinta de a poco y a medias daría cada vez otra cuenta.
+        let end = Instant::now() + Duration::from_secs(10);
+        while self.panel.thumbs.pending {
+            assert!(Instant::now() < end, "la galería de temas no termina");
+            self.breathe(5)
+        }
         self.dismiss(false);
         for page in [Page::Launcher, Page::Overview] {
             self.open(page);
@@ -278,6 +302,13 @@ impl Ui {
             self.dismiss(false);
             n += 1
         }
+        for tab in crate::island::Tab::ALL {
+            self.island_open(Some(tab), false);
+            self.breathe(40);
+            self.island_close();
+            n += 1
+        }
+        self.breathe(40);
         for hit in [Hit::Logo, Hit::App(i % self.l.count.max(1)), Hit::Clock] {
             let o = self.dock_origin;
             if let Some([x, y, w, h]) = self.l.slot(&self.m, hit) {

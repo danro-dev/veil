@@ -71,7 +71,9 @@ impl Ui {
     /// Lleva la configuración al buscador, al portapapeles y al atajo del cambiador.
     pub fn sync_finder(&mut self) {
         self.view.search.finder = self.c.search.clone();
+        self.view.search.twelve = self.c.clock12;
         self.view.search.spaces = self.c.spaces.iter().map(|s| s.name.clone()).collect();
+        self.view.search.mind = self.c.mind.on.then(|| self.c.mind.place());
         self.view.search.dock = self.dock as isize;
         let live = self.sources.watch.is_some() && !paths::isolated();
         let on = self.c.search.clipboard && live;
@@ -148,6 +150,7 @@ impl Ui {
             .chain(&desk)
             .any(|w| *w as isize == h)
             || self.reach.is_some_and(|r| r.0 == h)
+            || self.island_window() == Some(h)
     }
     /// Lo que queda libre en una pantalla sin el dock ni una barra que flote.
     pub fn free(&self, screen: &Display) -> RECT {

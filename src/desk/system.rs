@@ -1,7 +1,22 @@
 //! Procesador, memoria, disco y red, con la curva del último minuto.
-use super::{load::size, *};
+use super::{gauges::Gauges, load::size, *};
 
-pub struct Load;
+#[derive(Default)]
+pub struct Load(Gauges);
+pub fn options() -> Vec<Opt> {
+    vec![
+        choice(
+            "design",
+            tr!("Diseño"),
+            &[
+                ("flat", tr!("Plano")),
+                ("gauges", tr!("Agujas")),
+                ("rings", tr!("Anillos")),
+            ],
+        ),
+        stuff(),
+    ]
+}
 impl Load {
     /// Curva del último minuto, de derecha a izquierda.
     fn curve(p: &Paper, d: &Data, [x, y, w, h]: Area) {
@@ -30,16 +45,58 @@ impl Load {
             b.trail(&at, 2., t.accent)
         }
     }
+    /// En el tamaño grande, la curva a lo ancho y cuatro columnas debajo.
+    fn wide(&self, p: &Paper, d: &Data, s: &load::Sample, known: bool) {
+        let (b, t, w) = (p.b, p.t, p.w);
+        let percent = |v: u8| if known { format!("{v}%") } else { "–".into() };
+        Self::curve(p, d, [16, 18, w - 32, 84]);
+        let step = (w - 32) / 4;
+        let net = if known {
+            format!("{}/s", size(s.down + s.up))
+        } else {
+            "–".into()
+        };
+        for (i, (name, value, part)) in [
+            ("CPU", percent(s.cpu), s.cpu),
+            (tr!("Memoria"), percent(s.memory), s.memory),
+            (tr!("Disco"), percent(s.disk), s.disk),
+            (tr!("Red"), net, 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = 16 + step * i as i32;
+            b.text(name, [x, 114, step - 12, 18], 12, t.muted, false, false);
+            let big = clock::fit(b, &value, step - 14, 20, true);
+            b.text(&value, [x, 131, step - 10, 28], big, t.fg, true, false);
+            if i < 3 {
+                let tone = if part >= 90 { t.alert } else { t.accent };
+                Self::bar(p, [x, 164, step - 16], part, tone)
+            }
+        }
+    }
     fn bar(p: &Paper, [x, y, w]: [i32; 3], part: u8, color: u32) {
         p.b.rect(x, y, w, 5, 2, p.t.soft(0.16));
         p.b.rect(x, y, w * i32::from(part.min(100)) / 100, 5, 2, color)
     }
 }
 impl Widget for Load {
+    fn settle(&mut self) -> bool {
+        self.0.settle()
+    }
     fn every(&self, d: &Data) -> Option<Duration> {
+        let object = matches!(d.text("design"), "gauges" | "rings");
+        if object && self.0.moving() && d.moves() {
+            return Some(Duration::from_millis(45));
+        }
         Some(Duration::from_secs(if d.calm { 60 } else { 2 }))
     }
     fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
+        let design = p.design(d);
+        if matches!(design, "gauges" | "rings") {
+            self.0.paint(p, d, design);
+            return Ok(());
+        }
         let (b, t, w) = (p.b, p.t, p.w);
         let s = d.load.back().copied().unwrap_or_default();
         let known = !d.load.is_empty();
@@ -64,6 +121,10 @@ impl Widget for Load {
                 b.figures(&percent(v), [x - 4, 26, half, 30], 21, t.fg, true);
                 Self::bar(p, [x, 66, half], v, tone(v))
             }
+            return Ok(());
+        }
+        if d.cells[0] == 4 {
+            self.wide(p, d, &s, known);
             return Ok(());
         }
         b.text("CPU", [12, 10, 60, 20], 13, t.muted, false, false);

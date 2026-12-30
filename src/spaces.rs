@@ -652,6 +652,10 @@ impl Ui {
         let Some(id) = windows.find(|w| w.id.hwnd == self.active).map(|w| w.id) else {
             return self.tell("\u{e737}", tr!("Elegí primero una ventana"), None);
         };
+        self.arrange_one(id, to)
+    }
+    /// Acomoda una ventana dada.
+    pub fn arrange_one(&mut self, id: WindowId, to: impl Fn(Area) -> Area) {
         let screens = displays();
         let on = id.monitor();
         let Some(d) = screens.iter().find(|d| d.id == on) else {

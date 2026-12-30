@@ -1,0 +1,42 @@
+format = 1
+id = "mar"
+name = "Mar abierto"
+author = "VEIL"
+version = "1.0"
+permissions = []
+fps = 30
+
+[[option]]
+id = "momento"
+label = "Momento"
+kind = "choice"
+value = "atardecer"
+items = [
+    { value = "hora", label = "Según la hora" },
+    { value = "dia", label = "Día" },
+    { value = "atardecer", label = "Atardecer" },
+    { value = "noche", label = "Noche" },
+]
+
+[[option]]
+id = "oleaje"
+label = "Oleaje"
+kind = "range"
+max = 100
+step = 5
+value = 45
+
+[[option]]
+id = "ritmo"
+label = "Ritmo"
+kind = "range"
+min = 10
+max = 100
+step = 5
+value = 45
+
+[[option]]
+id = "velero"
+label = "Velero"
+kind = "toggle"
+value = true

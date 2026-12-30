@@ -3,14 +3,14 @@ use crate::{
     active, ambient,
     compat::Part,
     dialogs::Purpose,
-    displays, draw, files,
+    displays, draw, files, films,
     library::{self, Library, Moment, Shot},
     monitor_key, motion,
-    panel::{Page, Wall},
+    panel::{Page, Wall, FILMS},
     paths,
     scene::{self, Grant},
     shell,
-    stage::{self, Known, Situation, Spec},
+    stage::{self, Known, Situation, Spec, VIDEO},
     themes, wallpaper,
     wallpaper::Order,
     Config, Ui,
@@ -28,66 +28,71 @@ const WEBVIEW: &str = "https://developer.microsoft.com/microsoft-edge/webview2/"
 #[derive(Default)]
 pub struct Work {
     scan: Option<std::sync::mpsc::Receiver<Scan>>,
-    videos: Option<Playlist>,
-    retry_video: Option<Instant>,
     desk: Option<wallpaper::Desk>,
     scenes: Option<std::sync::mpsc::Receiver<Vec<Known>>>,
     /// Una escena que se copia o se borra: qué decirle a la persona al terminar.
     moving: Option<std::sync::mpsc::Receiver<String>>,
     /// La persona pidió este cambio. Con `true`, VEIL pasa a usar los colores de la imagen.
     asked: Option<bool>,
+    /// Lo que se está aplicando se tiene que ver: la escena o el video que lo tapa se apaga.
+    over: bool,
     /// Momento del día ya aplicado.
     moment: Option<String>,
 }
+/// Para qué se mira qué trae una carpeta.
 #[derive(Clone, Copy, PartialEq)]
 enum Intent {
+    /// Recién elegida para la presentación.
     Inspect,
     Start,
-    Resume,
+    /// Recién agregada a las imágenes.
+    Images,
 }
 struct Scan {
-    photos: bool,
     folder: String,
     intent: Intent,
-    files: Vec<String>,
+    photos: bool,
+    videos: usize,
 }
-struct Playlist {
-    folder: String,
-    files: Vec<String>,
-    index: usize,
-    since: Instant,
-}
-impl Playlist {
-    fn advance(&mut self, minutes: i32) -> Option<&str> {
-        if self.files.len() < 2 || self.since.elapsed().as_secs() < minutes.max(1) as u64 * 60 {
-            return None;
-        }
-        self.index = (self.index + 1) % self.files.len();
-        self.since = Instant::now();
-        Some(&self.files[self.index])
+/// De dónde salen los videos: lo que agregó la persona, la carpeta de la presentación y lo que ya
+/// se está pasando.
+pub fn sources(c: &Config) -> Vec<String> {
+    let mut out: Vec<String> = c.scenes.videos.clone();
+    out.push(c.wallpapers.slides.clone());
+    out.extend(
+        films::folders(&c.scenes.playlist)
+            .iter()
+            .map(|f| f.to_string()),
+    );
+    // Uno elegido de otro lado también tiene que verse en la lista.
+    if !out.iter().any(|f| films::inside(chosen(c), f)) {
+        out.push(chosen(c).into())
     }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|f| !f.is_empty() && seen.insert(f.to_lowercase()));
+    out
+}
+/// El video elegido, aunque ahora se estén pasando todos.
+pub fn chosen(c: &Config) -> &str {
+    let own = c.scenes.options.get(VIDEO).and_then(|m| m.get("archivo"));
+    own.and_then(Value::as_str).unwrap_or("")
 }
 #[test]
-fn videos_rotate_without_reloading_a_single_clip() {
-    let mut v = Playlist {
-        folder: "clips".into(),
-        files: vec!["a.mp4".into(), "b.webm".into()],
-        index: 0,
-        since: Instant::now(),
-    };
-    let minute = std::time::Duration::from_secs(60);
-    assert_eq!(v.advance(1), None);
-    v.since -= minute;
-    assert_eq!(v.advance(1), Some("b.webm"));
-    v.since -= minute;
-    assert_eq!(v.advance(1), Some("a.mp4"));
-    v.files.pop();
-    v.since -= minute;
-    assert_eq!(v.advance(1), None);
+fn where_videos_come_from() {
+    let mut c = Config::factory();
+    assert!(sources(&c).is_empty());
+    c.scenes.videos = vec![r"C:\Clips".into()];
+    c.wallpapers.slides = r"D:\Fondos".into();
+    // La tanda guarda carpetas que ya estaban, y un video suelto se suma una vez.
+    c.scenes.playlist = films::tape(&[r"c:\clips".into(), r"D:\Fondos".into()]);
+    let one = [("archivo".to_string(), Value::String(r"E:\uno.mp4".into()))];
+    c.scenes.options.insert(VIDEO.into(), one.into());
+    assert_eq!(sources(&c), [r"C:\Clips", r"D:\Fondos", r"E:\uno.mp4"]);
+    assert_eq!(chosen(&c), r"E:\uno.mp4");
 }
 fn put(c: &mut Config, scene: &str, o: &scene::Opt, v: &Value) {
     let Some(v) = o.accept(v) else { return };
-    if scene == "video" && o.id == "archivo" {
+    if scene == VIDEO && o.id == "archivo" {
         c.scenes.playlist.clear();
     }
     let own = c.scenes.options.entry(scene.into()).or_default();
@@ -109,7 +114,8 @@ impl Ui {
         self.ask_desk(Order::Read);
         self.panel.back.browser = stage::browser().is_some();
         self.find_scenes();
-        self.open_library()
+        self.open_library();
+        self.open_films()
     }
     /// Al cerrar la página se sueltan las miniaturas y vuelve el aspecto guardado.
     pub fn leave_walls(&mut self) {
@@ -132,6 +138,20 @@ impl Ui {
                 dock,
             ))
         }
+    }
+    /// La lista de videos. Se arma al entrar aunque se mire otra pestaña: es la que permite ofrecerlos.
+    fn open_films(&mut self) {
+        let from = sources(&self.c);
+        let back = &mut self.panel.back;
+        if back.films.is_some() && back.films_from == from {
+            return;
+        }
+        let mut films = Library::films(from.clone(), self.dock as isize);
+        // Mientras se vuelve a mirar queda lo que ya se veía.
+        if let Some(old) = back.films.take() {
+            (films.files, films.shots) = (old.files, old.shots)
+        }
+        (back.films, back.films_from) = (Some(films), from)
     }
     fn ask_desk(&mut self, order: Order) {
         let dock = self.dock as isize;
@@ -191,7 +211,17 @@ impl Ui {
     /// Después de dibujar se sabe qué imágenes hacen falta.
     pub fn more_images(&mut self) {
         let back = &mut self.panel.back;
-        if self.panel.page != Page::Backgrounds || back.tab != 0 {
+        if self.panel.page != Page::Backgrounds {
+            return;
+        }
+        if back.tab == FILMS {
+            let seen = std::mem::take(&mut back.seen);
+            if let Some(films) = back.films.as_mut().filter(|_| !seen.is_empty()) {
+                films.want(seen)
+            }
+            return;
+        }
+        if back.tab != 0 {
             return;
         }
         let mut seen = std::mem::take(&mut back.seen);
@@ -277,7 +307,7 @@ impl Ui {
                     .map(|s| s.id.clone());
                 let fit = Some(back.fit);
                 let (blur, dim) = (c.wallpapers.blur, c.wallpapers.dim);
-                self.work_on.asked = Some(c.wallpapers.colors);
+                (self.work_on.asked, self.work_on.over) = (Some(c.wallpapers.colors), true);
                 self.ask_desk(Order::Set {
                     screen,
                     file,
@@ -288,7 +318,6 @@ impl Ui {
                 self.say(tr!("Aplicando…"))
             }
             Wall::Restore => {
-                c.scenes.playlist.clear();
                 self.stage.trial = None;
                 let scene = !c.scenes.active.is_empty();
                 c.scenes.active.clear();
@@ -300,7 +329,7 @@ impl Ui {
                     self.ask_desk(Order::Restore)
                 } else {
                     self.say(if scene {
-                        tr!("Escena apagada")
+                        tr!("Listo: se ve tu fondo de siempre")
                     } else {
                         tr!("Todavía no cambiaste el fondo desde VEIL")
                     })
@@ -331,9 +360,6 @@ impl Ui {
                 self.scan_folder(c.wallpapers.slides, Intent::Start);
                 self.say(tr!("Aplicando…"))
             }
-            Wall::Freeze if c.scenes.active == "video" && !c.scenes.playlist.is_empty() => {
-                self.wall(Wall::Off)
-            }
             Wall::Freeze => {
                 self.work_on.asked = Some(false);
                 self.ask_desk(Order::Freeze)
@@ -348,49 +374,168 @@ impl Ui {
                 }
             }
             Wall::Browser => shell::launch(WEBVIEW),
+            Wall::Film(_)
+            | Wall::Reel(_)
+            | Wall::Next
+            | Wall::Tune
+            | Wall::AddFilms(_)
+            | Wall::DropFilms(_)
+            | Wall::DropLoose => self.film_order(w, c),
             other => self.scene_order(other, c),
         }
     }
+    /// Enciende lo que quedó elegido en `c`. Un video se comporta como una imagen: queda puesto.
+    fn film_on(&mut self, mut c: Config, text: String) {
+        if let Some(other) = wallpaper::other().filter(|_| !paths::isolated()) {
+            self.panel.back.now.other = Some(other.clone());
+            return self.say(say!(
+                "«{other}» ya dibuja el escritorio: cerralo primero",
+                "“{other}” is already drawing the desktop: close it first"
+            ));
+        }
+        self.stage.forgive();
+        self.stage.trial = None;
+        c.scenes.active = VIDEO.into();
+        c.scenes.desktop = true;
+        c.wallpapers.schedule = false;
+        if c == self.c {
+            self.stage_now()
+        } else {
+            self.save(c)
+        }
+        if !text.is_empty() {
+            self.say(text)
+        }
+    }
+    fn film_order(&mut self, w: Wall, mut c: Config) {
+        match w {
+            Wall::Film(i) => {
+                let films = self.panel.back.films.as_ref();
+                let Some(file) = films.and_then(|l| l.files.get(i)).cloned() else {
+                    return;
+                };
+                let name = films::name(&file);
+                self.set_film(&mut c, "archivo", Value::String(file));
+                c.scenes.playlist.clear();
+                self.film_on(
+                    c,
+                    say!("«{name}» quedó de fondo", "“{name}” is now your wallpaper"),
+                )
+            }
+            Wall::Reel(true) => {
+                let folders = sources(&c);
+                if folders.is_empty() {
+                    return self.wall(Wall::AddFilms(true));
+                }
+                // La primera vez toma los minutos y el orden que ya tenía la presentación.
+                let own = c.scenes.options.get(VIDEO);
+                let new = |id: &str| own.is_none_or(|m| !m.contains_key(id));
+                if !c.wallpapers.slides.is_empty() && new("minutos") && new("azar") {
+                    let (n, mixed) = (c.wallpapers.minutes, c.wallpapers.shuffle);
+                    self.set_film(&mut c, "minutos", Value::Float(f64::from(n)));
+                    self.set_film(&mut c, "azar", Value::Boolean(mixed))
+                }
+                c.scenes.playlist = films::tape(&folders);
+                self.film_on(c, tr!("Se pasan todos, de a uno").into())
+            }
+            Wall::Reel(false) => {
+                // Se queda con el que se está viendo.
+                let file = self.stage.clip.as_ref().map(|c| c.file.clone());
+                if let Some(file) = file {
+                    self.set_film(&mut c, "archivo", Value::String(file))
+                }
+                c.scenes.playlist.clear();
+                self.save(c)
+            }
+            Wall::Next => self.stage.next(),
+            Wall::Tune => {
+                self.panel.back.tune = !self.panel.back.tune;
+                self.panel()
+            }
+            Wall::AddFilms(folder) => self.ask_file(Purpose::Videos(folder)),
+            Wall::DropFilms(i) => {
+                if i < c.scenes.videos.len() {
+                    c.scenes.videos.remove(i);
+                    self.drop_films(c, tr!("Dejé de mirar esa carpeta. Tus videos siguen ahí."))
+                }
+            }
+            Wall::DropLoose => {
+                c.scenes.videos.retain(|f| !films::video(Path::new(f)));
+                self.drop_films(
+                    c,
+                    tr!("Los saqué de la lista. Tus videos siguen donde estaban."),
+                )
+            }
+            _ => {}
+        }
+    }
+    fn set_film(&self, c: &mut Config, id: &str, v: Value) {
+        let list = &self.panel.back.scenes;
+        let k = list.iter().find(|k| k.scene.id == VIDEO);
+        if let Some(o) = k.and_then(|k| k.scene.options.iter().find(|o| o.id == id)) {
+            put(c, VIDEO, o, &v)
+        }
+    }
+    /// Una carpeta sale también de la tanda que se está pasando.
+    fn drop_films(&mut self, mut c: Config, text: &str) {
+        if !c.scenes.playlist.is_empty() {
+            let mut left = c.scenes.videos.clone();
+            left.push(c.wallpapers.slides.clone());
+            left.retain(|f| !f.is_empty());
+            c.scenes.playlist = films::tape(&left);
+            if left.is_empty() && c.scenes.film() && chosen(&c).is_empty() {
+                c.scenes.active.clear()
+            }
+        }
+        self.save(c);
+        self.open_films();
+        self.say(text)
+    }
     fn scene_order(&mut self, w: Wall, mut c: Config) {
         match w {
+            // Los videos tienen su propia pestaña.
+            Wall::Scene(i) if self.panel.back.is_film(i) => self.wall(Wall::Tab(FILMS)),
             Wall::Scene(i) => {
                 self.panel.back.scene = Some(i);
                 self.top_of();
                 self.panel()
+            }
+            Wall::On(id) if id == VIDEO => {
+                if c.scenes.playlist.is_empty() && chosen(&c).is_empty() {
+                    return self.wall(Wall::Tab(FILMS));
+                }
+                self.film_on(c, String::new())
             }
             Wall::On(id) => {
                 if !self.panel.back.browser {
                     return self.say(tr!("Falta WebView2 para abrir escenas"));
                 }
                 self.stage.forgive();
-                if c.scenes.place == "ask" {
+                // Las de VEIL ya están probadas. Una ajena puede tapar los iconos o trabarse.
+                if c.scenes.place == "ask" && !stage::factory(&id) {
                     return self.try_scene(id);
                 }
                 self.stage.trial = None;
-                c.scenes.playlist.clear();
                 c.scenes.active = id;
+                c.scenes.desktop = true;
                 self.save(c)
             }
             Wall::Off => {
                 self.stage.trial = None;
-                self.work_on.videos = None;
-                c.scenes.playlist.clear();
+                let film = c.scenes.film();
                 c.scenes.active.clear();
                 if c == self.c {
                     return self.stage_now();
                 }
                 self.save(c);
-                self.say(tr!("Escena apagada"))
+                self.say(if film {
+                    tr!("Video apagado: se ve tu fondo de siempre")
+                } else {
+                    tr!("Escena apagada")
+                })
             }
             Wall::Keep => {
                 if let Some((id, _)) = self.stage.trial.take() {
-                    if id == "video" {
-                        if let Some(v) = &self.work_on.videos {
-                            c.scenes.playlist.clone_from(&v.folder);
-                            c.scenes.desktop = true;
-                            c.wallpapers.schedule = false;
-                        }
-                    }
                     c.scenes.active = id;
                     c.scenes.place = "icons".into();
                     self.save(c)
@@ -398,14 +543,14 @@ impl Ui {
             }
             Wall::Reject => {
                 self.stage.trial = None;
-                self.work_on.videos = None;
                 self.stage_now();
                 self.say(tr!(
                     "La quité. En «Escritorio limpio» se ve sin los iconos."
                 ))
             }
             Wall::Place(place) => {
-                if place == "icons" && c.scenes.place != "icons" {
+                let own = c.scenes.active.is_empty() || stage::factory(&c.scenes.active);
+                if place == "icons" && c.scenes.place != "icons" && !own {
                     // Cada equipo es distinto: se vuelve a probar antes de dejarla ahí.
                     let id = std::mem::take(&mut c.scenes.active);
                     c.scenes.place = "ask".into();
@@ -548,24 +693,14 @@ impl Ui {
     /// La configuración cambió, por la persona, por deshacer o por fuera.
     pub fn walls_changed(&mut self, before: &Config) {
         if before.scenes != self.c.scenes {
-            if self.c.scenes.active != "video"
-                || self.c.scenes.playlist.is_empty()
-                || self
-                    .work_on
-                    .videos
-                    .as_ref()
-                    .is_some_and(|v| v.folder != self.c.scenes.playlist)
-            {
-                self.work_on.videos = None;
-            }
             if before.scenes.playlist != self.c.scenes.playlist {
-                self.work_on.retry_video = None;
-                if self.c.scenes.active == "video" && self.work_on.videos.is_none() {
-                    self.stage.close("");
-                }
+                self.stage.tape(&self.c.scenes)
             }
             self.tell_options(&before.scenes);
             self.stage_now()
+        }
+        if self.in_walls() && sources(before) != sources(&self.c) {
+            self.open_films()
         }
         if before.wallpapers.colors != self.c.wallpapers.colors {
             self.tint_again()
@@ -651,10 +786,11 @@ impl Ui {
         let trial = self.stage.trial.as_ref();
         let trying = trial.filter(|_| self.stage.left() != Some(0));
         let id = trying.map_or(&self.c.scenes.active, |t| &t.0).clone();
-        if id == "video" && !self.c.scenes.playlist.is_empty() && self.work_on.videos.is_none() {
+        if id.is_empty() {
             return None;
         }
-        if id.is_empty() {
+        // Encendido sin nada elegido: abrir una ventana negra sería peor que dejar el fondo.
+        if id == VIDEO && self.c.scenes.playlist.is_empty() && chosen(&self.c).is_empty() {
             return None;
         }
         let k = self.panel.back.scenes.iter().find(|k| k.scene.id == id)?;
@@ -666,6 +802,7 @@ impl Ui {
             _ if paths::isolated() => "over",
             _ if trying.is_some() => "icons",
             "icons" => "icons",
+            "ask" if stage::factory(&id) => "icons",
             "bottom" => "bottom",
             _ => return None,
         };
@@ -775,16 +912,7 @@ impl Ui {
         let situation = spec.as_ref().map(|s| self.situation(s)).unwrap_or_default();
         let wanted = spec.and_then(|s| {
             let k = self.panel.back.scenes.iter().find(|k| k.scene.id == s.id)?;
-            let mut options = stage::options(&self.c.scenes, &k.scene);
-            if s.id == "video" {
-                if let Some(v) = &self.work_on.videos {
-                    if let Some(i) = k.scene.options.iter().position(|o| o.id == "archivo") {
-                        options[i] =
-                            stage::option("archivo", &Value::String(v.files[v.index].clone()));
-                    }
-                }
-            }
-            Some((s, options))
+            Some((s, stage::options(&self.c.scenes, &k.scene)))
         });
         self.stage
             .settle(wanted, &situation, &self.c.scenes.battery);
@@ -795,13 +923,25 @@ impl Ui {
     fn show_stage(&mut self) {
         let back = &mut self.panel.back;
         let left = self.stage.left();
-        if back.why == self.stage.why && back.used == self.stage.used && back.trial == left {
+        let same = back.why == self.stage.why
+            && back.used == self.stage.used
+            && back.clip == self.stage.clip
+            && back.skips == self.stage.skips;
+        if same && back.trial == left {
             return;
         }
         back.why.clone_from(&self.stage.why);
         back.used.clone_from(&self.stage.used);
+        back.clip.clone_from(&self.stage.clip);
+        if let Some(clip) = &back.clip {
+            back.last = Some(clip.file.clone())
+        }
+        back.skips.clone_from(&self.stage.skips);
+        back.stuck = self.stage.broken(VIDEO);
+        back.asked = self.stage.trial.as_ref().map(|t| t.0.clone());
         back.trial = left;
-        if self.in_walls() && self.panel.back.tab == 1 && self.sliding.is_none() {
+        let shown = [1, FILMS].contains(&self.panel.back.tab);
+        if self.in_walls() && shown && self.sliding.is_none() {
             self.panel()
         }
     }
@@ -809,121 +949,68 @@ impl Ui {
         let (tx, rx) = channel();
         self.work_on.scan = Some(rx);
         let dock = self.dock as isize;
-        let shuffled = self.c.wallpapers.shuffle;
         std::thread::spawn(move || {
-            let files = library::videos(Path::new(&folder), shuffled);
-            let photos = files.is_empty()
-                && intent != Intent::Resume
-                && !library::album(Path::new(&folder)).is_empty();
-            if tx
-                .send(Scan {
-                    photos,
-                    folder,
-                    intent,
-                    files,
-                })
-                .is_ok()
-            {
+            let videos = films::videos(&[&folder]).len();
+            let photos = !library::album(Path::new(&folder)).is_empty();
+            let found = Scan {
+                folder,
+                intent,
+                photos,
+                videos,
+            };
+            if tx.send(found).is_ok() {
                 crate::events::ready(dock)
             }
         });
     }
+    /// Una carpeta se usa para lo que trae: las fotos las alterna Windows y los videos, VEIL.
     fn scanned(&mut self, scan: Scan) {
         let Scan {
-            photos,
             folder,
-            files,
             intent,
+            photos,
+            videos: n,
         } = scan;
         let mut c = self.c.clone();
-        if intent == Intent::Resume {
-            if c.scenes.active != "video" || c.scenes.playlist != folder {
+        if intent == Intent::Images {
+            if photos || n == 0 || !c.wallpapers.folders.contains(&folder) {
                 return;
             }
-        } else if folder != c.wallpapers.slides {
-            return;
-        }
-        let n = files.len();
-        if files.is_empty() && !photos {
-            if intent == Intent::Resume {
-                self.work_on.retry_video = Some(Instant::now());
+            c.wallpapers.folders.retain(|f| *f != folder);
+            if !c.scenes.videos.contains(&folder) {
+                c.scenes.videos.push(folder)
             }
-            return self.say(tr!("No hay fotos ni videos MP4, M4V o WebM"));
+            self.save(c);
+            self.panel.back.library = None;
+            self.wall(Wall::Tab(FILMS));
+            return self.say(tr!("Esa carpeta trae videos: la sumé acá"));
         }
-        if intent == Intent::Inspect {
-            if n > 0 {
-                self.say(say!(
-                    "Videos: {n} · Elegí Empezar",
-                    "Videos: {n} · Choose Start"
-                ))
+        if folder != c.wallpapers.slides {
+            return;
+        }
+        match (photos, n) {
+            (false, 0) => self.say(tr!("En esa carpeta no hay fotos ni videos")),
+            (false, _) => {
+                self.wall(Wall::Tab(FILMS));
+                if intent == Intent::Start {
+                    return self.wall(Wall::Reel(true));
+                }
+                self.say(tr!("Esa carpeta trae videos: elegí uno o pasalos todos"))
             }
-            return;
-        }
-        if files.is_empty() {
-            self.work_on.asked = Some(false);
-            self.ask_desk(Order::Slides {
-                folder,
-                minutes: c.wallpapers.minutes,
-                shuffle: c.wallpapers.shuffle,
-            });
-            return;
-        }
-        if !self.panel.back.browser {
-            return self.say(tr!("Falta WebView2 para abrir escenas"));
-        }
-        self.stage.forgive();
-        self.stage.video(&files[0]);
-        self.work_on.videos = Some(Playlist {
-            folder: folder.clone(),
-            files,
-            index: 0,
-            since: Instant::now(),
-        });
-        if c.scenes.place == "ask" && intent == Intent::Start {
-            self.panel.back.tab = 1;
-            self.panel.back.scene = None;
-            self.top_of();
-            self.try_scene("video".into());
-            if self.stage.trial.is_none() {
-                self.work_on.videos = None;
+            (true, _) if intent == Intent::Start => {
+                (self.work_on.asked, self.work_on.over) = (Some(false), true);
+                self.ask_desk(Order::Slides {
+                    folder,
+                    minutes: c.wallpapers.minutes,
+                    shuffle: c.wallpapers.shuffle,
+                })
             }
-            return;
-        }
-        c.scenes.active = "video".into();
-        c.scenes.playlist = folder;
-        c.scenes.desktop = true;
-        c.wallpapers.schedule = false;
-        if c != self.c {
-            self.save(c)
-        } else {
-            self.stage_now()
-        }
-        if intent == Intent::Start {
-            self.say(say!(
-                "Videos en la presentación: {n}",
-                "Videos in slideshow: {n}"
-            ))
+            (true, 0) => {}
+            (true, _) => self.say(tr!("Trae fotos y videos: los videos están en su pestaña")),
         }
     }
     /// Con el horario encendido, pone la imagen que corresponde a esta hora.
     pub fn moment_tick(&mut self) {
-        let s = &self.c.scenes;
-        if s.desktop && s.active == "video" && !s.playlist.is_empty() && self.stage.trial.is_none()
-        {
-            if let Some(v) = &mut self.work_on.videos {
-                if let Some(next) = v.advance(self.c.wallpapers.minutes) {
-                    self.stage.video(next)
-                }
-            } else if self.work_on.scan.is_none()
-                && self.panel.back.browser
-                && self
-                    .work_on
-                    .retry_video
-                    .is_none_or(|t| t.elapsed().as_secs() >= 60)
-            {
-                self.scan_folder(s.playlist.clone(), Intent::Resume)
-            }
-        }
         let w = &self.c.wallpapers;
         let due = w.due(ambient::now()).filter(|_| w.schedule);
         let key = due.map(|m| format!("{}|{}|{}|{}", m.at, m.file, w.blur, w.dim));
@@ -981,6 +1068,11 @@ impl Ui {
             self.tint_again();
             dirty = true
         }
+        let films = self.panel.back.films.as_mut();
+        if films.is_some_and(Library::settle) {
+            // Encontrar videos cambia lo que ofrecen las otras pestañas.
+            dirty = true
+        }
         let (changed, notice) = self.stage.listen();
         if changed {
             self.show_stage()
@@ -995,8 +1087,9 @@ impl Ui {
         self.panel.back.now = answer;
         let Some(done) = done else { return };
         let asked = self.work_on.asked.take();
+        let over = std::mem::take(&mut self.work_on.over);
         match done {
-            Ok(text) => {
+            Ok(mut text) => {
                 let mut c = self.c.clone();
                 if asked == Some(true) {
                     if c.theme.is_empty() {
@@ -1006,9 +1099,9 @@ impl Ui {
                     }
                 }
                 if asked.is_some() {
-                    if !c.scenes.playlist.is_empty() {
-                        c.scenes.playlist.clear();
-                        c.scenes.active.clear();
+                    if over && c.scenes.desktop && !c.scenes.active.is_empty() {
+                        text += tr!(". Apagué la escena que lo tapaba");
+                        c.scenes.active.clear()
                     }
                     // Elegir a mano le gana al horario.
                     c.wallpapers.schedule = false;
@@ -1042,7 +1135,27 @@ impl Ui {
         let mut status = String::new();
         let (mut tab, mut scene) = (0, None);
         match purpose {
-            Purpose::WallFolder if !w.folders.contains(&text) => w.folders.push(text),
+            Purpose::WallFolder if !w.folders.contains(&text) => {
+                self.scan_folder(text.clone(), Intent::Images);
+                w.folders.push(text)
+            }
+            Purpose::Videos(folder) => {
+                tab = FILMS;
+                let list = &mut c.scenes.videos;
+                if !folder && !films::video(path) {
+                    status = tr!("Ese archivo no es un video que Windows sepa abrir").into()
+                } else if list.contains(&text) {
+                    status = tr!("Ya estaba en la lista").into()
+                } else if list.len() < 40 {
+                    list.push(text.clone());
+                    // Con la tanda en marcha, lo nuevo entra en ella.
+                    if !c.scenes.playlist.is_empty() {
+                        c.scenes.playlist = films::tape(&sources(&c))
+                    }
+                } else {
+                    status = tr!("Ya hay cuarenta: quitá alguna primero").into()
+                }
+            }
             Purpose::WallImage => {
                 if !library::image(path) {
                     status = tr!("Ese archivo no es una imagen").into()
@@ -1146,7 +1259,26 @@ impl Ui {
             let shot = Shot::sample(0xff000000 | a, 0xff000000 | b, i as f32 * 37.);
             (format!(r"C:\Imágenes\Paisaje {}.jpg", i + 1), shot)
         });
+        let clips = [
+            ("Bosque con niebla", [3840, 2160], 60, "HEVC", 32),
+            ("Ciudad de noche", [3840, 2160], 30, "H.264", 14),
+            ("Olas lentas", [4096, 2304], 60, "HEVC", 60),
+            ("Lluvia en el vidrio", [1920, 1080], 30, "AV1", 125),
+            ("Nubes", [2560, 1440], 24, "VP9", 48),
+        ];
+        let films = clips.iter().zip(shades).map(|(clip, [a, b])| {
+            let (name, size, rate, codec, seconds) = *clip;
+            let mut shot = Shot::sample(0xff000000 | b, 0xff000000 | a, 60.);
+            shot.about = Some(library::About {
+                seconds,
+                size,
+                rate,
+                codec,
+            });
+            (format!(r"C:\Videos\Fondos\{name}.mp4"), shot)
+        });
         let back = &mut self.panel.back;
+        back.films = Some(Library::sample(films.collect()));
         back.library = Some(Library::sample(shots.collect()));
         back.scenes = stage::all();
         back.now.state = wallpaper::State {

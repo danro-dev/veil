@@ -257,11 +257,25 @@ impl Text {
         !self.selection().is_empty() && self.erase(Go::Left)
     }
     /// Un renglón que se corre para que el cursor quede a la vista. Devuelve dónde empieza.
-    pub fn paint_line(&self, p: &Paper, [x, y, w, h]: Area, size: i32) -> f32 {
-        let (b, t) = (p.b, p.t);
+    pub fn paint_line(&self, p: &Paper, area: Area, size: i32) -> f32 {
+        self.show_line(p.b, p.t, area, size, true)
+    }
+    /// Lo mismo fuera de un widget. Sin el teclado no se ve el cursor.
+    pub fn show_line(
+        &self,
+        b: &crate::Canvas,
+        t: &crate::Theme,
+        [x, y, w, h]: Area,
+        size: i32,
+        on: bool,
+    ) -> f32 {
         let to = |at: usize| b.advance(&self.s[..at], size);
         let caret = to(self.caret);
-        let shift = (caret - w as f32 + 4.).max(0.);
+        let shift = if on {
+            (caret - w as f32 + 4.).max(0.)
+        } else {
+            0.
+        };
         let left = x as f32 - shift;
         let top = y + (h - size * 4 / 3) / 2;
         b.clip([x, y, w, h]);
@@ -273,7 +287,9 @@ impl Text {
             b.rect((left + from) as i32, top, wide, size * 4 / 3 + 1, 2, tone)
         }
         b.write(&self.s, [left, top as f32], size, t.fg);
-        b.rect((left + caret) as i32, top, 2, size * 4 / 3 + 1, 0, t.accent);
+        if on {
+            b.rect((left + caret) as i32, top, 2, size * 4 / 3 + 1, 0, t.accent)
+        }
         b.unclip();
         left
     }

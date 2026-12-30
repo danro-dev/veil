@@ -1,0 +1,51 @@
+format = 1
+id = "ventana"
+name = "Ventana con lluvia"
+author = "VEIL"
+version = "1.0"
+permissions = []
+fps = 30
+
+[[option]]
+id = "ciudad"
+label = "Ciudad"
+kind = "choice"
+value = "noche"
+items = [
+    { value = "noche", label = "Noche" },
+    { value = "atardecer", label = "Atardecer" },
+    { value = "neon", label = "Neón" },
+    { value = "bosque", label = "Bosque" },
+]
+
+[[option]]
+id = "luz"
+label = "Luz de la lámpara"
+kind = "choice"
+value = "ambar"
+items = [
+    { value = "ambar", label = "Ámbar" },
+    { value = "rosa", label = "Rosa" },
+    { value = "lila", label = "Lila" },
+    { value = "apagada", label = "Apagada" },
+]
+
+[[option]]
+id = "lluvia"
+label = "Lluvia"
+kind = "range"
+max = 100
+step = 5
+value = 50
+
+[[option]]
+id = "gato"
+label = "Gato dormido"
+kind = "toggle"
+value = true
+
+[[option]]
+id = "guirnalda"
+label = "Guirnalda de luces"
+kind = "toggle"
+value = true

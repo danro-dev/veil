@@ -24,6 +24,21 @@ pub struct Config {
     pub theme: String,
     #[serde(default = "yes")]
     pub theme_shape: bool,
+    /// Los iconos se visten con el tema al elegirlo.
+    #[serde(default = "yes")]
+    pub theme_icons: bool,
+    /// De qué está hecha una superficie: `plain`, `glass`, `liquid` o `frost`.
+    #[serde(default = "crystal")]
+    pub material: String,
+    /// Cuánta luz lleva el material.
+    #[serde(default = "shine")]
+    pub shine: f32,
+    /// Cuánto se avivan los colores que se ven detrás del cristal.
+    #[serde(default = "saturation")]
+    pub saturation: f32,
+    /// Adorno de los títulos y del dock: `theme` usa el que trae el tema.
+    #[serde(default = "from_theme")]
+    pub ornament: String,
     #[serde(default = "from_theme")]
     pub accent_from: String,
     #[serde(default = "dark")]
@@ -71,6 +86,17 @@ pub struct Config {
     pub dock_reserve: bool,
     #[serde(default = "original")]
     pub icon_style: String,
+    #[serde(default = "rounded")]
+    pub icon_shape: String,
+    /// De dónde sale el color de la placa: `icon`, `accent`, `theme` o uno propio.
+    #[serde(default = "accent")]
+    pub icon_color: String,
+    /// Parte de la placa que ocupa el icono.
+    #[serde(default = "icon_scale")]
+    pub icon_scale: f32,
+    /// Las aplicaciones conocidas llevan un signo dibujado por VEIL.
+    #[serde(default)]
+    pub icon_signs: bool,
     #[serde(default = "bar_gap")]
     pub bar_gap: i32,
     #[serde(default)]
@@ -158,6 +184,9 @@ pub struct Config {
     /// Nombre propio por aplicación.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub names: BTreeMap<String, String>,
+    /// Signo y color propios por aplicación, u `original` para que no se vista.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub signs: BTreeMap<String, String>,
     #[serde(default)]
     pub menus: menus::Menus,
     #[serde(default)]
@@ -177,6 +206,16 @@ pub struct Config {
     pub osd: crate::osd::Osd,
     #[serde(default)]
     pub notices: crate::notices::Notices,
+    #[serde(default)]
+    pub island: crate::island::Island,
+    #[serde(default)]
+    pub agenda: crate::agenda::Agenda,
+    #[serde(default)]
+    pub weather: crate::weather::Weather,
+    #[serde(default)]
+    pub mind: crate::mind::Mind,
+    #[serde(default)]
+    pub hooks: crate::hooks::Hooks,
     #[serde(default)]
     pub tiling: crate::spaces::Tiling,
     #[serde(default)]
@@ -221,6 +260,24 @@ fn bottom() -> String {
 }
 fn original() -> String {
     "original".into()
+}
+fn crystal() -> String {
+    "glass".into()
+}
+fn rounded() -> String {
+    "rounded".into()
+}
+fn accent() -> String {
+    "accent".into()
+}
+fn shine() -> f32 {
+    0.6
+}
+fn saturation() -> f32 {
+    1.4
+}
+fn icon_scale() -> f32 {
+    0.74
 }
 fn border_alpha() -> f32 {
     0.2
@@ -302,7 +359,13 @@ impl Config {
             || !matches!(c.accent_from.as_str(), "theme" | "wallpaper" | "manual")
             || !matches!(c.density.as_str(), "compact" | "normal" | "wide")
             || !matches!(c.dock_edge.as_str(), "bottom" | "left" | "right" | "top")
-            || !matches!(c.icon_style.as_str(), "original" | "mono" | "plate")
+            || !crate::plates::STYLES.iter().any(|s| s.0 == c.icon_style)
+            || !crate::plates::SHAPES.iter().any(|s| s.0 == c.icon_shape)
+            || !matches!(c.icon_color.as_str(), "icon" | "accent" | "theme")
+                && themes::hex(&c.icon_color).is_none()
+            || !crate::plates::valid_marks(&c.signs)
+            || Material::of(&c.material).is_none()
+            || c.ornament != "theme" && crate::charm::of(&c.ornament).is_none()
             || !matches!(c.border_color.as_str(), "edge" | "accent")
                 && themes::hex(&c.border_color).is_none()
             || crate::ambient::minutes(&c.light_from).is_none()
@@ -316,6 +379,7 @@ impl Config {
             || !matches!(c.style.as_str(), "glass" | "material" | "minimal")
             || !matches!(c.alignment.as_str(), "left" | "center" | "right")
             || !matches!(c.menus.density.as_str(), "compact" | "normal" | "wide")
+            || !matches!(c.menus.mark.as_str(), "soft" | "accent" | "line")
             || c.modules
                 .values()
                 .any(|m| !matches!(m.look.as_str(), "" | "icon" | "text" | "both"))
@@ -332,6 +396,11 @@ impl Config {
             || !crate::desk::valid(&c.desk)
             || !c.corners.valid()
             || !c.quiet.valid()
+            || !c.island.valid()
+            || !c.agenda.valid()
+            || !c.weather.valid()
+            || !c.mind.valid()
+            || !c.hooks.valid()
             || !c
                 .pinned
                 .iter()
@@ -422,6 +491,44 @@ pub fn mix(a: u32, b: u32, t: f32) -> u32 {
 pub fn alpha(c: u32, t: f32) -> u32 {
     (c & 0xffffff) | (((255. * t) as u32) << 24)
 }
+/// De qué está hecha una superficie.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Material {
+    /// Un color, sin luces.
+    #[default]
+    Plain,
+    Glass,
+    /// Más transparente y con el filo encendido en dos puntas, como una gota.
+    Liquid,
+    /// Vidrio esmerilado, con grano.
+    Frost,
+}
+pub const MATERIALS: [(&str, &str); 4] = [
+    ("plain", "Plano"),
+    ("glass", "Cristal"),
+    ("liquid", "Cristal líquido"),
+    ("frost", "Escarcha"),
+];
+impl Material {
+    pub fn of(name: &str) -> Option<Self> {
+        Some(match name {
+            "plain" => Self::Plain,
+            "glass" => Self::Glass,
+            "liquid" => Self::Liquid,
+            "frost" => Self::Frost,
+            _ => return None,
+        })
+    }
+    /// Tinte, brillo y viveza con los que cada uno se luce. Después se retocan.
+    pub fn usual(self) -> (f32, f32, f32) {
+        match self {
+            Self::Plain => (0.7, 0., 1.),
+            Self::Glass => (0.62, 0.6, 1.4),
+            Self::Liquid => (0.5, 0.8, 1.8),
+            Self::Frost => (0.76, 0.5, 1.2),
+        }
+    }
+}
 #[derive(Clone)]
 pub struct Theme {
     pub contrast: bool,
@@ -441,6 +548,15 @@ pub struct Theme {
     pub border: f32,
     pub rim: u32,
     pub glow: bool,
+    pub material: Material,
+    /// Luz del material, de 0 a 1.
+    pub shine: f32,
+    /// Segundo color, para iconos, adornos y degradados.
+    pub second: u32,
+    /// Degradado de las superficies, si el tema lo trae.
+    pub sky: Option<[u32; 2]>,
+    /// Adorno de títulos y puntas del dock.
+    pub charm: crate::charm::Charm,
     /// Radios de paneles, de lo que llevan adentro y de los menús.
     pub radius: i32,
     pub inner: i32,
@@ -479,6 +595,38 @@ impl Theme {
             mix(self.bg, self.fg, t)
         }
     }
+    pub fn dark(&self) -> bool {
+        ratio(self.bg, 0) < ratio(self.bg, 0xff_ffff)
+    }
+    /// Lo que aclara la luz de arriba de una superficie, de 0 a 1. Nada sin material.
+    pub fn sheen(&self) -> f32 {
+        let most = match (self.material, self.dark()) {
+            _ if self.contrast => 0.,
+            (Material::Plain, _) => 0.,
+            (Material::Glass, true) => 0.07,
+            (Material::Liquid, true) => 0.1,
+            (Material::Frost, true) => 0.06,
+            (Material::Glass, false) => 0.34,
+            (Material::Liquid, false) => 0.42,
+            (Material::Frost, false) => 0.28,
+        };
+        most * self.shine / shine()
+    }
+    /// Fuerza del filo de luz. La de fábrica es 1.
+    pub fn rim_light(&self) -> f32 {
+        if self.contrast || self.material == Material::Plain {
+            0.
+        } else {
+            self.shine / shine()
+        }
+    }
+    /// Los colores que una superficie toma en sus puntas, con la misma transparencia.
+    pub fn layers(&self, fill: u32) -> Vec<u32> {
+        let tint = fill & 0xff00_0000;
+        let mut out = vec![fill];
+        out.extend(self.sky.into_iter().flatten().map(|c| c & 0xff_ffff | tint));
+        out
+    }
     /// Un control que ahora no se puede usar.
     pub fn faint(&self) -> u32 {
         if self.contrast {
@@ -512,6 +660,11 @@ impl Theme {
             border: 2.,
             rim: color(COLOR_WINDOWTEXT),
             glow: false,
+            material: Material::Plain,
+            shine: 0.,
+            second: color(COLOR_WINDOWTEXT),
+            sky: None,
+            charm: Default::default(),
             radius: panel_radius(),
             inner: inner_radius(),
             menu: 14,
@@ -588,6 +741,13 @@ impl Theme {
             border: c.border,
             rim: 0,
             glow: c.border_glow,
+            material: Material::Plain,
+            shine: 0.,
+            second: palette
+                .filter(|_| c.accent_from == "theme")
+                .map_or_else(|| crate::tone::turn(accent, 55.), |p| p.second),
+            sky: palette.and_then(|p| p.sky),
+            charm: palette.map_or(Default::default(), |p| p.charm),
             radius: c.panel_radius,
             inner: c.inner_radius,
             menu: 14,
@@ -611,13 +771,26 @@ impl Theme {
         if self.contrast {
             return;
         }
+        self.material = Material::of(&c.material).unwrap_or_default();
+        self.shine = c.shine;
+        if c.ornament != "theme" {
+            self.charm = crate::charm::of(&c.ornament).unwrap_or_default()
+        }
         if self.glass {
-            self.bar = alpha(self.bg, c.tint);
-            self.panel = alpha(self.bg, themes::panel_tint(c.tint));
+            // La luz del material aclara lo oscuro: se compensa con más tinte y el texto se lee
+            // igual que sin ella.
+            let light = if self.dark() { self.sheen() } else { 0. };
+            let thick = |tint: f32| (tint / (1. - light)).min(1.);
+            // Con un tinte más bajo del que hace falta para leer, manda el que hace falta.
+            let grounds: Vec<u32> = self.layers(self.bg);
+            let tint = themes::enough(self.bg, self.fg, &grounds, c.tint);
+            self.bar = alpha(self.bg, thick(tint));
+            self.panel = alpha(self.bg, thick(themes::panel_tint(tint)));
         }
         if let Some((accent, alert)) = self.raw {
-            self.accent = themes::readable(accent, self.fg, self.panel);
-            self.alert = themes::readable(alert, self.fg, self.panel);
+            let layers = self.layers(self.panel);
+            self.accent = themes::readable(accent, self.fg, &layers);
+            self.alert = themes::readable(alert, self.fg, &layers);
             self.tuned = self.accent != accent
         }
         self.tile = if self.glass {

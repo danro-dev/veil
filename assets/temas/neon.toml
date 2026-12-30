@@ -7,6 +7,7 @@ background = "#0d0b14"
 text = "#f5f0ff"
 accent = "#e58bff"
 alert = "#ff8fa3"
+second = "#5ff2ff"
 
 [shape]
 radius = 16
@@ -17,3 +18,13 @@ border_alpha = 0.5
 shadow = 0.5
 glass = true
 tint = 0.62
+material = "glass"
+shine = 0.4
+saturation = 1.6
+
+[icons]
+style = "neon"
+shape = "rounded"
+color = "theme"
+scale = 0.7
+signs = true

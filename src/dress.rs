@@ -114,6 +114,76 @@ impl Ui {
                     self.panel()
                 }
             }
+            Action::Tab(i) => {
+                // También se llega desde el dock y desde el menú.
+                if !self.opened() || self.panel.page != Page::Settings {
+                    self.open(Page::Settings)
+                }
+                self.panel.section = panel::section::LOOK;
+                self.panel.tab = i.min(panel::tab::NAMES.len() - 1);
+                self.show(View::Rows)
+            }
+            Action::Shelf(shelf) => {
+                self.panel.shelf = shelf;
+                self.panel()
+            }
+            Action::Surprise => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                let seed = now.map_or(1, |t| t.as_nanos() as u64);
+                let next = themes::surprise(&c, seed);
+                let name = themes::find(&next.theme).map(|f| tr!(&f.name).to_owned());
+                self.replace(next);
+                self.panel.status = say!(
+                    "{}. Tocá otra vez para ver otro",
+                    "{}. Press again for another",
+                    name.unwrap_or_default()
+                );
+                if self.opened() {
+                    self.panel()
+                }
+            }
+            Action::EditTheme => self.edit_theme(),
+            Action::Palette(keep) => self.close_palette(keep),
+            Action::Role(role) => {
+                self.panel.tint.role = role;
+                self.pick_tint()
+            }
+            Action::Side(dark) => {
+                self.panel.tint.dark = dark;
+                self.pick_tint()
+            }
+            Action::Shade(color) => {
+                self.panel.tint.lch = crate::tone::split(color);
+                self.paint_theme(color)
+            }
+            Action::Tone(i, by) => {
+                // Un paso es un punto; el tono, tres grados.
+                let step = if i == 0 { 3. / 360. } else { 0.01 };
+                self.tone(i, self.panel.tint.part(i) + step * by as f32)
+            }
+            Action::Wish(key, wish) => {
+                let mark = c.signs.get(&key).and_then(|v| crate::plates::Mark::read(v));
+                let next = wish.apply(mark.unwrap_or_default()).text();
+                if next.is_empty() {
+                    c.signs.remove(&key);
+                } else {
+                    c.signs.insert(key, next);
+                }
+                self.save(c)
+            }
+            // Cada material se luce con su tinte, su brillo y su color; después se retocan.
+            Action::Set("material", id) => {
+                let material = crate::theme::Material::of(id)?;
+                c.material = id.into();
+                (c.tint, c.shine, c.saturation) = material.usual();
+                if let Some(colors) = themes::find(&c.theme).and_then(|f| f.colors(c.dark())) {
+                    c.tint = themes::clear_tint(&colors, c.tint)
+                }
+                if material != crate::theme::Material::Plain {
+                    c.blur = true
+                }
+                self.save(c)
+            }
             Action::Accent(color) => {
                 c.seed = color;
                 if c.theme.is_empty() {
@@ -156,7 +226,8 @@ impl Ui {
                 }
             }
             Action::App(key) => {
-                self.panel.section = panel::section::DOCK;
+                self.panel.section = panel::section::LOOK;
+                self.panel.tab = panel::tab::ICONS;
                 if !self.opened() || self.panel.page != Page::Settings {
                     self.open(Page::Settings)
                 }
@@ -166,6 +237,7 @@ impl Ui {
             Action::PlainApp(key) => {
                 c.icons.remove(&key);
                 c.names.remove(&key);
+                c.signs.remove(&key);
                 self.replace(c)
             }
             Action::DropProfile(id) => {
@@ -224,6 +296,115 @@ impl Ui {
         }
         None
     }
+    /// Empieza a retocar el tema en uso. Los de fábrica y el diseño a medida se copian antes: la
+    /// copia queda en «Tuyos» aunque no se cambie nada.
+    fn edit_theme(&mut self) {
+        if self.c.theme.is_empty() || themes::factory(&self.c.theme) {
+            let mut file = match themes::find(&self.c.theme) {
+                Some(mut file) => {
+                    let name: String = tr!(&file.name).chars().take(30).collect();
+                    file.name = say!("{name} (copia)", "{name} (copy)");
+                    file
+                }
+                None => themes::export(&self.c, tr!("Mi tema"), &self.wall),
+            };
+            file.author.clear();
+            match themes::store(&file) {
+                Ok(id) => {
+                    // Lo retocado a mano sigue igual: solo cambia de qué tema salen los colores.
+                    let mut c = self.c.clone();
+                    c.theme = id;
+                    self.keep(c, true);
+                    self.fill_settings()
+                }
+                Err(e) => {
+                    self.panel.status = e;
+                    return self.panel();
+                }
+            }
+        }
+        let Some(file) = themes::find(&self.c.theme) else {
+            return;
+        };
+        let dark = self.c.dark();
+        let there = file.role(dark, themes::Role::Ground).is_some();
+        self.panel.tint = panel::Tint {
+            dark: dark == there,
+            ..Default::default()
+        };
+        self.panel.status = tr!("Lo que cambies se ve en el acto").into();
+        self.show(View::Palette);
+        self.pick_tint()
+    }
+    /// Pone los deslizadores donde está el color elegido.
+    fn pick_tint(&mut self) {
+        let now = self.panel.tint;
+        let color = themes::find(&self.c.theme).and_then(|f| f.role(now.dark, now.role));
+        self.panel.tint.lch = crate::tone::split(color.unwrap_or(0xff80_8080));
+        self.panel()
+    }
+    /// Mueve un deslizador del editor de colores.
+    pub fn tone(&mut self, i: usize, part: f32) {
+        let mut tint = self.panel.tint;
+        // El tono da la vuelta: pasado el rojo sigue el naranja.
+        let part = if i == 0 { part.rem_euclid(1.) } else { part };
+        tint.put(i, part);
+        self.panel.tint = tint;
+        self.paint_theme(crate::tone::join(tint.lch))
+    }
+    fn paint_theme(&mut self, color: u32) {
+        let Some(mut file) = themes::find(&self.c.theme) else {
+            return;
+        };
+        let now = self.panel.tint;
+        let moved = file.paint(now.dark, now.role, color);
+        self.panel.status = if moved {
+            tr!("Ajusté el texto para que se lea")
+        } else {
+            ""
+        }
+        .into();
+        self.panel.binding.clear();
+        themes::draft(&self.c.theme, Some(file));
+        self.see_draft()
+    }
+    /// Lleva a la vista los colores que se están probando, sin fundido ni miniaturas viejas.
+    fn see_draft(&mut self) {
+        let own = self.painted();
+        self.t = crate::Theme::new(own.as_ref().unwrap_or(&self.c), &self.wall);
+        self.panel.thumbs = Default::default();
+        self.desk_repaint();
+        self.repaint()
+    }
+    fn close_palette(&mut self, keep: bool) {
+        if keep {
+            // Cambiar de vista guarda.
+            self.show(View::Rows);
+            return;
+        }
+        themes::draft(&self.c.theme, None);
+        self.see_draft();
+        self.pick_tint()
+    }
+    /// Lo que se ve es lo que queda: irse del editor guarda los colores que se estaban probando.
+    pub fn keep_draft(&mut self) {
+        let id = self.c.theme.clone();
+        if !themes::drafted(&id) {
+            return;
+        }
+        let file = themes::find(&id);
+        let saved = file.map_or(Ok(()), |file| themes::rewrite(&id, &file));
+        themes::draft(&id, None);
+        self.fill_settings();
+        self.panel.status = match saved {
+            Ok(()) => tr!("Tema guardado").into(),
+            // No se pudo: vuelven los colores que tenía el archivo.
+            Err(e) => {
+                self.see_draft();
+                e
+            }
+        }
+    }
     fn show_app(&mut self, key: &str) {
         let place = self.panel.apps.iter().position(|a| a.0 == key);
         self.panel.view = place.map_or(View::Rows, View::App);
@@ -271,6 +452,7 @@ impl Ui {
             Purpose::WallFolder
                 | Purpose::WallImage
                 | Purpose::SlidesFolder
+                | Purpose::Videos(_)
                 | Purpose::Moment(_)
                 | Purpose::SceneFolder
                 | Purpose::SceneFile(..)
@@ -290,8 +472,16 @@ impl Ui {
             self.rule_file(i, &path);
             return false;
         }
+        if matches!(purpose, Purpose::AgendaImport | Purpose::AgendaExport) {
+            self.agenda_file(&purpose, &path);
+            return false;
+        }
         if purpose == Purpose::DockFolder {
             self.pin_folder(&path);
+            return false;
+        }
+        if purpose == Purpose::MindFile {
+            self.mind_file(&path);
             return false;
         }
         let status = match purpose {
@@ -313,7 +503,8 @@ impl Ui {
             },
             Purpose::Icon(key) => {
                 let taken = icons::take(&path, &key, &icons::folder());
-                self.panel.section = panel::section::DOCK;
+                self.panel.section = panel::section::LOOK;
+                self.panel.tab = panel::tab::ICONS;
                 self.open(Page::Settings);
                 self.show_app(&key);
                 self.panel.status = match taken {
@@ -354,8 +545,39 @@ impl Ui {
         themes::parse(&text)?;
         fs::write(path, text).map_err(|e| e.to_string())
     }
+    /// El nombre o un color escritos en el editor.
+    fn finish_theme(&mut self, field: Field, text: &str) {
+        let Some(mut file) = themes::find(&self.c.theme) else {
+            return;
+        };
+        match field {
+            Field::Tint(role, dark) => {
+                let own = format!("#{}", text.trim().trim_start_matches('#').to_lowercase());
+                let Some(color) = themes::hex(&own) else {
+                    self.panel.status = tr!("Escribí un color como #8fd6a8").into();
+                    return;
+                };
+                (self.panel.tint.role, self.panel.tint.dark) = (role, dark);
+                self.panel.tint.lch = crate::tone::split(color);
+                self.paint_theme(color)
+            }
+            _ => {
+                let name = text.trim().chars().filter(|c| !c.is_control());
+                let name: String = name.take(40).collect();
+                if !name.is_empty() && name != file.name {
+                    file.name = name;
+                    themes::draft(&self.c.theme, Some(file))
+                }
+                self.panel()
+            }
+        }
+    }
     /// Termina de escribir en un campo. Devuelve la configuración nueva, si cambió.
     pub fn finish_field(&mut self, field: Field, text: &str) {
+        if field == Field::Place {
+            // Un nombre escrito no es un lugar: se elige de lo que se encuentre.
+            return self.find_place(text, true);
+        }
         if field == Field::Profile {
             if text.trim().is_empty() {
                 return;
@@ -370,6 +592,22 @@ impl Ui {
                 }
                 Err(e) => e,
             };
+            return;
+        }
+        if matches!(field, Field::Title | Field::Tint(..)) {
+            return self.finish_theme(field, text);
+        }
+        match &field {
+            Field::Feed => return self.agenda_join(text),
+            Field::Calendar(id) => return self.agenda_rename(id, text),
+            _ => {}
+        }
+        if let Field::Key(name) = field {
+            // Una clave no pasa por la configuración ni por lo que se puede deshacer. Vacío no la
+            // borra: para eso está su botón.
+            if !text.trim().is_empty() {
+                self.keep_key(&name, text)
+            }
             return;
         }
         let mut c = self.c.clone();

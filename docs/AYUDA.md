@@ -10,7 +10,7 @@ Abrí **Procesos**, hacé clic derecho en su icono y elegí **Salir** si aparece
 
 ## No se reproducen los videos de fondo
 
-En **Fondos → Presentación**, elegí la carpeta y pulsá **Empezar**. Usá MP4, M4V o WebM con un códec compatible con WebView2, por ejemplo H.264 en MP4. Revisá el movimiento reducido, la batería y si otra aplicación dibuja el escritorio. VEIL debe quedar abierto para los videos.
+Abrí **Fondos → Videos**. Si dice «En pausa», ahí mismo está el motivo: una ventana que lo tapa, la batería, una sesión remota. Si un archivo aparece en «No se pudieron ver», también dice por qué. Cuando falta un códec, instalá desde Microsoft Store el que indica (HEVC, AV1 o VP9) o convertí el archivo a H.264. VEIL debe quedar abierto.
 
 ## Quiero volver a la barra de Windows
 
@@ -44,7 +44,7 @@ Pegá esa ruta en el Explorador para abrirla.
 | `cache` | Miniaturas y listas que se pueden volver a hacer |
 | `veil.log` | Fallos, si los hubo |
 
-Nada sale de tu equipo: VEIL no tiene cuenta ni envía estadísticas. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
+VEIL no tiene cuenta ni envía estadísticas, y de fábrica no se conecta a internet. El clima, los calendarios suscritos, el asistente y las automatizaciones lo hacen solo si los encendés. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
 
 ## Algo falla
 

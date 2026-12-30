@@ -102,6 +102,19 @@ pub fn current() -> Option<String> {
         property(&d, &NAME)
     }
 }
+/// Si la salida en uso son auriculares.
+pub fn worn() -> bool {
+    const FORM: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e),
+        pid: 0,
+    };
+    let form = || unsafe {
+        let d = devices()?.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+        u32::try_from(&d.OpenPropertyStore(STGM_READ)?.GetValue(&FORM)?)
+    };
+    let kinds = [Headphones, Headset].map(|k| k.0 as u32);
+    form().is_ok_and(|v| kinds.contains(&v))
+}
 unsafe fn choose(id: &str) -> Result<()> {
     let own: IPolicyConfig = CoCreateInstance(&CHOOSER, None, CLSCTX_ALL)?;
     let id = crate::wide(id);

@@ -112,6 +112,7 @@ impl Targets {
 /// Control bajo el puntero, avance de su realce de 0 a 1 y si está pulsado.
 pub type Glow = Option<(i32, f32, bool)>;
 
+#[derive(Clone, Copy)]
 pub struct State<'a> {
     pub apps: &'a [Entry],
     pub media: Option<&'a crate::media::Session>,
@@ -125,6 +126,10 @@ pub struct State<'a> {
     pub lists: &'a Lists,
     /// Hora en la segunda zona, si hay una elegida.
     pub zone: Option<(u16, u16)>,
+    /// Ancho que ocupa la isla en el medio.
+    pub hole: i32,
+    /// Lo próximo del calendario, si hay algo pronto.
+    pub event: Option<&'a crate::agenda::Coming>,
 }
 /// Textos y medidas que varios módulos consultan al pedir lugar y al dibujarse.
 struct Facts<'a> {
@@ -136,6 +141,8 @@ struct Facts<'a> {
     battery: &'a str,
     sound: String,
     load: String,
+    /// Sin lugar elegido o sin datos todavía queda solo el dibujo.
+    weather: Option<crate::weather::Glance>,
     windows: Vec<(WindowId, &'a Entry)>,
     /// Botones que admite la canción, sin contar la portada.
     buttons: i32,
@@ -216,7 +223,7 @@ impl Painter<'_> {
 pub fn look(c: &Config, m: Module) -> &str {
     match c.modules.get(m.id()).map(|o| o.look.as_str()) {
         Some(v) if !v.is_empty() => v,
-        _ if matches!(m, Module::Battery | Module::Load) => "both",
+        _ if matches!(m, Module::Battery | Module::Load | Module::Weather) => "both",
         _ => "icon",
     }
 }
@@ -228,7 +235,7 @@ fn percent(s: &str) -> Option<usize> {
         .ok()
 }
 /// Símbolo de volumen según el nivel real.
-fn sound(s: &str) -> &'static str {
+pub fn sound(s: &str) -> &'static str {
     match percent(s) {
         _ if s == "Silencio" => "\u{e74f}",
         Some(0) => "\u{e992}",
@@ -252,12 +259,15 @@ fn power(s: &str) -> String {
     char::from_u32(code).unwrap_or('\u{e83f}').to_string()
 }
 pub fn hour(c: &Config, h: u16, m: u16, s: Option<u16>) -> String {
-    let shown = if c.clock12 { (h + 11) % 12 + 1 } else { h };
+    hour_as(c.clock12, h, m, s)
+}
+pub fn hour_as(twelve: bool, h: u16, m: u16, s: Option<u16>) -> String {
+    let shown = if twelve { (h + 11) % 12 + 1 } else { h };
     let mut text = format!("{shown:02}:{m:02}");
     if let Some(s) = s {
         text += &format!(":{s:02}")
     }
-    if c.clock12 {
+    if twelve {
         text += if h >= 12 { " PM" } else { " AM" }
     }
     text
@@ -344,8 +354,16 @@ impl Facts<'_> {
             Module::Battery if c.bar_battery != "always" && s.status.power == "CA" => (0, 0, 0),
             Module::Battery => labelled(self.battery),
             Module::Load => labelled(&self.load),
+            Module::Weather => match &self.weather {
+                Some(g) => labelled(&g.text),
+                None => (slot, slot, 0),
+            },
             Module::Rule => (px(9), px(9), 0),
             Module::Space => (px(24), px(8), 0),
+            Module::Event => s.event.map_or((0, 0, 0), |e| {
+                let w = b.measure(&steady(&e.text), k.text, true) + px(28);
+                (w.min(px(300)), w.min(px(76)), pad)
+            }),
             Module::Text if c.bar_text.trim().is_empty() => (0, 0, 0),
             Module::Text => {
                 let w = (b.measure(&c.bar_text, k.text, true) + px(14)).min(px(240));
@@ -357,7 +375,7 @@ impl Facts<'_> {
     fn snap(&self, want: &Want, w: i32, k: &Metrics) -> i32 {
         let pad = k.px(4);
         match want.module {
-            Module::Title | Module::Text | Module::Space => w,
+            Module::Title | Module::Text | Module::Space | Module::Event => w,
             Module::Windows => (w - 2 * pad) / self.slot * self.slot + 2 * pad,
             Module::Music => {
                 let full = self.slot * (1 + self.buttons) + 2 * pad;
@@ -380,15 +398,14 @@ pub fn back(b: &Canvas, t: &Theme, m: &Metrics) {
     if m.float {
         let (area, _) = m.outline(b.w);
         let r = m.curve.min(m.body / 2);
-        b.rect(area[0], area[1], area[2], area[3], r, t.bar);
-        b.frame(area, r, t, m.scale);
+        b.pane(area, r, t.bar, t, m.scale);
     } else {
         let width = if t.border > 0. {
             (t.border * m.scale).round().max(1.)
         } else {
             0.
         };
-        b.hug(m.body, m.curve, t.bar, t.rim, width);
+        b.hug(m.body, m.curve, t, width);
     }
 }
 /// Separación con los bordes de la pantalla y entre zonas.
@@ -429,6 +446,7 @@ pub fn paint(
         battery: s.status.power.trim_start_matches("⚡ "),
         sound: tr!(s.status.sound.trim_start_matches("Vol ")).into(),
         load: format!("{}%  {}%", s.status.cpu, s.status.memory),
+        weather: crate::weather::glance(),
         windows,
         buttons: can.previous as i32 + central as i32 + can.next as i32,
     };
@@ -446,8 +464,11 @@ pub fn paint(
             }
         })
         .collect();
-    let fit =
-        |wants: &[Want]| modules::arrange(wants, b.w, margin, gap, &|i, w| f.snap(&wants[i], w, m));
+    let fit = |wants: &[Want]| {
+        modules::arrange(wants, b.w, margin, gap, s.hole, &|i, w| {
+            f.snap(&wants[i], w, m)
+        })
+    };
     let full = fit(&wants);
     let music = wants.iter().position(|w| w.module == Module::Music);
     let spots = match music.filter(|_| s.media_in < 1.) {
@@ -583,6 +604,29 @@ fn module(
             p.target(x, w, Key(Cmd::TaskManager), Open(Page::System));
             p.labelled(Module::Load.icon(), &f.load, x, w, slot, t.fg)
         }
+        Module::Weather => {
+            p.target(x, w, Open(Page::Weather), Open(Page::Weather));
+            let Some(g) = &f.weather else {
+                return p.icon(Module::Weather.icon(), x, w, t.muted);
+            };
+            let look = look(p.c, Module::Weather);
+            if look == "text" {
+                return p.text(&g.text, x, w, t.fg, true);
+            }
+            // La figura tiene aire propio: necesita algo más de lugar que un signo.
+            let side = m.icon + px(5);
+            let area = [
+                x + (slot - side) / 2,
+                m.inset + (m.body - side) / 2,
+                side,
+                side,
+            ];
+            crate::weather::icon(p.b, area, g.sky, g.night, t);
+            if look == "both" && w > slot {
+                let back = px(2);
+                p.text(&g.text, x + slot - back, w - slot + px(2), t.fg, true)
+            }
+        }
         Module::Clock => {
             let short = p.b.measure(&steady(&f.short), m.text, true) + px(14);
             let long = full.is_some_and(|v| v.1 > short);
@@ -598,6 +642,24 @@ fn module(
                 p.icon(Module::Zone.icon(), x + px(2), slot - px(8), t.muted)
             }
             p.text(&f.zone, x + w - text, text, t.fg, true)
+        }
+        Module::Event => {
+            let Some(e) = s.event else { return };
+            p.pill(x, w, subtle);
+            let show = |k| Action::Agenda(crate::agenda::Do::Show(k));
+            p.target(x, w, show(e.key.clone()), Open(Page::Calendar));
+            // Con contraste alto manda el color del texto, no el del calendario.
+            let tint = if t.contrast { t.fg } else { e.color };
+            let side = px(6);
+            p.b.rect(
+                x + px(9),
+                m.inset + (m.body - side) / 2,
+                side,
+                side,
+                side / 2,
+                tint,
+            );
+            p.text(&e.text, x + px(20), w - px(26), t.fg, false)
         }
         Module::Windows => {
             let pad = px(4);
@@ -857,10 +919,21 @@ fn controls_never_overlap() {
                             media_in: if variant == 5 { 0.5 } else { 1. },
                             lists: &lists,
                             zone: None,
+                            hole: 0,
+                            event: None,
                         };
                         let hits = paint(&b, &theme, &c, &m, state, &mut cache);
                         let case = format!("{shape} {height} {width}×{scale} {variant}");
                         separate(&hits, width, &case);
+                        // Con la isla en el medio, nadie queda debajo.
+                        let hole = (230. * scale) as i32 / 2 * 2;
+                        let with = paint(&b, &theme, &c, &m, State { hole, ..state }, &mut cache);
+                        separate(&with, width, &case);
+                        if width >= 1366 && height < 48 {
+                            let [from, to] = [(width - hole) / 2, (width + hole) / 2];
+                            let clear = |h: &Target| h.x + h.w <= from || h.x >= to;
+                            assert!(with.list.iter().all(clear), "{case}")
+                        }
                         for page in [Page::Calendar, Page::Settings] {
                             assert!(hits.list.iter().any(|h| h.left == Open(page)), "{case}");
                         }
@@ -886,6 +959,11 @@ fn any_order_fits() {
     let song = crate::media::sample();
     let mut cache = Cache::default();
     let mut seed = 20261228;
+    let event = crate::agenda::Coming {
+        key: crate::agenda::store::Key::read("personal|0|x").unwrap(),
+        text: "En 25 min · Reunión con un título bastante largo".into(),
+        color: 0xff4c8dff,
+    };
     let orders: Vec<_> = (0..30).map(|_| modules::shuffled(&mut seed)).collect();
     assert_ne!(orders[0], orders[1]);
     for (width, scale) in SCREENS {
@@ -909,9 +987,14 @@ fn any_order_fits() {
                     media_in: 1.,
                     lists,
                     zone: Some((14, 5)),
+                    hole: 0,
+                    event: Some(&event),
                 };
                 let hits = paint(&b, &theme, &c, &m, state, &mut cache);
                 let case = format!("orden {n}, {width}×{scale}, alto {height}");
+                let hole = (230. * scale) as i32 / 2 * 2;
+                let with = paint(&b, &theme, &c, &m, State { hole, ..state }, &mut cache);
+                separate(&with, width, &format!("{case}, con isla"));
                 separate(&hits, width, &case);
                 let zone = |m: Module| lists.iter().position(|l| l.iter().any(|v| v == m.id()));
                 for m in [Module::Settings, Module::Clock] {
@@ -959,6 +1042,8 @@ fn own_clicks_replace_the_usual_ones() {
         media_in: 1.,
         lists: &lists,
         zone: None,
+        hole: 0,
+        event: None,
     };
     let theme = Theme::new(&c, "");
     let hits = paint(&b, &theme, &c, &m, state, &mut Cache::default());
