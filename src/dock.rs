@@ -3,13 +3,12 @@ use crate::{
     extras::{self, Face},
     menu::Side,
     shell::Entry,
-    theme::{alpha, wave, Config, Theme},
+    theme::{alpha, wave, Config, Material, Theme},
 };
-use windows_sys::Win32::{Foundation::RECT, System::SystemInformation::GetLocalTime};
+use windows_sys::Win32::Foundation::RECT;
 
 pub fn time() -> String {
-    let mut t = Default::default();
-    unsafe { GetLocalTime(&mut t) };
+    let t = crate::system::now();
     format!("{:02}:{:02}", t.wHour, t.wMinute)
 }
 /// Borde de la pantalla donde vive el dock.
@@ -442,8 +441,8 @@ impl Layout {
         } else {
             alpha(t.bg, c.opacity)
         };
-        fill(board, r, col);
-        if c.style == "glass" && !t.glass && !t.contrast {
+        b.pane(back, r, col, t, self.scale);
+        if c.style == "glass" && !t.glass && !t.contrast && t.material == Material::Plain {
             let [x, y, w, h] = back;
             let (w, h) = if self.edge.tall() {
                 (w / 2, h - 2)
@@ -452,7 +451,6 @@ impl Layout {
             };
             b.rect(x + 1, y + 1, w, h, r, alpha(t.fg, 0.04));
         }
-        b.frame(back, r, t, self.scale);
         let s = self.size;
         let [x, ..] = board;
         let [fx, fy, ..] = place([x + p, bottom - s, s, s]);
@@ -488,6 +486,10 @@ impl Layout {
             match &face {
                 None => b.icon(cache, &a.path, &a.name, ix, iy, *sz),
                 Some(Face::Icon(path)) => b.icon(cache, path, &a.name, ix, iy, *sz),
+                Some(Face::Glyph(icon)) if !matches!(c.icon_style.as_str(), "original" | "") => {
+                    let path = format!("{}{icon}", crate::plates::GLYPH);
+                    b.icon(cache, &path, &a.name, ix, iy, *sz)
+                }
                 Some(Face::Glyph(icon)) => {
                     b.rect(ix, iy, *sz, *sz, sz / 4, t.tile);
                     b.glyph(icon, [ix, iy, *sz, *sz], sz * 9 / 20, t.fg)
@@ -571,6 +573,7 @@ impl Layout {
             let r = (h.min(w) / 3).min((c.radius as f32 * self.scale) as i32);
             b.stroke([x, y, w, h], r, px(2) as f32, t.accent)
         }
+        self.charms(b, m, c, t);
         crate::uia::touch(crate::uia::DOCK);
         if let Some((mid, top, name)) = label {
             let size = (px(13) as f32 * c.text()) as i32;
@@ -586,8 +589,7 @@ impl Layout {
                 place([left, top - gap - high, width, high])
             };
             let [left, y, width, high] = area;
-            b.rect(left, y, width, high, px(t.inner), t.bg);
-            b.frame(area, px(t.inner), t, self.scale);
+            b.pane(area, px(t.inner), t.bg | 0xff00_0000, t, self.scale);
             b.text(
                 &name,
                 [left + 4, y, width - 8, high],
@@ -600,6 +602,26 @@ impl Layout {
     }
 }
 impl Layout {
+    /// El adorno del tema en las dos puntas, montado sobre el borde.
+    fn charms(&self, b: &Canvas, m: &Motion, c: &Config, t: &Theme) {
+        let ([x, y, w, h], r) = self.board(m, c);
+        let side = (15. * self.scale).min(h as f32 * 0.5);
+        // La esquina redondeada se corta a 45 grados: ahí pasa el borde.
+        let inset = r.min(h / 2).min(w / 2) as f32 * 0.293;
+        for (end, turn) in [(0, -24.), (1, 24.)] {
+            let along = if end == 0 {
+                x as f32 + inset
+            } else {
+                (x + w) as f32 - inset
+            };
+            let along = along.clamp(side * 0.6, self.long as f32 - side * 0.6);
+            let across = (y as f32 + inset).max(side * 0.6);
+            let [px, py, ..] = self
+                .edge
+                .out([along as i32, across as i32, 1, 1], self.deep);
+            t.charm.draw(b, [px as f32, py as f32], side, turn, t)
+        }
+    }
     /// La hora y, debajo, lo que está en marcha.
     fn busy(&self, b: &Canvas, t: &Theme, c: &Config, area: [i32; 4], now: &str, m: &Motion) {
         let Some((icons, text)) = &m.under else {

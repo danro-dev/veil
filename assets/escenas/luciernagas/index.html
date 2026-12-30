@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Luciérnagas</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#071418}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="wood" type="x">
+in vec2 uv; out vec4 color;
+uniform sampler2D front, woods, haze; uniform vec3 night, mist, moon, ink; uniform vec2 lean; uniform float wide, focus, time, fog;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main(){
+  vec2 p = vec2((uv.x - .5) * wide + focus, uv.y), m = p - MOON; float d = length(m);
+  float drift = texture(haze, p * vec2(.32, .5) + vec2(time * .0042, 0)).r, slow = texture(haze, p * vec2(.6, 1.1) - vec2(time * .0065, time * .001)).r;
+  // Cielo: la luna atrás de la bruma.
+  float glow = exp(-d * 3.1), low = smoothstep(.95, .05, uv.y);
+  vec3 c = mix(night, mist, .24 + .3 * low + .22 * drift) + moon * (glow * .52 + exp(-d * 11.) * .3);
+  float disc = smoothstep(.0545, .0525, d);
+  c = mix(c, moon * (1.12 - .22 * texture(haze, m * 2.3 + .37).r) + .12, disc * .92);
+  // Rayos que bajan entre las copas.
+  // Vueltas enteras del ruido: sin eso se ve una costura arriba de la luna.
+  float a = atan(m.x, -m.y) / 6.28319, ray = textureLod(haze, vec2(a * 3. + time * .0011, .13 + time * .0016), 0.).r * textureLod(haze, vec2(a * 7. - time * .0009, .61), 0.).r;
+  ray = smoothstep(.16, .5, ray) * exp(-d * 1.5) * smoothstep(.04, .3, d);
+  for (int i = 0; i < 4; i++) {
+    float f = float(i), near = (f + 1.) / 4.;
+    vec2 at = (p + lean * (.006 + .034 * near * near)) / vec2(SPAN, 1.) + vec2(.5, 0); float wood = i < 3 ? texture(woods, at)[i] : texture(front, at).r;
+    // Las capas lejanas se pierden en la luz de la bruma.
+    vec3 far = mix(night, mist, .42) + moon * glow * .3, body = mix(far, ink, pow(near, .62));
+    body += moon * exp(-d * 5.) * (1. - near) * .2;
+    c = mix(c, body, wood);
+    float bank = smoothstep(.62 - .1 * f, .0, uv.y + (drift - .5) * .34) * (.35 + .9 * (i % 2 == 0 ? slow : drift));
+    if (i < 3) { c = mix(c, mist * .82 + moon * glow * .34, clamp(bank * fog * (.68 - .13 * f), 0., .85)); c += moon * ray * (.165 - .038 * f) * (.4 + fog); }
+  }
+  c *= 1. - .34 * pow(length((uv - .5) * vec2(1.25, 1.1)), 2.2);
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 150., 1);
+}
+</script>
+<script id="fly" type="x">
+layout(location = 0) in vec4 bug; uniform float wide, focus, tall; uniform vec2 lean; out vec2 place; flat out float light, layer; flat out float px;
+void main(){
+  // bug: x, y, brillo, profundidad 0..3
+  float near = (bug.w + .5) / 4.; vec2 p = bug.xy - lean * (.006 + .034 * near * near);
+  gl_Position = vec4((p.x - focus) / wide * 2., p.y * 2. - 1., 0, 1);
+  px = tall * mix(.11, .36, near); gl_PointSize = px; place = bug.xy; light = bug.z; layer = bug.w;
+}
+</script>
+<script id="spark" type="x">
+in vec2 place; flat in float light, layer, px; out vec4 color; uniform sampler2D front, woods; uniform vec3 fire; uniform float wide, focus, tall; uniform vec2 lean;
+void main(){
+  vec2 q = gl_PointCoord * 2. - 1.; float r = length(q); if (r > 1.) discard;
+  vec2 p = vec2(gl_FragCoord.x / tall - wide * .5 + focus, gl_FragCoord.y / tall);
+  // Lo que está adelante la tapa; lo que está justo atrás recibe su luz.
+  float cover = 1., back = 0.; int own = int(layer);
+  for (int i = 0; i < 4; i++) {
+    float near = (float(i) + 1.) / 4.; vec2 at = (p + lean * (.006 + .034 * near * near)) / vec2(SPAN, 1.) + vec2(.5, 0); float wood = i < 3 ? texture(woods, at)[i] : texture(front, at).r;
+    if (i > own) cover *= 1. - wood; else if (i == own) back = wood;
+  }
+  float soft = 1. - r; soft *= soft; float halo = soft * soft * soft * (.5 + .6 * back), core = smoothstep(.042, .014, r) + exp(-r * r * 420.) * .7;
+  color = vec4((fire * halo + mix(fire, vec3(1, 1, .9), .55) * core) * light * cover, 0);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+// La tela mide 2,6 altos de ancho y se repite: alcanza para una pantalla 21:9 con lugar para moverse.
+const SPAN = 2.6
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+const float SPAN = ${SPAN}; const vec2 MOON = vec2(.33, .735);
+`
+const text = id => HEAD + document.getElementById(id).text
+function build(vertex, fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, code); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const wood = build(HEAD + 'out vec2 uv; void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }', text('wood')), spark = build(text('fly'), text('spark'))
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { color: 'luna', cantidad: 60, niebla: 55, seguir: true }
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// noche, bruma, luna, tinta, luciérnaga
+const TONES = {
+  luna: ['#06141f', '#2b5a68', '#c4ecdf', '#02080c', '#ffdf6b'], musgo: ['#06150f', '#2f5f45', '#dff0b4', '#020904', '#e2ff70'],
+  hechizo: ['#110a2a', '#4d3f8c', '#e6c9ff', '#07041a', '#7dfbe6'], brasa: ['#1c0b10', '#7a4038', '#ffd9a8', '#0c0406', '#ffb14a']
+}
+for (const k in TONES) TONES[k] = TONES[k].map(rgb)
+
+// ---- El bosque se dibuja una vez: cuatro siluetas, una por canal.
+const H = 1300, W = Math.round(H * SPAN)
+let seed = 4021
+const r = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a) }
+function woods() {
+  // Se dibuja con margen; lo que sale por un costado se pega del otro. Todo queda en la placa: leer los puntos tardaba segundos.
+  const M = 420, paper = w => { const c = document.createElement('canvas'); c.width = w; c.height = H; return c.getContext('2d') }
+  const g = paper(W + M * 2), sheets = [paper(W), paper(W)]
+  for (const s of sheets) { s.fillRect(0, 0, W, H); s.globalCompositeOperation = 'lighter' }
+  const X = x => (x / SPAN + .5) * W, moonX = X(.33)
+  // Las hojas se llenan por tandas: de a una o todas juntas tarda bastante más.
+  let leaves = new Path2D(), many = 0
+  const oval = (x, y, l, w, a) => {
+    if (++many % 60 === 0) { g.fill(leaves); leaves = new Path2D() }
+    leaves.moveTo(x + Math.cos(a) * l, y + Math.sin(a) * l); leaves.ellipse(x, y, l, w, a, 0, 6.3)
+  }
+  const leaf = (x, y, l, a) => oval(x + Math.cos(a) * l * .5, y + Math.sin(a) * l * .5, l * .55, l * .2, a)
+  // Rama que se afina y se divide; en las puntas, hojas.
+  const branch = (x, y, a, len, wide, depth, leafy) => {
+    const n = Math.max(3, Math.round(len / 16))
+    for (let i = 0; i < n; i++) {
+      const w = wide * (1 - i / n * .55), nx = x + Math.cos(a) * len / n, ny = y + Math.sin(a) * len / n
+      g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a += r(-.17, .17)
+      if (leafy && depth < 2 && r(0, 1) < .8) for (let k = 0; k < leafy; k++) leaf(x + r(-9, 9), y + r(-9, 9), r(9, 19), a + r(-1.7, 1.7))
+      if (depth > 0 && i > n * .25 && r(0, 1) < .3) branch(x, y, a + (r(0, 1) < .5 ? -1 : 1) * r(.4, 1), len * r(.35, .62), w * .6, depth - 1, leafy)
+    }
+    if (depth > 0) for (const s of [-1, 1]) branch(x, y, a + s * r(.2, .6), len * r(.45, .65), wide * .42, depth - 1, leafy)
+  }
+  const trunk = (x, w, bend, arms, leafy) => {
+    // Una sola curva del pie a la copa: el tronco se inclina sin codos.
+    const top = x + bend, mid = x + bend * r(-.5, .9), low = x + bend * r(-.35, .1)
+    const at = t => { const u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; return [k[0] * x + k[1] * low + k[2] * mid + k[3] * top, H * (k[0] + k[1] * .72 + k[2] * .36)] }
+    g.beginPath()
+    for (const side of [-1, 1]) for (let i = 0; i <= 26; i++) { const t = side < 0 ? i / 26 : 1 - i / 26, [cx, cy] = at(t); g.lineTo(cx + side * w * (.34 + .2 * (1 - t) + .85 * Math.pow(1 - t, 14)), cy + (t ? 0 : 6)) }
+    g.fill()
+    for (let i = 0; i < arms; i++) {
+      const side = r(0, 1) < .5 ? -1 : 1, [bx, by] = at(r(.42, .99))
+      branch(bx, by, side > 0 ? r(-1.05, .05) : Math.PI - r(-1.05, .05), H * r(.08, .2) * (1 - by / H * .5), w * r(.16, .3), 2, leafy)
+    }
+  }
+  const clump = (x, y, size, n, l) => { for (let i = 0; i < n; i++) { const a = r(0, 6.3), d = Math.sqrt(r(0, 1)) * size; leaf(x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d * .8, r(.6, 1.2) * l, r(0, 6.3)) } }
+  const fern = (x, y, len, a) => {
+    let px = x, py = y; const n = 26, curl = r(.018, .05) * Math.sign(Math.cos(a) || 1)
+    for (let i = 0; i < n; i++) {
+      const t = i / n, nx = px + Math.cos(a) * len / n, ny = py + Math.sin(a) * len / n, l = len * .24 * Math.pow(Math.sin(Math.PI * Math.min(1, t * .8 + .17)), 1.2)
+      g.lineWidth = 3.2 * (1 - t) + .6; g.beginPath(); g.moveTo(px, py); g.lineTo(nx, ny); g.stroke()
+      for (const s of [-1, 1]) { const b = a + s * 1.15; oval(px + Math.cos(b) * l * .5, py + Math.sin(b) * l * .5, l * .52, len / n * .36, b) }
+      px = nx; py = ny; a += curl * (.4 + t * 2.)
+    }
+  }
+  const grass = (n, tall) => { for (let i = 0; i < n; i++) { const x = r(0, W), h = tall * r(.35, 1), b = r(-.5, .5) * h, w = r(1.4, 3.4); g.beginPath(); g.moveTo(x - w, H); g.quadraticCurveTo(x, H - h * .6, x + b, H - h); g.quadraticCurveTo(x + w, H - h * .5, x + w, H); g.fill() } }
+  const ground = (y, swing) => { g.beginPath(); g.moveTo(0, H); const p = r(0, 6); for (let x = 0; x <= W; x += 8) { const t = x / W * 6.2832; g.lineTo(x, H * (y + swing * (Math.sin(t * 2 + p) * .6 + Math.sin(t * 5 + p * 2) * .25 + Math.sin(t * 11 + p) * .1))) } g.lineTo(W, H); g.fill() }
+  const TINTS = ['#f00', '#0f0', '#00f', '#f00']
+  const keep = (i, blur) => {
+    g.fill(leaves); leaves = new Path2D()
+    const s = sheets[i === 3 ? 1 : 0]; s.filter = blur ? `blur(${blur}px)` : 'none'
+    for (const d of [-W, 0, W]) s.drawImage(g.canvas, d - M, 0)
+    g.clearRect(-M, 0, W + M * 2, H); g.fillStyle = g.strokeStyle = TINTS[i + 1]
+  }
+  g.translate(M, 0)
+  g.lineCap = 'round'; g.fillStyle = g.strokeStyle = TINTS[0]
+  // Lejos: troncos finos, menos donde está la luna.
+  for (let i = 0; i < 46; i++) { const x = i / 46 * W + r(-22, 22), w = r(5, 15), clear = Math.abs(x - moonX) < 85; if (!clear) trunk(x, w, r(-60, 60), 3, 0) }
+  ground(.86, .02); keep(0, 2)
+  // Medio lejos: troncos con ramas y las primeras copas.
+  for (const x of [-1.22, -1.02, -.8, -.61, -.36, -.13, .1, .53, .7, .93, 1.13]) trunk(X(x + r(-.03, .03)), r(17, 31), r(-95, 95), 7, 1)
+  for (let i = 0; i < 26; i++) { const x = r(0, W); clump(x, H * (.9 + r(-.01, .03)), r(24, 52), 70, 15) }
+  ground(.905, .025); keep(1, .8)
+  // Medio cerca: pocos troncos gruesos, copas que enmarcan y matas.
+  for (const [x, w, b] of [[-1.13, 58, 60], [-.71, 64, -95], [-.29, 34, 84], [.63, 54, 92], [1.02, 66, -60]]) trunk(X(x), w, b, 7, 3)
+  for (let i = 0; i < 34; i++) { const x = r(0, W), far = Math.min(1, Math.abs(x - moonX) / (W * .16)); clump(x, H * r(-.03, .05) * far - H * .05 * (1 - far), r(50, 95) * (.5 + far * .5), 150, 24) }
+  for (let i = 0; i < 22; i++) clump(r(0, W), H * r(.94, .99), r(40, 80), 110, 22)
+  for (let i = 0; i < 46; i++) fern(r(0, W), H * r(.95, 1), H * r(.07, .13), -1.57 + r(-1.05, 1.05))
+  ground(.955, .02); keep(2)
+  // Primer plano: helechos grandes, pasto y ramas que cuelgan de las esquinas.
+  for (const [x, n, s] of [[-.93, 9, .27], [-.55, 6, .17], [-.2, 4, .12], [.12, 5, .13], [.48, 7, .2], [.86, 10, .3], [1.2, 7, .2]]) for (let i = 0; i < n; i++) fern(X(x) + r(-16, 16), H * 1.015, H * s * r(.7, 1.1), -1.57 + (i / (n - 1) - .5) * 2.3 + r(-.12, .12))
+  grass(560, H * .075)
+  for (const [x, a] of [[-.98, 1.0], [-.9, .35], [.98, 2.3], [.9, 2.85]]) branch(X(x), -20, a, H * .22, 13, 2, 4)
+  keep(3, 1.6)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+  for (const i of [0, 1]) {
+    gl.activeTexture(gl.TEXTURE0 + i * 2); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheets[i].canvas); finish(gl.CLAMP_TO_EDGE)
+  }
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+}
+function finish(vertical) {
+  gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, vertical)
+}
+// Bruma: ruido suave que se repite sin costura.
+function haze() {
+  const n = 256, out = new Uint8Array(n * n); let top = 0, base = 9; const sum = new Float32Array(n * n)
+  for (let cells = 4, k = 1; cells <= 64; cells *= 2, k *= .52) {
+    const grid = Float32Array.from({ length: cells * cells }, () => r(0, 1)), ease = t => t * t * (3 - 2 * t)
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n * cells, v = y / n * cells, i = u | 0, j = v | 0, a = ease(u - i), b = ease(v - j), at = (i, j) => grid[j % cells * cells + i % cells]
+      sum[y * n + x] += k * ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b)
+    }
+  }
+  for (const v of sum) { top = Math.max(top, v); base = Math.min(base, v) }
+  sum.forEach((v, i) => { out[i] = (v - base) / (top - base) * 255 })
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, out)
+  finish(gl.REPEAT)
+}
+woods(); haze()
+
+// ---- Luciérnagas: cada una da vueltas por su rincón y prende cuando le toca.
+const MANY = 120, bugs = Array.from({ length: MANY }, (_, i) => ({ x: r(-.5, .5), y: r(.08, .55) * r(.7, 1.15), z: i % 4 === 3 ? 3 : i % 4, a: r(0, 60), b: r(0, 60), s: r(.6, 1.3), every: r(3.4, 7), dx: 0, dy: 0 }))
+const data = new Float32Array(MANY * 4)
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW)
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0)
+let time = 40, last = 0, queued = false, wide = 1.78, focus = 0, seen = -1e9
+const lean = [0, 0], goal = [0, 0]
+addEventListener('pointermove', e => { goal[0] = e.clientX / innerWidth - .5; goal[1] = .5 - e.clientY / innerHeight; seen = performance.now() })
+function flies(dt) {
+  // Si el puntero lleva un rato quieto, cada una vuelve a lo suyo.
+  const idle = (performance.now() - seen) / 1000, call = o.seguir ? Math.max(0, Math.min(1, (14 - idle) / 5)) : 0
+  const mx = goal[0] * wide + focus, my = goal[1] + .5
+  for (let i = 0; i < o.cantidad; i++) {
+    const b = bugs[i], t = time * b.s * .5, x = b.x * wide * 1.06 + focus + .09 * Math.sin(t * .31 + b.a) + .035 * Math.sin(t * .83 + b.b), y = b.y + .06 * Math.sin(t * .37 + b.b) + .022 * Math.sin(t * 1.07 + b.a)
+    // Las de cerca acuden más; ninguna se amontona en el mismo punto.
+    const far = Math.hypot(mx - x, my - y), pull = call * (.3 + .5 * (i % 5) / 4) * Math.exp(-far * 1.1), ring = .05 + .09 * (i % 7) / 6, a = b.a + time * .25 * b.s
+    const k = 1 - Math.exp(-dt * .55)
+    b.dx += ((mx + Math.cos(a) * ring - x) * pull - b.dx) * k; b.dy += ((my + Math.sin(a) * ring - y) * pull - b.dy) * k
+    const beat = ((time + b.a) / b.every) % 1, on = Math.min(1, beat / .16) * Math.max(0, 1 - Math.max(0, beat - .3) / .5)
+    data.set([x + b.dx, y + b.dy, .06 + .94 * on * on * (3 - 2 * on), b.z], i * 4)
+  }
+}
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.6e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; gl.viewport(0, 0, canvas.width, canvas.height); wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) time += dt
+  for (const i of [0, 1]) lean[i] += (goal[i] - lean[i]) * (1 - Math.exp(-dt * 1.6))
+  wide = canvas.width / canvas.height; focus = Math.max(0, Math.min(.24, (1.5 - wide) * .26))
+  const [night, mist, moon, ink, fire] = TONES[o.color]
+  gl.disable(gl.BLEND); gl.useProgram(wood.p)
+  for (const [n, v] of Object.entries({ night, mist, moon, ink })) gl.uniform3fv(wood.u[n], v)
+  gl.uniform1i(wood.u.woods, 0); gl.uniform1i(wood.u.front, 2); gl.uniform1i(wood.u.haze, 1); gl.uniform2fv(wood.u.lean, lean); gl.uniform1f(wood.u.wide, wide); gl.uniform1f(wood.u.focus, focus); gl.uniform1f(wood.u.time, time); gl.uniform1f(wood.u.fog, o.niebla / 55 * .8)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  flies(dt); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data)
+  // Suma "pantalla": donde se juntan varias no se quema.
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE); gl.useProgram(spark.p)
+  gl.uniform1i(spark.u.woods, 0); gl.uniform1i(spark.u.front, 2); gl.uniform3fv(spark.u.fire, fire); gl.uniform2fv(spark.u.lean, lean); gl.uniform1f(spark.u.wide, wide); gl.uniform1f(spark.u.focus, focus); gl.uniform1f(spark.u.tall, canvas.height)
+  gl.drawArrays(gl.POINTS, 0, o.cantidad)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+addEventListener('resize', size); size()
+</script></html>

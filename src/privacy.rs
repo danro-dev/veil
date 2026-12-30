@@ -1,4 +1,5 @@
-//! Privacidad: qué lee VEIL, con su interruptor, y borrar lo que anotó. Nada de esto sale del equipo.
+//! Privacidad: qué lee VEIL, con su interruptor, y borrar lo que anotó. Solo sale del equipo lo que
+//! usan el clima, los calendarios suscritos y las Conexiones, que vienen apagados.
 use crate::{catalog::Toggle, events, media, paths, rank, setup, shell, wallpaper, Config, Ui};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -40,7 +41,7 @@ pub enum Wipe {
     Busy,
 }
 /// Cada fuente, cómo se llama en la página y dónde queda lo leído.
-pub const SOURCES: [(Toggle, &str, &str); 8] = [
+pub const SOURCES: [(Toggle, &str, &str); 13] = [
     (Toggle::Windows, "Ventanas abiertas", "Solo en memoria"),
     (Toggle::Music, "Música", "Solo en memoria"),
     (Toggle::Spectrum, "Ritmo de lo que suena", "Solo en memoria"),
@@ -49,6 +50,23 @@ pub const SOURCES: [(Toggle, &str, &str); 8] = [
     (Toggle::Clipboard, "Portapapeles", "Solo en memoria"),
     (Toggle::Notices, "Avisos", "Los de Windows"),
     (Toggle::History, "Lo que más abrís", "En tu carpeta"),
+    (
+        Toggle::Weather,
+        "El clima de tu ciudad",
+        "Se lo pide a Open-Meteo",
+    ),
+    (
+        Toggle::Mind,
+        "Lo que le preguntás al asistente",
+        "Va al servicio elegido",
+    ),
+    (
+        Toggle::Hooks,
+        "Avisos de otros programas",
+        "Solo en memoria",
+    ),
+    (Toggle::Flows, "Flujos de n8n", "Los pide a tu n8n"),
+    (Toggle::Topics, "Tema de ntfy", "Lo pide a ese servidor"),
 ];
 /// Lo que VEIL anotó. Es una lista cerrada: en modo portable la carpeta es también la del programa.
 /// El aspecto que armó la persona se queda: ajustes, temas, perfiles, iconos y escenas.
@@ -105,7 +123,12 @@ impl Config {
         self.search.files = false;
         self.search.clipboard = false;
         self.search.history = false;
-        self.notices.on = false
+        self.notices.on = false;
+        self.weather.on = false;
+        self.mind.on = false;
+        self.hooks.on = false;
+        self.hooks.flows = false;
+        self.hooks.topics = false
     }
 }
 impl Ui {
@@ -159,6 +182,7 @@ impl Ui {
         self.desk_save();
         self.view.search.usage = rank::Usage::default();
         self.view.search.clips.forget();
+        self.hooks_forget();
         self.panel.wipe = Wipe::Busy;
         let (tx, rx) = channel();
         let dock = self.dock as isize;

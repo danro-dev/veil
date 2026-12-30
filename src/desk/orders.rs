@@ -25,6 +25,10 @@ impl Ui {
                 self.edit_desk(own.unwrap_or(self.screen.0), id.as_deref())
             }
             Do::Add(kind) => self.add_widget(kind),
+            Do::Pick(id) => {
+                self.panel.chosen = id;
+                self.adjust(Action::Pick(Pick::Widget));
+            }
             Do::Options(id) => {
                 self.panel.widget = id;
                 if !self.opened() || self.panel.page != Page::Settings {
@@ -225,9 +229,19 @@ impl Ui {
             typing: false,
             live: false,
             behind,
-            dock: self.dock as isize,
+            dock: 0,
+            out: &self.desk.out,
         };
         face.draw(&look, &mut self.cache);
+        face.canvas
+    }
+    /// El mismo dibujo con datos prestados, para una captura: sin las fotos ni el estado de nadie.
+    #[cfg(debug_assertions)]
+    pub fn desk_sample(&self, spot: &Spot, scale: f32) -> Canvas {
+        let Some(mut face) = Face::new(spot.clone(), scale) else {
+            return Canvas::new(1, 1);
+        };
+        face.portrait(&self.c, &self.t, &self.desk.out, true);
         face.canvas
     }
     /// La escena de un recuadro: con su propia carpeta de navegador, justo debajo de su widget.
@@ -313,7 +327,7 @@ impl Ui {
             ("grandes", "large", "solid"),
             ("texto", "medium", "text"),
         ] {
-            let sheet = Canvas::new(1240, 1000);
+            let sheet = Canvas::new(1640, 1900);
             let all = RECT {
                 left: 0,
                 top: 0,
@@ -378,6 +392,7 @@ impl Ui {
             (View::Widget, "count"),
             (View::Widget, "links"),
             (View::Pick(Pick::Widget), "clock"),
+            (View::Widget, "calendar"),
         ]
         .into_iter()
         .enumerate()

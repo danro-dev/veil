@@ -9,6 +9,14 @@ mod lang;
 #[allow(dead_code)]
 #[path = "../../setup.rs"]
 mod setup;
+#[path = "../../vault/sweep.rs"]
+mod sweep;
+/// Lo único de las claves que hace falta para desinstalar.
+mod vault {
+    pub fn forget_all() {
+        crate::sweep::all("VEIL/")
+    }
+}
 mod stage;
 mod window;
 use setup::{

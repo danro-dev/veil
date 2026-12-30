@@ -2,6 +2,7 @@
 #[macro_use]
 mod lang;
 mod adjust;
+mod agenda;
 mod ambient;
 mod appbar;
 mod apps;
@@ -12,6 +13,7 @@ mod blue;
 mod brand;
 mod calc;
 mod catalog;
+mod charm;
 #[cfg(debug_assertions)]
 mod check;
 mod clips;
@@ -30,10 +32,13 @@ mod editor;
 mod events;
 mod extras;
 mod files;
+mod films;
 mod glass;
 mod hints;
+mod hooks;
 mod hotkey;
 mod icons;
+mod island;
 mod job;
 mod knob;
 #[cfg(test)]
@@ -47,10 +52,12 @@ mod measure;
 mod media;
 mod menu;
 mod menus;
+mod mind;
 mod mixer;
 mod modules;
 mod monitor;
 mod motion;
+mod net;
 mod night;
 mod notices;
 mod osd;
@@ -60,7 +67,9 @@ mod panel;
 mod paths;
 mod peek;
 mod picker;
+mod plates;
 mod privacy;
+mod processes;
 mod profiles;
 mod quick;
 mod quiet;
@@ -79,16 +88,20 @@ mod shell;
 mod short;
 #[cfg(debug_assertions)]
 mod shots;
+mod signs;
 mod spaces;
 mod stage;
 mod system;
 mod taskbar;
 mod theme;
 mod themes;
+mod tone;
 mod tray;
 mod uia;
+mod vault;
 mod view;
 mod wallpaper;
+mod weather;
 mod welcome;
 mod wifi;
 use compat::Part;
@@ -129,7 +142,14 @@ struct Display {
 const HELLO: u32 = WM_APP + 16;
 /// Lo que se queda el dock al arrancar aunque una ventana ocupe su lugar.
 const GREETING: std::time::Duration = std::time::Duration::from_secs(5);
+/// Pantalla inventada de las capturas: con ella salen iguales en cualquier equipo.
+#[cfg(debug_assertions)]
+static STAGE: std::sync::Mutex<Option<Display>> = std::sync::Mutex::new(None);
 fn displays() -> Vec<Display> {
+    #[cfg(debug_assertions)]
+    if let Some(d) = *STAGE.lock().unwrap() {
+        return vec![d];
+    }
     unsafe extern "system" fn add(h: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> i32 {
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -335,7 +355,7 @@ fn visible(h: HWND, show: bool) {
 /// Enciende o apaga cristal y sombra según la configuración. Devuelve si hay cristal.
 fn surfaces(c: &Config) -> bool {
     shade::refresh(c.shadow);
-    glass::refresh(c.blur)
+    glass::refresh(c.blur, c.saturation)
 }
 /// El aspecto anterior de dock, barra y panel mientras se funde con el nuevo.
 struct Fade {
@@ -459,6 +479,11 @@ struct Ui {
     desk: desk::Desk,
     /// Vista de reposo.
     rest: rest::View,
+    agenda: agenda::State,
+    weather: weather::State,
+    island: island::State,
+    mind: mind::State,
+    hooks: hooks::State,
     control: control::Control,
     notices: Option<notices::Reader>,
     spaces: spaces::Spaces,
@@ -480,6 +505,7 @@ struct Ui {
     card: Canvas,
     panel: Panel,
     tray: Option<tray::Session>,
+    overflow: Option<std::sync::mpsc::Receiver<bool>>,
     dock_origin: POINT,
     pos: POINT,
     work: RECT,
@@ -500,6 +526,7 @@ impl Ui {
     fn new(c: Config) -> Self {
         let Display { work, scale, .. } = display(c.monitor);
         let data = compat::favorites();
+        hooks::remember(&c.hooks.list);
         let pins = pins(&c, &data);
         shell::see(c.privacy.windows);
         let apps = icons::named(shell::running(&pins, c.group_windows), &c);
@@ -589,6 +616,11 @@ impl Ui {
             work_on: Default::default(),
             desk: Default::default(),
             rest: Default::default(),
+            agenda: Default::default(),
+            weather: Default::default(),
+            island: Default::default(),
+            mind: Default::default(),
+            hooks: Default::default(),
             control: Default::default(),
             notices: None,
             spaces: Default::default(),
@@ -607,6 +639,7 @@ impl Ui {
             card: Canvas::new(600, 580),
             panel: Panel::default(),
             tray: None,
+            overflow: None,
             dock_origin: POINT::default(),
             pos: POINT::default(),
             work,
@@ -739,7 +772,12 @@ impl Ui {
         let anchored = |low: i32, high: i32, size: i32| {
             (self.panel_anchor - size / 2).clamp(low + gap, (high - size - gap).max(low + gap))
         };
-        self.pos = if screen.is_some() {
+        self.pos = if self.panel.page.rows() {
+            POINT {
+                x: a.left + (a.right - a.left - w) / 2,
+                y: a.top + (a.bottom - a.top - h) / 2,
+            }
+        } else if screen.is_some() {
             POINT {
                 x: anchored(a.left, a.right, w),
                 y: a.top
@@ -869,6 +907,10 @@ impl Ui {
             let zone = system::zone_time(&self.c.second_zone);
             let editor = |id: isize| self.editor.as_ref().filter(|e| e.monitor == id);
             let m = bar::Metrics::new(&self.c, self.scale);
+            let holes: Vec<i32> = std::iter::once((self.screen.0, self.scale))
+                .chain(self.extra.iter().map(|e| (e.display.id, e.display.scale)))
+                .map(|(id, scale)| self.island_gap(id, scale))
+                .collect();
             self.targets = if let Some(e) = editor(self.screen.0) {
                 e.paint(&self.bar, &self.t, &m);
                 bar::Targets::default()
@@ -889,6 +931,8 @@ impl Ui {
                         media_in: self.media_in.amount(),
                         lists: &modules::lists(&self.c, &self.screen.1),
                         zone,
+                        hole: holes[0],
+                        event: self.agenda.coming.as_ref(),
                     },
                     &mut self.cache,
                 )
@@ -903,7 +947,7 @@ impl Ui {
                     .as_ref()
                     .map_or(self.work.top, appbar::Reservation::top),
             );
-            for extra in &mut self.extra {
+            for (extra, hole) in self.extra.iter_mut().zip(&holes[1..]) {
                 let monitor = extra.display;
                 let m = bar::Metrics::new(&self.c, monitor.scale);
                 if extra.canvas.h != m.surface() {
@@ -934,6 +978,8 @@ impl Ui {
                             media_in: self.media_in.amount(),
                             lists: &modules::lists(&self.c, &extra.key),
                             zone,
+                            hole: *hole,
+                            event: self.agenda.coming.as_ref(),
                         },
                         &mut self.cache,
                     )
@@ -1111,6 +1157,7 @@ impl Ui {
         self.panel.networks.clear();
         self.tray = None;
         self.panel.rows.clear();
+        self.panel.samples.clear();
         let origin = self.origin.take();
         let had_focus = [self.popup as isize, self.view.hwnd as isize].contains(&active());
         visible(self.popup, false);
@@ -1188,6 +1235,9 @@ impl Ui {
         }
         self.leave_page(Some(page));
         self.panel.open(page);
+        if page == Page::Mind {
+            self.fill_mind()
+        }
         if page == Page::Settings {
             self.fill_settings();
             if self.panel.section == section::ADVANCED {
@@ -1196,6 +1246,9 @@ impl Ui {
         }
         if page == Page::Backgrounds {
             self.enter_walls()
+        }
+        if matches!(page, Page::Calendar | Page::Agenda) {
+            self.board_fill()
         }
         self.panel.undo = self.history.can();
         self.schedule_clock();
@@ -1414,6 +1467,7 @@ impl Ui {
             }
             panel::Slider::App => self.mix(crate::mixer::Change::Set((100. * f).round() as u8)),
             panel::Slider::Option(i) => self.slide_option(i, f),
+            panel::Slider::Tone(i) => self.tone(i, f),
             k => self.slide_control(k, f),
         }
         if self.c != before && matches!(k, panel::Slider::Size(_)) {
@@ -1506,9 +1560,10 @@ impl Ui {
             (
                 [&c.theme, &c.accent_from, &c.mode, &c.style, &c.seed].map(String::clone),
                 [&c.light_from, &c.dark_from, &c.font].map(String::clone),
-                (c.wallpaper, c.blur),
+                (c.wallpaper, c.blur, c.ornament.clone()),
             )
         };
+        let renamed = hooks::remember(&c.hooks.list);
         let recolor = colors(&self.c) != colors(&c);
         let resize = [knob::Knob::TextScale, knob::Knob::PanelScale]
             .iter()
@@ -1539,11 +1594,11 @@ impl Ui {
             self.bind()
         }
         // Resolver accesos directos es lento: solo cuando cambian.
-        if repin || reworded {
+        if repin || reworded || renamed {
             self.pins = pins(&self.c, &self.data);
             self.sync_extras()
         }
-        if regroup || reworded {
+        if regroup || reworded || renamed {
             self.sampler = Some(monitor::Sampler::new(self.dock as isize));
             self.apps = icons::named(shell::running(&self.pins, self.c.group_windows), &self.c);
             self.m.grow.clear();
@@ -1555,6 +1610,7 @@ impl Ui {
             self.card_layout()
         }
         self.render();
+        self.island_start();
         self.topbar();
         show_bar(
             &self.metrics(self.scale),
@@ -1581,6 +1637,12 @@ impl Ui {
         }
         if self.c.privacy != before.privacy {
             self.sync_player()
+        }
+        if self.c.hooks != before.hooks {
+            self.hooks_changed()
+        }
+        if self.c.mind != before.mind {
+            self.mind_settings(&before.mind)
         }
         self.walls_changed(&before);
         self.desk_changed(&before);
@@ -1680,6 +1742,7 @@ impl Ui {
         let act = match act {
             Action::Wall(w) => return self.wall(w),
             Action::Desk(what) => return self.desk_do(what),
+            Action::Weather(what) => return self.weather_do(what),
             Action::Back if self.panel.page == Page::Backgrounds => {
                 self.back_to_list();
                 return;
@@ -1712,6 +1775,8 @@ impl Ui {
                 }
             },
             Action::Disabled(_) => {}
+            Action::Mind(what) => self.think(what),
+            Action::Hook(what) => self.hook(what),
             Action::System(system::Command::Quick) => self.open(Page::Controls),
             Action::Connect(i) => {
                 if let Some(n) = self.panel.networks.get(i) {
@@ -1754,6 +1819,47 @@ impl Ui {
                     (self.panel.month + delta).clamp(-1200, 1200)
                 };
                 self.panel();
+            }
+            Action::TrayIcons => {
+                if self.overflow.is_some() {
+                    return;
+                }
+                if !self.c.tray
+                    || !self.compat.good(Part::Tray)
+                    || paths::isolated()
+                    || paths::tame()
+                {
+                    return self.open(Page::Tray);
+                }
+                let h = self
+                    .extra
+                    .iter()
+                    .find(|e| Some(e.display.id) == self.panel_screen)
+                    .map_or(self.top, |e| e.hwnd);
+                let Some((at, scale)) = self.bar_place(h) else {
+                    return;
+                };
+                let work = self
+                    .extra
+                    .iter()
+                    .find(|e| e.hwnd == h)
+                    .map_or(self.work, |e| e.display.work);
+                let metrics = self.metrics(scale);
+                let gap = metrics.px(6);
+                let center = if self.panel_screen.is_some() {
+                    self.panel_anchor
+                } else {
+                    work.right - gap
+                };
+                let area = [
+                    work.left + gap,
+                    work.top.max(at.y + metrics.reserve()) + gap,
+                    work.right - gap,
+                    work.bottom - gap,
+                    center,
+                ];
+                self.dismiss(false);
+                self.overflow = Some(tray::show(self.dock as isize, area));
             }
             Action::Tray(index, menu) => {
                 let session = self.tray.take();
@@ -1880,6 +1986,7 @@ impl Ui {
                 self.save(c)
             }
             Action::Notice(what) => self.notice(what),
+            Action::Island(what) => self.island(what),
             Action::Space(what) => self.space(what),
             Action::Blue(what) => self.blue(what),
             Action::Output(id) => self.choose_output(&id),
@@ -1888,6 +1995,7 @@ impl Ui {
             Action::Short(what) => self.short(what),
             Action::Unquiet(i) => self.unquiet(i),
             Action::Windows(what) => self.compat_do(what),
+            Action::Agenda(what) => self.agenda_do(what),
             Action::Welcome(what) => self.welcome_do(what),
             Action::Light(delta) => self.brighten(delta),
             Action::Quick(what) => self.quick(what),
@@ -1919,6 +2027,11 @@ impl Ui {
                 self.dismiss(false);
                 match a {
                     Action::Launch(path) => shell::launch(&path),
+                    Action::Eject if !paths::tame() && !paths::isolated() => {
+                        if system::eject_dialog().is_err() {
+                            self.announce(tr!("Windows no pudo abrir este elemento."))
+                        }
+                    }
                     Action::Focus(id) => shell::focus(id, false),
                     Action::Edit if !paths::tame() => {
                         let _ = std::process::Command::new("notepad.exe")
@@ -2070,6 +2183,9 @@ impl Ui {
             }
             Some(Module::Sound) => ("sound", menus::sound()),
             Some(Module::Music) => ("media", menus::media(&self.c, &self.media)),
+            Some(Module::Network) => ("net", menus::net()),
+            Some(Module::Battery) => ("battery", menus::battery()),
+            Some(Module::Load) => ("load", menus::load()),
             None => {
                 let extra = self.extra.iter().find(|e| e.hwnd == h);
                 let key = extra.map_or(&self.screen.1, |e| &e.key);
@@ -2200,6 +2316,13 @@ impl Ui {
     }
     fn results(&mut self) -> bool {
         let mut dirty = false;
+        if let Some(ok) = self.overflow.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.overflow = None;
+            if !ok && !self.opened() {
+                self.open(Page::Tray);
+                self.announce(tr!("Windows no pudo abrir los iconos de la bandeja"));
+            }
+        }
         if self.guard.as_mut().is_some_and(taskbar::Guard::ended) {
             self.restore_windows();
             dirty = true
@@ -2231,12 +2354,18 @@ impl Ui {
         dirty |= self.welcome_ready();
         dirty |= self.wipe_ready();
         dirty |= self.colors_ready();
+        dirty |= self.hero_ready();
         dirty |= self.file_answer();
         dirty |= self.walls_ready();
         self.desk_ready();
         self.rest_ready();
         self.control_ready();
         dirty |= self.notices_ready();
+        dirty |= self.agenda_ready();
+        dirty |= self.weather_ready();
+        dirty |= self.mind_ready();
+        dirty |= self.hooks_ready();
+        self.island_ready();
         self.spaces_ready();
         self.extras_ready();
         dirty |= self.panel.icons.settle();
@@ -2322,6 +2451,9 @@ impl Ui {
         self.desk_refresh();
         self.rest_idle();
         self.rules_tick();
+        self.agenda_tick();
+        self.weather_tick();
+        self.island_pulse();
         let fg = active();
         if fg == self.view.hwnd as isize && self.view.pending_focus.take().is_some() {
             dirty = true
@@ -2378,6 +2510,7 @@ impl Ui {
             self.panel()
         }
         self.show_hint();
+        self.island_blur();
         self.desk_fast();
         self.control_fast();
         self.stage_tick();
@@ -2466,7 +2599,7 @@ impl Ui {
                     && (dock.top - near..end).contains(&y));
         // Un panel de la barra no necesita el dock, salvo para verlo mientras se ajusta.
         let panel = self.menu.opened()
-            || self.opened() && (self.panel_screen.is_none() || self.panel.page == Page::Settings);
+            || self.opened() && (self.panel_screen.is_none() || self.panel.page.rows());
         Scene {
             full,
             covered: self.c.auto_hide
@@ -2500,7 +2633,9 @@ impl Ui {
     }
     fn edge_tick(&mut self) {
         let full = self.filled();
-        self.full = full;
+        if std::mem::replace(&mut self.full, full) != full {
+            self.island_changed()
+        }
         let mut scene = self.scene(full);
         // Vuelve al acercar el puntero, como cuando lo tapa una ventana.
         scene.covered |= self.rules.hides_dock();
@@ -2607,6 +2742,7 @@ impl Ui {
         if self.rest_input(msg)
             || self.menu_input(msg)
             || self.editor_input(msg)
+            || self.island_input(msg)
             || self.reach_input(msg)
             || self.desk_input(msg)
         {
@@ -2657,6 +2793,8 @@ impl Ui {
         {
             self.drop_row(false);
             self.note_touch(desk::Touch::Lost, (0, 0));
+            self.board_touch(desk::Touch::Lost, (0, 0));
+            self.mind_touch(desk::Touch::Lost, (0, 0));
             self.end_slide(self.panel.held != Some(panel::Slider::Seek));
             return true;
         }
@@ -2690,6 +2828,17 @@ impl Ui {
             return true;
         }
         if self.quiet.on() && self.hushed(msg) {
+            return true;
+        }
+        if msg.message == island::FRAME {
+            self.island_frame();
+            return true;
+        }
+        if msg.message == island::DROPPED {
+            self.island_dropped();
+            return true;
+        }
+        if msg.message == WM_TIMER && msg.hwnd == self.dock && self.island_timer(msg.wParam) {
             return true;
         }
         if msg.message == events::CHANGE {
@@ -2759,6 +2908,7 @@ impl Ui {
                 self.desk_music();
                 self.rest_music();
                 self.song_changed();
+                self.island_changed();
                 draw::retain_covers(&self.media);
                 if self.in_view() || self.opened() && self.panel.page == Page::Controls {
                     self.panel()
@@ -2823,6 +2973,16 @@ impl Ui {
                 return done;
             }
         }
+        if panel && (self.on_page(Page::Agenda) || self.on_page(Page::Calendar)) {
+            if let Some(done) = self.board_key(msg) {
+                return done;
+            }
+        }
+        if panel && self.on_page(Page::Mind) {
+            if let Some(done) = self.mind_key(msg) {
+                return done;
+            }
+        }
         match msg.message {
             WM_HOTKEY if msg.wParam == view::SWITCH => self.switch_windows(),
             WM_HOTKEY if spaces::arrow(msg.wParam).is_some() => {
@@ -2882,6 +3042,8 @@ impl Ui {
             WM_TIMER if msg.wParam == corners::TICK => self.corner_tick(),
             WM_TIMER if msg.wParam == short::AWAKE => self.awake_tick(),
             WM_TIMER if msg.wParam == short::TEMPO => self.tempo_tick(),
+            WM_TIMER if msg.wParam == weather::TICK => self.sky_tick(),
+            WM_TIMER if msg.wParam == weather::TYPED => self.place_typed(),
             WM_TIMER if msg.wParam == picker::TICK => self.dropper_tick(),
             WM_TIMER if msg.wParam == control::LATE => self.control_late(),
             WM_TIMER if msg.wParam == backdrop::SAID => self.end_announce(),
@@ -2989,6 +3151,12 @@ impl Ui {
             WM_MOUSEMOVE if panel && self.note_touch(desk::Touch::Drag, at) => {}
             WM_LBUTTONUP if panel && self.note_touch(desk::Touch::Up, at) => {}
             WM_LBUTTONDOWN if panel && self.note_touch(desk::Touch::Down, at) => {}
+            WM_MOUSEMOVE if panel && self.board_touch(desk::Touch::Drag, at) => {}
+            WM_LBUTTONUP if panel && self.board_touch(desk::Touch::Up, at) => {}
+            WM_LBUTTONDOWN if panel && self.board_touch(desk::Touch::Down, at) => {}
+            WM_MOUSEMOVE if panel && self.mind_touch(desk::Touch::Drag, at) => {}
+            WM_LBUTTONUP if panel && self.mind_touch(desk::Touch::Up, at) => {}
+            WM_LBUTTONDOWN if panel && self.mind_touch(desk::Touch::Down, at) => {}
             WM_MOUSEMOVE if panel => {
                 track_leave(self.popup);
                 self.hover_theme(Some(at));
@@ -2996,6 +3164,7 @@ impl Ui {
                 self.queue_hint()
             }
             0x02a3 if panel => {
+                self.board_left();
                 self.hover_theme(None);
                 self.hover_panel(None, false);
                 self.hide_hint()
@@ -3074,6 +3243,7 @@ impl Ui {
                         k @ (panel::Slider::Volume
                         | panel::Slider::Light(_)
                         | panel::Slider::Mix(_)) => self.turn_control(k, -d),
+                        panel::Slider::Tone(i) => self.action(Action::Tone(i, -d * 2)),
                         panel::Slider::Option(i) if self.panel.page == Page::Settings => {
                             let kind = self.panel.placed(&self.c).map(|s| &s.kind);
                             let all = kind.map(|k| desk::options(k)).unwrap_or_default();
@@ -3101,6 +3271,8 @@ impl Ui {
                     self.turn_control(panel::Slider::Mix(i), -d)
                 } else if panel && self.panel.page == Page::Calendar {
                     self.action(Action::Month(d))
+                } else if panel && self.panel.page == Page::Agenda {
+                    self.board_wheel(d, at)
                 } else if panel && self.panel.page == Page::Tray {
                     self.action(Action::Scroll(2 * d))
                 } else if panel && self.panel.page == Page::Note {
@@ -3207,6 +3379,76 @@ impl Ui {
         self.render();
     }
     /// Con algo apagado, preguntando antes de borrar y sin permiso para ver música ni ventanas.
+    fn preview_settings(&mut self) {
+        self.panel.open(Page::Settings);
+        self.fill_settings();
+        self.panel.binding = tr!("Buscar · Ctrl+Alt+O").into();
+        // Una imagen por sección; las miniaturas de temas se dibujan de a dos.
+        for i in 0..section::NAMES.len() + 8 {
+            let last = section::NAMES.len() - 1;
+            self.panel.section = i.min(last);
+            self.panel.scroll = 0;
+            self.panel.view = View::Rows;
+            self.panel.find.clear();
+            match i - i.min(last) {
+                1 => self.panel.find = "color".into(),
+                2 => self.panel.view = View::Pick(Pick::Zone),
+                3 => self.panel.view = View::Clicks(Module::Sound),
+                4 => {
+                    // Con cambios: marcas, deshacer y el final de la lista de menús.
+                    self.panel.section = section::MENUS;
+                    self.panel.jump(section::MENUS, 12);
+                    self.panel.factory.menus.delay = 60;
+                    self.panel.notice = Some(Instant::now())
+                }
+                5 => {
+                    self.panel.section = section::BAR;
+                    self.panel.jump(section::BAR, 14)
+                }
+                6 => {
+                    let text =
+                        include_str!("../assets/temas/brasa.toml").replace("#ff9a76", "#7a3020");
+                    let (file, fixed) = themes::parse(&text).unwrap();
+                    self.panel.incoming = Some(panel::Incoming { file, fixed });
+                    self.panel.view = View::Incoming
+                }
+                7 => {
+                    self.panel.section = section::DOCK;
+                    self.panel.view = View::App(0)
+                }
+                8 => self.panel.view = View::About,
+                _ => {}
+            }
+            self.card_layout();
+            self.panel();
+            while self.panel.thumbs.pending {
+                self.panel()
+            }
+            assert_eq!(self.panel.labels.len(), self.panel.hits.len());
+            self.card.save(&format!("panel-{i}.preview.png"));
+            if i == section::DESK {
+                let saved = (self.c.clone(), self.t.clone());
+                let (file, _) = themes::parse(include_str!("../assets/temas/kawaii.toml")).unwrap();
+                self.c.theme = "kawaii".into();
+                file.dress(&mut self.c);
+                for mode in ["light", "dark"] {
+                    self.c.mode = mode.into();
+                    self.t = Theme::with(&self.c, "", true);
+                    self.panel();
+                    self.card.save(&format!("kawaii-{mode}.preview.png"));
+                }
+                (self.c, self.t) = saved;
+            }
+            // Las secciones largas, también por la mitad y al final.
+            if i == section::LOOK || i == section::DOCK {
+                for part in 1..=2 {
+                    self.panel.scroll_by(self.panel.height);
+                    self.panel();
+                    self.card.save(&format!("panel-{i}-{part}.preview.png"));
+                }
+            }
+        }
+    }
     fn preview_privacy(&mut self) {
         let saved = self.c.clone();
         self.panel.section = section::PRIVACY;
@@ -3274,13 +3516,48 @@ impl Ui {
     fn preview(&mut self) {
         // Una parte sola, para mirar mientras se la trabaja.
         #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-widgets") {
+            if !std::env::args().any(|a| a == "--tipos") {
+                self.preview_weather();
+                self.preview_shelf()
+            }
+            return self.preview_objects();
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|a| a == "--solo-controles") {
             self.read_status();
             return self.preview_control();
         }
         #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-temas") {
+            return self.preview_themes();
+        }
+        #[cfg(debug_assertions)]
+        if let Some(part) = std::env::args().skip_while(|a| a != "--solo").nth(1) {
+            if part == "agenda" {
+                return self.preview_agenda();
+            }
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-conexiones") {
+            return self.preview_links();
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-videos") {
+            return self.preview_films();
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-isla") {
+            return self.preview_island();
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|a| a == "--capturas") {
             return self.take_shots();
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-ajustes") {
+            menu::preview(&self.c, &self.t, "");
+            return self.preview_settings();
         }
         #[cfg(debug_assertions)]
         if std::env::args().any(|a| a == "--solo-final") {
@@ -3341,61 +3618,7 @@ impl Ui {
         self.render();
         self.canvas.save("rust.preview.png");
         self.preview_docks();
-        self.panel.open(Page::Settings);
-        self.fill_settings();
-        self.panel.binding = tr!("Buscar · Ctrl+Alt+O").into();
-        // Una imagen por sección; las miniaturas de temas se dibujan de a dos.
-        for i in 0..section::NAMES.len() + 8 {
-            let last = section::NAMES.len() - 1;
-            self.panel.section = i.min(last);
-            self.panel.scroll = 0;
-            self.panel.view = View::Rows;
-            self.panel.find.clear();
-            match i - i.min(last) {
-                1 => self.panel.find = "color".into(),
-                2 => self.panel.view = View::Pick(Pick::Zone),
-                3 => self.panel.view = View::Clicks(Module::Sound),
-                4 => {
-                    // Con cambios: marcas, deshacer y el final de la lista de menús.
-                    self.panel.section = section::MENUS;
-                    self.panel.jump(section::MENUS, 12);
-                    self.panel.factory.menus.delay = 60;
-                    self.panel.notice = Some(Instant::now())
-                }
-                5 => {
-                    self.panel.section = section::BAR;
-                    self.panel.jump(section::BAR, 14)
-                }
-                6 => {
-                    let text =
-                        include_str!("../assets/temas/brasa.toml").replace("#ff9a76", "#7a3020");
-                    let (file, fixed) = themes::parse(&text).unwrap();
-                    self.panel.incoming = Some(panel::Incoming { file, fixed });
-                    self.panel.view = View::Incoming
-                }
-                7 => {
-                    self.panel.section = section::DOCK;
-                    self.panel.view = View::App(0)
-                }
-                8 => self.panel.view = View::About,
-                _ => {}
-            }
-            self.card_layout();
-            self.panel();
-            while self.panel.thumbs.pending {
-                self.panel()
-            }
-            assert_eq!(self.panel.labels.len(), self.panel.hits.len());
-            self.card.save(&format!("panel-{i}.preview.png"));
-            // Las secciones largas, también por la mitad y al final.
-            if i == section::LOOK || i == section::DOCK {
-                for part in 1..=2 {
-                    self.panel.scroll_by(self.panel.height);
-                    self.panel();
-                    self.card.save(&format!("panel-{i}-{part}.preview.png"));
-                }
-            }
-        }
+        self.preview_settings();
         self.preview_editor("");
         self.preview_control();
         self.preview_welcome();
@@ -3407,9 +3630,13 @@ impl Ui {
             Page::Calendar,
             Page::Media,
             Page::Tray,
+            Page::Processes,
             Page::Network,
         ] {
             self.panel.open(page);
+            if page == Page::Processes {
+                self.panel.processes = processes::example();
+            }
             if page == Page::Network {
                 self.panel.networks = wifi::example();
                 self.panel.status = tr!("Ejemplo · redes ficticias").into();
@@ -3425,6 +3652,12 @@ impl Ui {
                 .iter()
                 .all(|([x, y, w, h], _)| *x >= 0 && *y >= 0 && x + w <= width && y + h <= height));
         }
+        #[cfg(debug_assertions)]
+        self.preview_agenda();
+        #[cfg(debug_assertions)]
+        self.preview_links();
+        #[cfg(debug_assertions)]
+        self.preview_island();
         self.preview_walls();
         self.preview_desk();
         self.preview_rest();
@@ -3499,9 +3732,53 @@ impl Ui {
                 self.card.save(&format!("fondos-{name}-fin.preview.png"))
             }
         }
+        self.c = own.clone();
+        self.preview_films();
         self.panel.back.rest();
         self.c = own;
         self.tint_again()
+    }
+    /// Videos en cada estado: ofrecidos, en marcha, con ajustes, con fallas y sin ninguno.
+    fn preview_films(&mut self) {
+        let file = |name: &str| format!(r"C:\Videos\Fondos\{name}.mp4");
+        for name in ["ofrecidos", "en-marcha", "ajustes", "fallas", "vacio"] {
+            let back = &mut self.panel.back;
+            (back.tab, back.scene, back.tried) = (panel::FILMS, None, None);
+            back.why.clear();
+            self.c.wallpapers.slides = r"C:\Videos\Fondos".into();
+            self.c.scenes.active.clear();
+            if name != "ofrecidos" {
+                self.c.scenes.active = stage::VIDEO.into();
+                self.c.scenes.playlist = r"C:\Videos\Fondos".into();
+                back.clip = Some(stage::Clip {
+                    file: file("Olas lentas"),
+                    place: 3,
+                    of: 5,
+                })
+            }
+            back.tune = name == "ajustes";
+            if name == "fallas" {
+                (back.clip, back.stuck) = (None, true);
+                back.why = tr!("Ningún video se pudo ver: queda tu fondo de siempre").into();
+                back.skips = [("Nubes", "codec"), ("Ciudad de noche", "roto")]
+                    .map(|(name, why)| (file(name), why.to_string()))
+                    .into();
+            }
+            if name == "vacio" {
+                self.c.scenes = Default::default();
+                self.c.wallpapers.slides.clear();
+                (back.stuck, back.films) = (false, Some(library::Library::sample(vec![])))
+            }
+            self.panel.scroll = 0;
+            self.card_layout();
+            self.panel();
+            self.card.save(&format!("fondos-videos-{name}.preview.png"));
+            if name == "en-marcha" {
+                self.panel.scroll_by(4000);
+                self.panel();
+                self.card.save("fondos-videos-fin.preview.png")
+            }
+        }
     }
     /// Coste de un cuadro. A 60 por segundo hay 16,6 ms para todo.
     fn measure_frames(&mut self) {
@@ -3793,6 +4070,21 @@ fn main() {
             return;
         }
         #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-isla") {
+            ui.check_isla();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-links") {
+            ui.check_links();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-agenda") {
+            ui.check_agenda();
+            return;
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|arg| arg == "--check-final") {
             ui.check_final();
             return;
@@ -3830,8 +4122,10 @@ fn main() {
         ui.shell_msg = RegisterWindowMessageW(wide("SHELLHOOK").as_ptr());
         RegisterShellHookWindow(ui.dock);
         ui.start_sources();
+        ui.hooks_changed();
         ui.sync_extras();
         ui.watch_corners();
+        ui.island_start();
         ui.dock_in.set(true, motion::allowed(&ui.c));
         ui.hello = Some(Instant::now());
         ui.render();
@@ -3866,6 +4160,7 @@ fn main() {
                 println!("Escena {id}: {} · {}", ui.stage.why, stage::describe(used))
             }
         }
+        ui.hooks_stop();
         ui.end_rules();
         ui.close_note();
         ui.desk.rest();
@@ -3874,7 +4169,7 @@ fn main() {
         ui.stage.close("");
         ui.view.close();
         shade::refresh(0.);
-        glass::refresh(false);
+        glass::refresh(false, 1.);
         measure::finish();
         DeregisterShellHookWindow(ui.dock);
     }

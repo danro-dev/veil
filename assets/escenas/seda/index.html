@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Seda</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#2a0a18}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="fold" type="x">
+// La tela, chica y con decimales: altura y pendiente en las dos direcciones.
+in vec2 uv; out vec4 color; uniform float wide, time, folds; uniform vec3 hand;
+float lift(vec2 p){
+  // Se tuerce el plano sobre sí mismo: los pliegues se juntan y se abren como un paño colgado.
+  p = mat2(.86, .51, -.51, .86) * p * folds;
+  p.x += .34 * sin(p.y * 1.15 + time * .21) + .16 * sin(p.y * 2.6 - time * .17 + p.x * .7);
+  p.y += .42 * sin(p.x * .8 - time * .13) + .13 * sin(p.x * 2.1 + time * .19);
+  float a = sin(p.x * 2.1 + 1.3 * sin(p.y * .9 + time * .11) + time * .16), b = sin(p.x * 3.7 - p.y * 1.4 + 1.1 * sin(p.y * 1.7 - time * .14)), c = sin(p.y * 2.3 + p.x * 1.2 + 1.6 * a - time * .12), d = sin(p.x * 6.6 + p.y * 1.1 + 2.2 * b + time * .18);
+  // Lomos redondos y valles finos.
+  return .52 * (1. - pow(a * a + .012, .75)) + .27 * (1. - pow(b * b + .03, .75)) + .24 * c + .05 * d;
+}
+void main(){
+  vec2 p = vec2((uv.x - .5) * wide, uv.y - .5), e = vec2(.0035, 0); float s = 1. / folds;
+  float h = lift(p), x = lift(p + e.xy), y = lift(p + e.yx); vec2 g = vec2(x - h, y - h) / e.x * s;
+  // El puntero apoya la mano: hunde la tela alrededor.
+  vec2 q = p - hand.xy; float k = exp(-dot(q, q) * 14.) * hand.z; g += q * 28. * .16 * k; h -= .16 * k;
+  color = vec4(h, g, 1);
+}
+</script>
+<script id="cloth" type="x">
+in vec2 uv; out vec4 color; uniform sampler2D folds_; uniform vec3 deep, body, shine; uniform vec2 size; uniform float wide, gloss, time;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main(){
+  vec3 f = texture(folds_, uv).rgb; vec3 n = normalize(vec3(-f.yz * .52, 1.));
+  vec2 p = vec2((uv.x - .5) * wide, uv.y - .5);
+  vec3 sun = normalize(vec3(.55, .72, .62)), eye = normalize(vec3(-p * .35, 1.6)), h1 = normalize(sun + eye);
+  // Satén: el brillo se estira a lo largo del hilo.
+  vec3 t = normalize(vec3(.86, -.51, 0) - n * dot(n, vec3(.86, -.51, 0))); float th = dot(t, h1), sheen = pow(sqrt(max(1. - th * th, 0.)), 90.) * max(dot(n, sun), 0.);
+  float wrap = dot(n, sun) * .5 + .5, rim = pow(1. - max(dot(n, eye), 0.), 2.4), hollow = smoothstep(-.35, .85, f.x);
+  vec3 c = mix(deep, body, smoothstep(.34, .95, wrap) * mix(.45, 1., hollow));
+  c += shine * (sheen * .62 + pow(max(dot(n, h1), 0.), 26.) * .34) * gloss * mix(.35, 1., hollow);
+  c += mix(body, shine, .5) * rim * .3 + body * pow(max(dot(n, normalize(vec3(-.8, -.35, .5))), 0.), 5.) * .35;
+  c *= mix(.5, 1., hollow);
+  // Trama: apenas se ve de cerca.
+  vec2 w = gl_FragCoord.xy / size.y * 1080.; c *= 1. + .018 * sin(w.x * 1.9 + w.y * 1.1) * sin(w.x * 1.1 - w.y * 1.9);
+  c *= 1. - .4 * pow(length((uv - vec2(.56, .54)) * vec2(1.2, 1.)), 2.);
+  c = c / (1. + max(c - .7, 0.) * .7);
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 140., 1);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float')
+const text = id => '#version 300 es\nprecision highp float;\n' + document.getElementById(id).text
+const TRI = '#version 300 es\nout vec2 uv; void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }'
+function build(fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, code] of [[gl.VERTEX_SHADER, TRI], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, code); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const fold = build(text('fold')), cloth = build(text('cloth')), frame = gl.createFramebuffer()
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { color: 'vino', ritmo: 35, pliegues: 50, brillo: 60 }
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// hondura, tela, brillo
+const TONES = {
+  vino: ['#1c0410', '#8a1f42', '#ffc2b4'], perla: ['#6a6672', '#d9d0cf', '#fffaf2'], noche: ['#050817', '#23356f', '#a9c6ff'],
+  jade: ['#03150f', '#1f6a55', '#c9ffe0'], champan: ['#3a2516', '#c1966a', '#fff0d2']
+}
+for (const k in TONES) TONES[k] = TONES[k].map(rgb)
+let theme = TONES.vino, map = null, wide = 1.78, time = 70, last = 0, queued = false
+const hand = [0, 0, 0], goal = [0, 0]; let seen = -1e9
+addEventListener('pointermove', e => { goal[0] = (e.clientX / innerWidth - .5) * wide; goal[1] = .5 - e.clientY / innerHeight; seen = performance.now() })
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(2.1e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; wide = canvas.width / canvas.height
+  // La tela no tiene detalle fino: con un tercio de los puntos alcanza.
+  const h = Math.round(Math.min(canvas.height, 1080) / 2.6), w = Math.round(h * wide)
+  if (map) gl.deleteTexture(map.t)
+  map = { t: gl.createTexture(), w, h }; gl.bindTexture(gl.TEXTURE_2D, map.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h)
+  for (const n of ['MIN_FILTER', 'MAG_FILTER']) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + n], gl.LINEAR)
+  for (const n of 'ST') gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_WRAP_' + n], gl.CLAMP_TO_EDGE)
+  wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) time += dt * o.ritmo / 35
+  const k = 1 - Math.exp(-dt * 1.7); for (const i of [0, 1]) hand[i] += (goal[i] - hand[i]) * k
+  hand[2] += ((performance.now() - seen < 4000 ? 1 : 0) - hand[2]) * (1 - Math.exp(-dt * 1.1))
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, map.t, 0); gl.viewport(0, 0, map.w, map.h); gl.useProgram(fold.p)
+  gl.uniform1f(fold.u.wide, wide); gl.uniform1f(fold.u.time, time); gl.uniform1f(fold.u.folds, .9 + o.pliegues / 100 * 1.9); gl.uniform3fv(fold.u.hand, hand); gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(cloth.p)
+  const [deep, body, shine] = o.color === 'tema' ? theme : TONES[o.color]
+  gl.uniform3fv(cloth.u.deep, deep); gl.uniform3fv(cloth.u.body, body); gl.uniform3fv(cloth.u.shine, shine); gl.uniform2f(cloth.u.size, canvas.width, canvas.height); gl.uniform1f(cloth.u.wide, wide); gl.uniform1f(cloth.u.gloss, o.brillo / 60); gl.uniform1f(cloth.u.time, time)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('tema', m => {
+  // El acento tiñe la tela; el fondo del tema decide si es clara u oscura.
+  const a = rgb(m.acento), b = rgb(m.fondo), mix = (x, y, t) => x.map((v, i) => v + (y[i] - v) * t)
+  theme = m.oscuro === false ? [mix(a, b, .35).map(v => v * .55), mix(a, b, .62), [1, 1, 1]] : [mix(a, b, .8).map(v => v * .45), mix(a, b, .42), mix(a, [1, 1, 1], .65)]
+  wake()
+})
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+addEventListener('resize', size); size()
+</script></html>

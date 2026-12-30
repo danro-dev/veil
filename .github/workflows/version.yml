@@ -52,7 +52,7 @@ jobs:
               bad.append("SHA256.txt no coincide con los archivos")
           for p in files:
               print(p.name, p.stat().st_size)
-              if not 2e6 < p.stat().st_size < 16e6:
+              if not 2e6 < p.stat().st_size < 24e6:
                   bad.append(f"{p.name} pesa {p.stat().st_size / 1e6:.1f} MB")
           sys.exit("\n".join(bad) or 0)
       - name: Try the installer without installing

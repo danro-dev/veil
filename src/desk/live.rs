@@ -40,6 +40,7 @@ pub struct Look<'a> {
     /// Color de lo que hay detrás.
     pub behind: u32,
     pub dock: isize,
+    pub out: &'a Outside,
 }
 type Question<'a> = Box<dyn FnOnce(&mut dyn Widget, &Data) -> Reply + 'a>;
 /// Un widget y su dibujo, sin ventana.
@@ -101,6 +102,11 @@ impl Face {
         let back = self.values.get("back").and_then(Value::as_str);
         back.unwrap_or("glass")
     }
+    /// Un objeto se dibuja entero: no lleva placa ni desenfoque detrás. Con contraste alto no hay
+    /// objetos, solo placas.
+    fn bare(&self, t: &Theme) -> bool {
+        !t.contrast && self.broken.is_none() && object(&self.spot.kind, &self.values)
+    }
     /// Llama al widget. Si falla, queda su placa y nadie más se entera.
     fn with<R: Default>(&mut self, l: &Look, f: impl FnOnce(&mut dyn Widget, &Data) -> R) -> R {
         if self.broken.is_some() {
@@ -117,6 +123,7 @@ impl Face {
             typing: l.typing,
             calm: l.calm,
             live: l.live,
+            out: l.out,
         };
         let widget = &mut *self.widget;
         recovery::guarded(|| f(widget, &data)).unwrap_or_else(|| {
@@ -131,14 +138,15 @@ impl Face {
             self.canvas = Canvas::new(size[0], size[1])
         }
         let own;
-        let text = self.back() == "text" && !l.t.contrast;
+        let bare = self.bare(l.t);
+        let text = !bare && self.back() == "text" && !l.t.contrast;
         let t = if text {
             own = loose(l.t, l.behind);
             &own
         } else {
             l.t
         };
-        self.plate(t, [w, h], text, l.live);
+        self.plate(t, [w, h], text || bare, l.live);
         let mut hits = std::mem::take(&mut self.hits);
         hits.clear();
         if self.broken.is_none() {
@@ -227,8 +235,44 @@ impl Face {
         } else {
             t.panel
         };
-        b.rect(0, 0, w, h, r, color);
-        b.frame([0, 0, w, h], r, t, 1.)
+        b.pane([0, 0, w, h], r, color, t, 1.)
+    }
+    /// Lo dibuja quieto y con datos prestados, para una miniatura. Sirve en cualquier hilo.
+    pub fn portrait(&mut self, c: &Config, t: &Theme, out: &Outside, dress: bool) {
+        if dress {
+            let widget = &mut *self.widget;
+            recovery::guarded(|| widget.dress());
+        }
+        let mut loads = Loads::default();
+        loads.pretend();
+        let song = crate::media::sample();
+        // La hora de los relojes de vidriera: las agujas abiertas y sin tapar nada.
+        let now = SYSTEMTIME {
+            wHour: 10,
+            wMinute: 9,
+            wSecond: 36,
+            wMilliseconds: 0,
+            ..system::now()
+        };
+        let look = Look {
+            c,
+            t,
+            now,
+            song: Some(&song),
+            load: &loads.list,
+            charge: Charge {
+                percent: Some(78),
+                plugged: false,
+                left: Some(4 * 3600),
+            },
+            calm: false,
+            typing: false,
+            live: false,
+            behind: t.panel | 0xff00_0000,
+            dock: 0,
+            out,
+        };
+        self.draw(&look, &mut Cache::default())
     }
     fn hit(&self, [x, y]: [i32; 2]) -> Option<&(Area, String, Act)> {
         let inside = |[l, t, w, h]: Area| (l..l + w).contains(&x) && (t..t + h).contains(&y);
@@ -290,7 +334,7 @@ impl Tile {
     fn present(&self, t: &Theme, live: bool) {
         let [x, y, ..] = self.at;
         let (w, h) = (self.face.canvas.w, self.face.canvas.h);
-        if live || self.face.back() == "text" && !t.contrast {
+        if live || self.face.bare(t) || self.face.back() == "text" && !t.contrast {
             glass::forget(self.hwnd)
         } else {
             let r = Shape::Round((radius(t) as f32 * self.face.scale).round() as i32);
@@ -403,16 +447,18 @@ pub struct Desk {
     song: Option<Song>,
     began: Option<Instant>,
     pub stages: BTreeMap<String, Stage>,
+    pub out: Outside,
 }
-/// Segundos desde el año 0, en hora local: los relojes cambian en hora justa.
-fn seconds(t: &SYSTEMTIME) -> i64 {
+/// Milisegundos desde el año 0, en hora local: los relojes cambian en hora justa.
+fn stamp(t: &SYSTEMTIME) -> i64 {
     let day = i64::from(days_to(t.wYear.into(), t.wMonth.into(), t.wDay.into()));
-    day * 86_400 + i64::from(t.wHour) * 3600 + i64::from(t.wMinute) * 60 + i64::from(t.wSecond)
+    let hour = day * 24 + i64::from(t.wHour);
+    (hour * 3600 + i64::from(t.wMinute) * 60 + i64::from(t.wSecond)) * 1000
+        + i64::from(t.wMilliseconds)
 }
-/// Milisegundos hasta la próxima vuelta de un reloj de tantos segundos.
+/// Milisegundos hasta la próxima vuelta de un reloj que da una cada tantos.
 fn until(t: &SYSTEMTIME, every: i64) -> u64 {
-    let now = seconds(t) * 1000 + i64::from(t.wMilliseconds);
-    (every * 1000 - now.rem_euclid(every * 1000)) as u64
+    (every - stamp(t).rem_euclid(every)) as u64
 }
 fn desktop(h: HWND) -> bool {
     matches!(shell::class(h).as_str(), "Progman" | "WorkerW")
@@ -524,6 +570,12 @@ impl Desk {
                 let [x, y, w, h] = area.map(|v| (v as f32 * face.scale).round() as i32);
                 [tile.at[0] + x, tile.at[1] + y, w, h]
             };
+            // Un adorno no dice nada: al menos se sabe qué es y dónde está.
+            if face.hits.is_empty() && face.canvas.words().is_empty() {
+                let area = [tile.at[0], tile.at[1], face.canvas.w, face.canvas.h];
+                let n = uia::Node::new(uia::Kind::Text, name.to_string(), area, usize::MAX);
+                s.add("nombre", n)
+            }
             let hits = face.hits.iter().enumerate();
             let mut nodes: Vec<_> = hits
                 .map(|(i, (area, name, _))| {
@@ -554,6 +606,7 @@ impl Ui {
     pub fn desk_sync(&mut self) {
         let (screens, grids, main) = self.desk_screens();
         self.desk.grids.clone_from(&grids);
+        self.sync_extras();
         if !self.c.show_desk || recovery::safe() || self.c.desk.is_empty() {
             if !self.desk.tiles.is_empty() {
                 self.stop_typing(false);
@@ -591,6 +644,7 @@ impl Ui {
             self.desk.sink()
         }
         self.desk_order();
+        self.desk_outside();
         self.desk_stages()
     }
     fn look_behind(&mut self) {
@@ -636,6 +690,7 @@ impl Ui {
             live: stage.is_some_and(Stage::ready),
             behind: behind.unwrap_or(self.t.bg | 0xff00_0000),
             dock: self.dock as isize,
+            out: &desk.out,
         };
         f(tile, &look, &mut self.cache)
     }
@@ -649,7 +704,7 @@ impl Ui {
             tile.face.draw(look, icons);
             tile.stale = false;
             let every = tile.face.with(look, |w, d| w.every(d));
-            let turn = |e: Duration| seconds(&look.now).div_euclid(period(e));
+            let turn = |e: Duration| stamp(&look.now).div_euclid(period(e));
             tile.turn = every.map(turn);
             tile.present(look.t, look.live)
         })
@@ -681,6 +736,14 @@ impl Ui {
                 self.paint_tile(i)
             }
             Reply::Done => self.stop_typing(true),
+            Reply::Run(a) => {
+                self.paint_tile(i);
+                self.action(a)
+            }
+            Reply::Level(v) => {
+                self.paint_tile(i);
+                self.slide_control(crate::panel::Slider::Volume, v)
+            }
             Reply::Copy(text) => {
                 if !text.is_empty() {
                     recovery::copy(hwnd, &text);
@@ -814,14 +877,14 @@ impl Ui {
         }
         self.desk_schedule()
     }
-    /// Segundos de una vuelta del reloj de este widget.
+    /// Milisegundos de una vuelta del reloj de este widget.
     fn every(&mut self, i: usize) -> Option<i64> {
         self.at_tile(i, |tile, look, _| tile.face.with(look, |w, d| w.every(d)))
             .map(period)
     }
     /// Su reloj dio otra vuelta desde que se dibujó.
     fn turned(&mut self, i: usize) -> bool {
-        let now = seconds(&system::now());
+        let now = stamp(&system::now());
         let turn = self.every(i).map(|e| now.div_euclid(e));
         turn.is_some() && self.desk.tiles[i].turn != turn
     }
@@ -845,9 +908,11 @@ impl Ui {
         }
         unsafe {
             match wait {
-                // Un poco después: antes de la hora justa se dibujaría la anterior.
+                // Un poco después: antes de la hora justa se dibujaría la anterior. En algo que se
+                // mueve no se nota y le comería un cuadro.
                 Some(ms) => {
-                    SetTimer(self.dock, TICK, ms.min(86_400_000) as u32 + 15, None);
+                    let late = if ms < 200 { 1 } else { 15 };
+                    SetTimer(self.dock, TICK, ms.min(86_400_000) as u32 + late, None);
                 }
                 None => {
                     KillTimer(self.dock, TICK);
@@ -876,15 +941,19 @@ impl Ui {
         }
         let load = |i: &usize| self.desk.tiles[*i].face.spot.kind == "system";
         if turned.iter().any(load) {
-            let now = seconds(&system::now());
-            // Después de una pausa la curva empieza de nuevo.
-            if self.desk.measured.is_some_and(|t| now - t > 5) && !self.desk.calm {
-                self.desk.loads.forget()
+            let now = stamp(&system::now()) / 1000;
+            let since = self.desk.measured.map(|t| now - t);
+            // Una aguja que se acomoda pide más cuadros que medidas.
+            if since.is_none_or(|t| !(0..2).contains(&t)) {
+                // Después de una pausa la curva empieza de nuevo.
+                if since.is_some_and(|t| t > 5) && !self.desk.calm {
+                    self.desk.loads.forget()
+                }
+                self.desk.measured = Some(now);
+                self.desk.loads.ask(self.dock as isize);
+                // Se dibuja al llegar la medida.
+                turned.retain(|i| !load(i))
             }
-            self.desk.measured = Some(now);
-            self.desk.loads.ask(self.dock as isize);
-            // Se dibuja al llegar la medida.
-            turned.retain(|i| !load(i))
         }
         for i in turned {
             self.paint_tile(i)
@@ -903,13 +972,41 @@ impl Ui {
             self.desk.charge = charge;
             self.desk_paint_kind("battery")
         }
+        self.desk_outside();
         self.desk_stages()
+    }
+    /// Lo que muestran los widgets y viene de otras partes: agenda, volumen y Papelera.
+    pub fn desk_outside(&mut self) {
+        let has = |kind: &str| self.desk.tiles.iter().any(|t| t.face.spot.kind == kind);
+        if has("agenda") {
+            let next = self.agenda.next(12);
+            if next != self.desk.out.agenda {
+                self.desk.out.agenda = next;
+                self.desk_paint_kind("agenda")
+            }
+        }
+        let volume = self.panel.quick.sound.map(|s| (s.value, s.muted));
+        if volume != self.desk.out.volume {
+            self.desk.out.volume = volume;
+            self.desk_paint_kind("volume")
+        }
+        let bin = self.extras.trash.map(|t| (t.items, t.bytes));
+        if bin != self.desk.out.bin {
+            self.desk.out.bin = bin;
+            self.desk_paint_kind("bin")
+        }
     }
     /// Llegó algo de un hilo.
     pub fn desk_ready(&mut self) {
         let loose = self.desk.behind.settle();
         if self.desk.loads.settle() {
             self.desk_paint_kind("system")
+        }
+        if self.panel.samples.settle()
+            && self.opened()
+            && self.panel.page == crate::panel::Page::Settings
+        {
+            self.panel()
         }
         for i in 0..self.desk.tiles.len() {
             let tile = &mut self.desk.tiles[i];
@@ -1180,8 +1277,9 @@ impl Ui {
         true
     }
 }
+/// Nunca más de treinta cuadros por segundo.
 fn period(every: Duration) -> i64 {
-    every.as_secs().max(1) as i64
+    every.as_millis().max(33) as i64
 }
 
 #[cfg(test)]
@@ -1203,13 +1301,18 @@ mod tests {
     fn clocks_turn_on_the_hour() {
         let t = at(10, 59, 58, 250);
         assert_eq!(
-            (until(&t, 1), until(&t, 2), until(&t, 60)),
-            (750, 1750, 1750)
+            (
+                until(&t, 1000),
+                until(&t, 2000),
+                until(&t, 60_000),
+                until(&t, 40)
+            ),
+            (750, 1750, 1750, 30)
         );
         // El día cambia a la medianoche de acá.
-        assert_eq!(until(&at(23, 59, 59, 0), 86_400), 1000);
-        assert_eq!(until(&at(0, 0, 0, 0), 60), 60_000);
-        assert_eq!(seconds(&at(0, 0, 0, 0)).rem_euclid(86_400), 0);
+        assert_eq!(until(&at(23, 59, 59, 0), 86_400_000), 1000);
+        assert_eq!(until(&at(0, 0, 0, 0), 60_000), 60_000);
+        assert_eq!(stamp(&at(0, 0, 0, 0)).rem_euclid(86_400_000), 0);
     }
     struct Bad(bool);
     impl Widget for Bad {
@@ -1235,8 +1338,10 @@ mod tests {
             live: false,
             behind: 0xff30_4060,
             dock: 0,
+            out: &OUT,
         }
     }
+    static OUT: std::sync::LazyLock<Outside> = std::sync::LazyLock::new(Outside::sample);
     /// Uno que falla queda como una placa con salida; los demás ni se enteran.
     #[test]
     fn a_broken_widget_stays_alone() {
@@ -1261,6 +1366,8 @@ mod tests {
     #[test]
     fn every_widget_fits() {
         crate::draw::init();
+        // Acá importan las medidas, no los dibujos: así tarda segundos y no minutos.
+        craft::DRY.set(true);
         let mut c = Config::factory();
         c.clock12 = true;
         let load = (0..31)
@@ -1278,8 +1385,11 @@ mod tests {
             c.mode = mode.into();
             let t = Theme::with(&c, "", true);
             for k in &KINDS {
+                // Cada diseño y cada color, no solo los tres primeros.
+                let most = options(k.id).iter().map(|o| o.items.len()).max();
                 for size in SIZES {
-                    for (n, scale) in [(0, 1.), (1, 1.25), (2, 1.5)] {
+                    for n in 0..most.unwrap_or(0).max(3) {
+                        let scale = [1., 1.25, 1.5][n % 3];
                         let mut spot = super::super::tests::spot(k.id, size);
                         for o in options(k.id) {
                             if let Some(item) = o.items.get(n % o.items.len().max(1)) {
@@ -1303,6 +1413,43 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+    /// Recién puestos, sin música ni cuentas andando, nadie se redibuja más de una vez por segundo.
+    #[test]
+    fn nothing_spins_at_rest() {
+        crate::draw::init();
+        craft::DRY.set(true);
+        let (c, load) = (Config::factory(), VecDeque::new());
+        let t = Theme::with(&c, "", true);
+        for k in &KINDS {
+            let spot = Spot {
+                id: k.id.into(),
+                ..offered(k.id)
+            };
+            let mut look = look(&c, &t, &load);
+            let mut face = Face::new(spot, 1.).unwrap();
+            face.draw(&look, &mut Cache::default());
+            let every = face.with(&look, |w, d| w.every(d));
+            let least = match k.id {
+                // El segundero, y la mascota que a la noche duerme.
+                "clock" => 1,
+                "pet" => 0,
+                _ => 2,
+            };
+            assert!(
+                every.is_none_or(|e| e.as_secs() >= least),
+                "{}: {every:?}",
+                k.id
+            );
+            // En calma, con la batería baja o un juego abierto, ni eso.
+            look.calm = true;
+            let every = face.with(&look, |w, d| w.every(d));
+            assert!(
+                every.is_none_or(|e| e.as_secs() >= 2),
+                "{} en calma: {every:?}",
+                k.id
+            )
         }
     }
     /// Al editar, un texto suelto se dibuja de nuevo para la placa que lo sostiene.

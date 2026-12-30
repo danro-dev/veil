@@ -9,27 +9,32 @@ use std::sync::mpsc::{channel, Receiver};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
 pub const STEPS: usize = 4;
-/// Lo nuevo de esta versión: icono, título y explicación. Tres como máximo.
-pub const NEWS: [(&str, &str, &str); 4] = [
+/// Lo nuevo de esta versión: icono, título y explicación. Cinco como máximo.
+pub const NEWS: [(&str, &str, &str); 5] = [
     (
-        "\u{e774}",
-        "En inglés y en español",
-        "Se cambia en Personalización → Inicio, sin reiniciar.",
+        "\u{ea8f}",
+        "La isla, arriba en el centro",
+        "Tu música, tus avisos y tu próxima reunión. Tocala para abrirla.",
     ),
     (
-        "\u{e702}",
-        "Bluetooth, sonido y luz nocturna, sin salir",
-        "Conectá tus auriculares y elegí por dónde suena desde Controles.",
+        "\u{e787}",
+        "Un calendario de verdad",
+        "Doble clic en un día para anotar algo, y suscribite a los que ya usás.",
     ),
     (
         "\u{e80a}",
-        "Widgets con un clic",
-        "En Personalización → Widgets, o con clic derecho en el logo.",
+        "Widgets que parecen objetos",
+        "Tocadiscos, clima, la luna y más, en Personalización → Widgets.",
+    ),
+    (
+        "\u{e790}",
+        "Temas de vidrio, y también los iconos",
+        "Veintiséis temas y nueve estilos de icono, en Personalización → Apariencia.",
     ),
     (
         "\u{e945}",
-        "Logo nuevo, y todo más rápido",
-        "Cambiar de tema ya no traba el dock. Una versión nueva releva a la anterior.",
+        "Tu IA y tus automatizaciones",
+        "Conectá Claude, Ollama o n8n en Personalización → Conexiones.",
     ),
 ];
 /// Los cuatro estilos del primer paso y cómo se cuentan.
@@ -157,6 +162,23 @@ impl Ui {
         let text = std::fs::read_to_string(file()).unwrap_or_default();
         let mut m: Memory = toml::from_str(&text).unwrap_or_default();
         let before = m.clone();
+        // Solo al actualizar una barra de fábrica anterior a estos dos módulos.
+        if !fresh
+            && !self.invalid
+            && !paths::isolated()
+            && matches!(before.version.as_str(), "1.1.0" | "1.1.1" | "1.1.2")
+            && self.c.bar_right == ["idioma", "red", "sonido", "bateria", "bandeja", "ajustes"]
+            && !self
+                .c
+                .bar_left
+                .iter()
+                .chain(&self.c.bar_center)
+                .any(|id| matches!(id.as_str(), "usb" | "procesos"))
+        {
+            let mut c = self.c.clone();
+            c.bar_right = crate::modules::right();
+            self.save(c);
+        }
         let login = setup::starts_with_windows();
         let show = first(&mut m, fresh, today(), env!("CARGO_PKG_VERSION"), login);
         if m != before {

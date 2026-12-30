@@ -1,23 +1,31 @@
-//! Página Fondos: imágenes, escenas y presentación. Usa las mismas filas que Personalización.
+//! Página Fondos: imágenes, videos, escenas y presentación. Usa las mismas filas que Personalización.
 use super::{settings::*, *};
 use crate::{
-    library::{self, Library},
+    backdrop, films,
+    library::{self, About, Library},
     scene::{self, Opt},
-    stage, wallpaper,
+    stage::{self, VIDEO},
+    wallpaper,
 };
 use std::{collections::HashMap, path::Path};
 use toml::Value;
 
-const CARD: [i32; 2] = [160, 90];
-const STEP: [i32; 2] = [175, 124];
+const CARD: [i32; 2] = [200, 112];
+const STEP: [i32; 2] = [215, 146];
+/// Un video lleva debajo su nombre y otra línea con sus datos.
+const FILM: i32 = 168;
 const SHOT: [i32; 2] = [320, 180];
 /// Cuadros de tarjetas que se guardan dibujados.
 const KEPT: usize = 60;
-pub const TABS: [(&str, &str); 3] = [
+pub const TABS: [(&str, &str); 4] = [
     ("Imágenes", "\u{eb9f}"),
     ("Escenas", "\u{e8b2}"),
     ("Presentación", "\u{e786}"),
+    ("Videos", "\u{e714}"),
 ];
+pub const FILMS: usize = 3;
+/// En qué orden se ven. El número de cada una queda fijo.
+const ORDER: [usize; 4] = [0, FILMS, 1, 2];
 
 /// Lo que se puede pedir desde Fondos.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,6 +67,17 @@ pub enum Wall {
     Nudge(String, i32),
     File(String),
     Browser,
+    /// Deja este video de fondo.
+    Film(usize),
+    /// Pasa todos, de a uno, o se queda con el que se ve.
+    Reel(bool),
+    Next,
+    /// Muestra u oculta los ajustes de los videos.
+    Tune,
+    /// Suma una carpeta de videos o, con `false`, uno solo.
+    AddFilms(bool),
+    DropFilms(usize),
+    DropLoose,
 }
 /// Estado de la página. Las miniaturas se sueltan al cerrarla.
 pub struct Back {
@@ -79,6 +98,18 @@ pub struct Back {
     pub used: std::collections::BTreeMap<String, stage::Use>,
     /// Segundos que faltan de la prueba. Cero es «ya terminó, falta contestar».
     pub trial: Option<u64>,
+    /// Cuál se está probando.
+    pub asked: Option<String>,
+    /// Los videos encontrados y de qué carpetas salieron.
+    pub films: Option<Library>,
+    pub films_from: Vec<String>,
+    /// El que se ve ahora y los que no se pudieron ver, con el motivo.
+    pub clip: Option<stage::Clip>,
+    pub last: Option<String>,
+    pub skips: std::collections::BTreeMap<String, String>,
+    /// Ningún video se pudo ver y VEIL dejó de intentar.
+    pub stuck: bool,
+    pub tune: bool,
     cards: HashMap<String, Canvas>,
     wide: i32,
     soft: Option<(String, i32, i32, Canvas)>,
@@ -101,6 +132,14 @@ impl Default for Back {
             why: String::new(),
             used: Default::default(),
             trial: None,
+            asked: None,
+            films: None,
+            films_from: vec![],
+            clip: None,
+            last: None,
+            skips: Default::default(),
+            stuck: false,
+            tune: false,
             cards: HashMap::new(),
             wide: 0,
             soft: None,
@@ -112,14 +151,26 @@ impl Back {
     /// Suelta lo pesado y vuelve a la lista. Conserva la pestaña y lo que se sabe del equipo.
     pub fn rest(&mut self) {
         self.library = None;
+        self.films = None;
+        self.tune = false;
         self.tried = None;
         self.scene = None;
         self.soft = None;
         self.cards.clear();
         self.seen.clear()
     }
+    /// La escena que se está mirando. En Videos es siempre la que los reproduce.
     pub fn known(&self) -> Option<&stage::Known> {
+        if self.tab == FILMS {
+            return self.film();
+        }
         self.scenes.get(self.scene?)
+    }
+    fn film(&self) -> Option<&stage::Known> {
+        self.scenes.iter().find(|k| k.scene.id == VIDEO)
+    }
+    pub fn is_film(&self, i: usize) -> bool {
+        self.scenes.get(i).is_some_and(|k| k.scene.id == VIDEO)
     }
     pub fn option(&self, id: &str) -> Option<(&scene::Scene, &scene::Opt)> {
         let s = &self.known()?.scene;
@@ -127,8 +178,17 @@ impl Back {
     }
 }
 fn file_name(path: &str) -> String {
-    let name = Path::new(path).file_name().unwrap_or_default();
-    name.to_string_lossy().into_owned()
+    films::name(path)
+}
+/// Por qué no se vio un video, en lo que entra sobre su tarjeta.
+fn fault(code: &str) -> &'static str {
+    match code {
+        "falta" => tr!("No está"),
+        "permiso" => tr!("Sin permiso"),
+        "codec" => tr!("Falta el códec"),
+        "mudo" => tr!("Sin imagen"),
+        _ => tr!("Dañado"),
+    }
 }
 fn stem(path: &str) -> String {
     let name = Path::new(path).file_stem().unwrap_or_default();
@@ -143,7 +203,7 @@ fn permissions(s: &scene::Scene) -> String {
     }
 }
 impl Panel {
-    /// Quién más dibuja sobre el escritorio, o por qué una escena no se puede abrir.
+    /// Por qué una escena no se puede abrir.
     fn blocked(&self) -> Option<String> {
         if !self.back.browser {
             return Some(
@@ -151,6 +211,10 @@ impl Panel {
                     .into(),
             );
         }
+        self.rival()
+    }
+    /// Quién más dibuja sobre el escritorio.
+    fn rival(&self) -> Option<String> {
         let other = self.back.now.other.as_ref()?;
         Some(say!(
             "«{other}» ya dibuja el escritorio. VEIL no compite con otro programa: cerralo para ver acá una imagen o una escena.", "“{other}” is already drawing the desktop. VEIL doesn’t fight another program: close it to see an image or a scene here."
@@ -158,9 +222,10 @@ impl Panel {
     }
     fn image_rows(&self, c: &Config) -> Vec<Row> {
         let mut rows = vec![];
-        if let Some(why) = self.blocked().filter(|_| self.back.now.other.is_some()) {
+        if let Some(why) = self.rival() {
             rows.push(Row::note(&why, 2))
         }
+        rows.extend(self.offer(c));
         rows.push(Row::new(
             tr!("Agregar"),
             "",
@@ -245,6 +310,191 @@ impl Panel {
         ));
         rows
     }
+    /// Videos de la carpeta de la presentación.
+    fn slide_films(&self, c: &Config) -> usize {
+        let files = self.back.films.iter().flat_map(|l| &l.files);
+        files
+            .filter(|f| films::inside(f, &c.wallpapers.slides))
+            .count()
+    }
+    /// Hay videos esperando y nada los muestra: se ofrecen con un botón.
+    fn offer(&self, c: &Config) -> Option<Row> {
+        let n = self.slide_films(c);
+        (n > 0 && c.scenes.active.is_empty()).then(|| {
+            let name = file_name(&c.wallpapers.slides);
+            Row::pair(
+                &say!("Videos en «{name}»: {n}", "Videos in “{name}”: {n}"),
+                (tr!("Pasarlos de fondo"), Action::Wall(Wall::Reel(true))),
+                (tr!("Verlos"), Action::Wall(Wall::Tab(FILMS))),
+            )
+        })
+    }
+    /// Una opción de una escena, con el control que le toca.
+    fn option_row(&self, c: &Config, s: &scene::Scene, i: usize, o: &Opt) -> Row {
+        let now = c.scenes.value(&s.id, o);
+        let set = |v: Value| Action::Wall(Wall::Option(o.id.clone(), v));
+        let text = now.as_str().unwrap_or_default().to_owned();
+        let kind = match o.kind.as_str() {
+            "range" => {
+                let v = now.as_float().unwrap_or(o.min);
+                Kind::Range(i, Box::new(o.clone()), v)
+            }
+            "toggle" => {
+                let on = now.as_bool().unwrap_or(false);
+                Kind::Switch(set(Value::Boolean(!on)), on)
+            }
+            "choice" => Kind::Names(
+                o.items
+                    .iter()
+                    .map(|v| {
+                        let value = Value::String(v.value.clone());
+                        (v.label.clone(), set(value), v.value == text)
+                    })
+                    .collect(),
+            ),
+            "image" | "video" => {
+                let pick = Action::Wall(Wall::File(o.id.clone()));
+                if text.is_empty() {
+                    Kind::Button(tr!("Elegir…").into(), pick)
+                } else {
+                    let none = set(Value::String(String::new()));
+                    Kind::Pair(file_name(&text), pick, tr!("Quitar").into(), none)
+                }
+            }
+            kind => Kind::Input(Field::Option {
+                scene: s.id.clone(),
+                id: o.id.clone(),
+                usual: o.value.as_str().unwrap_or_default().into(),
+                color: kind == "color",
+            }),
+        };
+        Row::new(&o.label, "", kind)
+    }
+    /// Los monitores donde se ven, si hay más de uno.
+    fn screen_rows(&self, c: &Config) -> Vec<Row> {
+        if self.screens.len() < 2 {
+            return vec![];
+        }
+        let screens = self.screens.iter().enumerate();
+        screens
+            .map(|(i, (id, name))| {
+                let on = c.scenes.screens.is_empty() || c.scenes.screens.contains(id);
+                Row::new(name, "", Kind::Switch(Action::Wall(Wall::Show(i)), on))
+            })
+            .collect()
+    }
+    fn film_rows(&self, c: &Config) -> Vec<Row> {
+        let b = &self.back;
+        let mut rows = vec![];
+        if let Some(why) = self.rival() {
+            rows.push(Row::note(&why, 2))
+        }
+        rows.push(Row::new("", "", Kind::Reel));
+        let lib = b.films.as_ref();
+        let n = lib.map_or(0, |l| l.files.len());
+        let on = c.scenes.film();
+        let all = on && !c.scenes.playlist.is_empty();
+        let options = |ids: &[&str]| -> Vec<Row> {
+            let Some(k) = b.film() else { return vec![] };
+            let list = k.scene.options.iter().enumerate();
+            list.filter(|(_, o)| ids.contains(&o.id.as_str()))
+                .map(|(i, o)| self.option_row(c, &k.scene, i, o))
+                .collect()
+        };
+        if on && n > 0 {
+            rows.push(Row::new(
+                tr!("Pasar todos, de a uno"),
+                "",
+                Kind::Switch(Action::Wall(Wall::Reel(!all)), all),
+            ))
+        }
+        if all {
+            let own = c.scenes.options.get(VIDEO).and_then(|m| m.get("cambio"));
+            rows.extend(if own.and_then(Value::as_str) == Some("fin") {
+                options(&["cambio", "azar"])
+            } else {
+                options(&["cambio", "minutos", "azar"])
+            })
+        }
+        if n > 0 {
+            rows.push(Row::button(
+                tr!("Cómo se ven y se oyen"),
+                if b.tune { tr!("Listo") } else { tr!("Ajustar") },
+                Action::Wall(Wall::Tune),
+            ))
+        }
+        if b.tune && n > 0 {
+            rows.extend(options(&["ajuste", "sombra", "desenfoque", "volumen"]));
+            let rest = c.scenes.battery == "pause";
+            let set = |v| Action::Wall(Wall::Battery(v));
+            rows.push(Row::new(
+                tr!("Con batería"),
+                "scenes.battery",
+                Kind::Choice(vec![
+                    (tr!("Pausar"), set("pause"), rest),
+                    (
+                        crate::lang::pick("Seguir", "Keep running"),
+                        set("run"),
+                        !rest,
+                    ),
+                ]),
+            ));
+            rows.extend(self.screen_rows(c))
+        }
+        rows.push(Row::title(tr!("Tus videos")));
+        if n > 0 || lib.is_some_and(Library::looking) {
+            rows.push(Row::pair(
+                tr!("Agregar"),
+                (tr!("Una carpeta…"), Action::Wall(Wall::AddFilms(true))),
+                (tr!("Un video…"), Action::Wall(Wall::AddFilms(false))),
+            ))
+        }
+        let gone = |f: &String| lib.is_some_and(|l| l.gone.contains(f));
+        let name = |f: &String| {
+            if gone(f) {
+                say!("{} · no se encuentra", "{} · not found", file_name(f))
+            } else {
+                file_name(f)
+            }
+        };
+        let own = &c.scenes.videos;
+        let folders = own.iter().enumerate();
+        rows.extend(
+            folders
+                .filter(|(_, f)| !films::video(Path::new(f)))
+                .map(|(i, f)| {
+                    Row::button(&name(f), tr!("Quitar"), Action::Wall(Wall::DropFilms(i)))
+                }),
+        );
+        let slides = &c.wallpapers.slides;
+        if !own.contains(slides) && (self.slide_films(c) > 0 || gone(slides)) {
+            rows.push(Row::button(
+                &say!(
+                    "{} · la de Presentación",
+                    "{} · from Slideshow",
+                    name(slides)
+                ),
+                tr!("Cambiar…"),
+                Action::Wall(Wall::SlidesFolder),
+            ))
+        }
+        let loose = own.iter().filter(|f| films::video(Path::new(f))).count();
+        if loose > 0 {
+            rows.push(Row::button(
+                &say!("Agregados de a uno: {loose}", "Added one by one: {loose}"),
+                tr!("Quitar"),
+                Action::Wall(Wall::DropLoose),
+            ))
+        }
+        if b.skips.values().any(|w| w == "codec") {
+            rows.push(Row::note(
+                tr!("A los marcados con «Falta el códec» Windows no los sabe abrir todavía. En Microsoft Store están «Extensiones de vídeo HEVC» y «AV1 Video Extension»."),
+                2,
+            ))
+        }
+        rows.push(Row::new("", "", Kind::Films(n)));
+        rows
+    }
     fn slide_rows(&self, c: &Config) -> Vec<Row> {
         let w = &c.wallpapers;
         let on = self.back.now.state.slides.is_some();
@@ -254,7 +504,7 @@ impl Panel {
             file_name(&w.slides)
         };
         let mut rows = vec![
-            Row::title(tr!("Presentación")),
+            Row::title(tr!("Presentación de fotos")),
             Row::button(tr!("Carpeta"), &folder, Action::Wall(Wall::SlidesFolder)),
             Row::knob(Knob::WallMinutes),
             Row::toggle(Toggle::Shuffle, c),
@@ -284,9 +534,10 @@ impl Panel {
         );
         rows.push(go.unless(w.slides.is_empty() && !on, tr!("Elegí una carpeta")));
         rows.push(Row::note(
-            tr!("La mantiene Windows: sigue aunque cierres VEIL."),
+            tr!("Windows alterna las fotos de la carpeta. Los videos se pasan desde su pestaña."),
             1,
         ));
+        rows.extend(self.offer(c));
         rows.push(Row::title(tr!("Según la hora")));
         rows.push(
             Row::toggle(Toggle::Schedule, c)
@@ -321,11 +572,28 @@ impl Panel {
             tr!("No").into(),
             Action::Wall(Wall::Reject),
         );
-        let label = if left > 0 {
-            say!("¿Se ve bien? · {left} s", "Does it look right? · {left} s")
-        } else {
-            tr!("¿Se vio bien?").into()
-        };
+        if left == 0 {
+            let name = self.back.asked.as_ref().and_then(|id| {
+                let k = self.back.scenes.iter().find(|k| k.scene.id == *id)?;
+                Some(k.scene.name.clone())
+            });
+            let name = name.unwrap_or_default();
+            let again = self.back.asked.clone().unwrap_or_default();
+            return vec![
+                Row::note(
+                    &say!(
+                        "Pasaron 15 segundos sin respuesta y quité «{name}»: se ve tu fondo de siempre. Si se veía bien, encendela.", "15 seconds went by without an answer, so I took “{name}” off: your usual wallpaper is showing. If it looked right, turn it on."
+                    ),
+                    2,
+                ),
+                Row::pair(
+                    tr!("¿Se vio bien?"),
+                    (tr!("Sí, encenderla"), Action::Wall(Wall::Keep)),
+                    (tr!("Probar otra vez"), Action::Wall(Wall::On(again))),
+                ),
+            ];
+        }
+        let label = say!("¿Se ve bien? · {left} s", "Does it look right? · {left} s");
         vec![
             Row::note(
                 tr!("La escena está detrás de los iconos. Fijate que se vean, que se puedan mover y que respondan. Si no contestás, se quita sola."),
@@ -421,12 +689,7 @@ impl Panel {
                     .to_vec(),
             ),
         ));
-        if self.screens.len() > 1 {
-            rows.extend(self.screens.iter().enumerate().map(|(i, (id, name))| {
-                let on = c.scenes.screens.is_empty() || c.scenes.screens.contains(id);
-                Row::new(name, "", Kind::Switch(Action::Wall(Wall::Show(i)), on))
-            }))
-        }
+        rows.extend(self.screen_rows(c));
         rows.push(Row::toggle(Toggle::SceneClicks, c));
         rows.push(Row::toggle(Toggle::Spectrum, c));
         rows.push(Row::note(
@@ -468,46 +731,8 @@ impl Panel {
         if !s.options.is_empty() {
             rows.push(Row::title(tr!("Opciones")))
         }
-        rows.extend(s.options.iter().enumerate().map(|(i, o)| {
-            let now = c.scenes.value(&s.id, o);
-            let set = |v: Value| Action::Wall(Wall::Option(o.id.clone(), v));
-            let text = now.as_str().unwrap_or_default().to_owned();
-            let kind = match o.kind.as_str() {
-                "range" => {
-                    let v = now.as_float().unwrap_or(o.min);
-                    Kind::Range(i, Box::new(o.clone()), v)
-                }
-                "toggle" => {
-                    let on = now.as_bool().unwrap_or(false);
-                    Kind::Switch(set(Value::Boolean(!on)), on)
-                }
-                "choice" => Kind::Names(
-                    o.items
-                        .iter()
-                        .map(|v| {
-                            let value = Value::String(v.value.clone());
-                            (v.label.clone(), set(value), v.value == text)
-                        })
-                        .collect(),
-                ),
-                "image" | "video" => {
-                    let pick = Action::Wall(Wall::File(o.id.clone()));
-                    if text.is_empty() {
-                        Kind::Button(tr!("Elegir…").into(), pick)
-                    } else {
-                        let none = set(Value::String(String::new()));
-                        Kind::Pair(file_name(&text), pick, tr!("Quitar").into(), none)
-                    }
-                }
-                kind => Kind::Input(Field::Option {
-                    scene: s.id.clone(),
-                    id: o.id.clone(),
-                    usual: o.value.as_str().unwrap_or_default().into(),
-                    color: kind == "color",
-                }),
-            };
-            Row::new(&o.label, "", kind)
-        }));
+        let options = s.options.iter().enumerate();
+        rows.extend(options.map(|(i, o)| self.option_row(c, s, i, o)));
         rows
     }
     /// Filas de lo que se está mirando.
@@ -517,6 +742,7 @@ impl Panel {
             0 => self.image_rows(c),
             1 if self.back.scene.is_some() => self.detail_rows(c),
             1 => self.scene_rows(c),
+            FILMS => self.film_rows(c),
             _ => self.slide_rows(c),
         }
     }
@@ -527,12 +753,16 @@ impl Panel {
         out.extend(self.try_rows(c));
         out.extend(self.scene_rows(c));
         out.extend(self.slide_rows(c));
+        out.extend(self.film_rows(c));
         out
     }
 }
 /// Alto de una galería de tarjetas, tres por fila.
 pub(super) fn cards_height(n: usize) -> i32 {
     (n as i32 + 2) / 3 * STEP[1] + 8
+}
+pub(super) fn films_height(n: usize) -> i32 {
+    (n as i32 + 2) / 3 * FILM + 8
 }
 pub(super) const SHOT_HEIGHT: i32 = SHOT[1] + 14;
 impl Painter<'_> {
@@ -559,9 +789,21 @@ impl Painter<'_> {
     }
     /// Tarjeta de una galería. Devuelve si está a la vista.
     fn card(&mut self, i: usize, y: i32, key: &str, name: &str, on: bool) -> (Area, bool) {
+        self.framed(i, y, [STEP[1], CARD[1] + 26], key, name, on)
+    }
+    /// `tall` es lo que baja cada fila y el alto de la zona que se toca.
+    fn framed(
+        &mut self,
+        i: usize,
+        y: i32,
+        tall: [i32; 2],
+        key: &str,
+        name: &str,
+        on: bool,
+    ) -> (Area, bool) {
         let i = i as i32;
-        let (x, y) = (TEXT + i % 3 * STEP[0], y + 4 + i / 3 * STEP[1]);
-        let area = [x, y, CARD[0], CARD[1] + 26];
+        let (x, y) = (TEXT + i % 3 * STEP[0], y + 4 + i / 3 * tall[0]);
+        let area = [x, y, CARD[0], tall[1]];
         let shown = self.shown(y, area[3]);
         if shown {
             let (b, t) = (self.b, self.t);
@@ -643,6 +885,208 @@ impl Painter<'_> {
         }
         self.p.back.library = Some(lib)
     }
+    /// Una etiqueta sobre una imagen. Lleva fondo propio: la imagen puede ser de cualquier color.
+    fn badge(&self, text: &str, at: [i32; 2], right: bool, on: bool) {
+        let (b, t) = (self.b, self.t);
+        let w = b.measure(text, 12, on) + 14;
+        let x = if right { at[0] - w } else { at[0] };
+        b.rect(x, at[1], w, 20, 6, t.panel | 0xff000000);
+        if on {
+            b.stroke([x, at[1], w, 20], 6, 1., t.accent)
+        }
+        b.text(text, [x, at[1], w, 20], 12, t.fg, on, true)
+    }
+    /// La imagen de un video, si ya se leyó. Con `size` se guarda dibujada una sola vez.
+    fn frame(&mut self, path: &str, size: [i32; 2]) -> Option<String> {
+        let key = format!("video {} {path}", size[0]);
+        if !self.p.back.cards.contains_key(&key) {
+            let lib = self.p.back.films.as_ref()?;
+            let shot = lib.shots.get(path).cloned().flatten()?;
+            if shot.pixels.is_empty() {
+                return None;
+            }
+            let card = self.picture(size, |c| c.pixels(&shot.pixels, SHOT, [0, 0, c.w, c.h]));
+            self.p.back.cards.insert(key.clone(), card);
+        }
+        Some(key)
+    }
+    fn facts(&self, path: &str) -> About {
+        let lib = self.p.back.films.as_ref();
+        let shot = lib.and_then(|l| l.shots.get(path)?.clone());
+        shot.and_then(|s| s.about.clone()).unwrap_or_default()
+    }
+    /// El video que se ve o, si no hay ninguno, el que se vería.
+    fn starring(&self, c: &Config) -> Option<String> {
+        let b = &self.p.back;
+        let clip = b.clip.as_ref().map(|c| c.file.clone());
+        let own = Some(backdrop::chosen(c).to_owned()).filter(|f| !f.is_empty());
+        let own = own.filter(|_| c.scenes.playlist.is_empty());
+        let first = || b.films.as_ref()?.files.first().cloned();
+        // En pausa sigue siendo el que estaba.
+        clip.or(own).or_else(|| b.last.clone()).or_else(first)
+    }
+    /// Arriba de todo en Videos: qué se está viendo, o qué se puede hacer.
+    pub(super) fn reel(&mut self, y: i32, c: &Config) {
+        self.fresh();
+        let star = self.starring(c);
+        // Su miniatura se pide aunque la tarjeta esté más abajo.
+        self.p.back.seen = star.iter().cloned().collect();
+        if !self.shown(y, SHOT_HEIGHT) {
+            return;
+        }
+        let (b, t) = (self.b, self.t);
+        let [w, h] = SHOT;
+        let area = [TEXT, y + 4, w, h];
+        let key = star.as_ref().and_then(|p| self.frame(p, SHOT));
+        match key.and_then(|k| self.p.back.cards.get(&k)) {
+            Some(card) => b.place(card, area),
+            None => {
+                b.rect(TEXT, y + 4, w, h, 10, self.surface);
+                b.glyph("\u{e714}", area, 34, t.muted)
+            }
+        }
+        let back = &self.p.back;
+        let n = back.films.as_ref().map_or(0, |l| l.files.len());
+        let looking = back.films.as_ref().is_some_and(Library::looking);
+        let on = c.scenes.film();
+        let all = !c.scenes.playlist.is_empty();
+        let act = |name: &'static str, w: Wall| (name, Action::Wall(w));
+        let (lines, main, other) = if let (true, Some(file)) = (on, &star) {
+            let about = self.facts(file);
+            let facts = [about.quality(), about.length()];
+            let facts: Vec<_> = facts.into_iter().filter(|f| !f.is_empty()).collect();
+            let state = match &back.clip {
+                Some(c) if c.of > 1 => {
+                    say!("En marcha · {} de {}", "Playing · {} of {}", c.place, c.of)
+                }
+                Some(_) => tr!("En marcha").into(),
+                None => back.why.clone(),
+            };
+            let used = back.used.get(VIDEO).filter(|_| back.clip.is_some());
+            let lines = vec![
+                (stem(file), true),
+                (facts.join(" · "), false),
+                (state, false),
+                (used.map(stage::describe).unwrap_or_default(), false),
+            ];
+            let off = act(crate::lang::pick("Apagar", "Turn off"), Wall::Off);
+            let main = if back.stuck {
+                Some(act(tr!("Probar de nuevo"), Wall::On(VIDEO.into())))
+            } else {
+                (all && back.clip.is_some()).then(|| act(tr!("Siguiente"), Wall::Next))
+            };
+            (lines, main, Some(off))
+        } else if n > 0 {
+            let last = all || !backdrop::chosen(c).is_empty();
+            let title = if n == 1 {
+                tr!("Un video para tu fondo").to_owned()
+            } else {
+                say!("{n} videos para tu fondo", "{n} videos for your wallpaper")
+            };
+            let lines = vec![
+                (title, true),
+                (
+                    tr!("Tocá uno y queda puesto, o pasalos todos: cambian con un fundido.").into(),
+                    false,
+                ),
+                (
+                    tr!("Los reproduce Windows y se detienen solos cuando no se ven.").into(),
+                    false,
+                ),
+            ];
+            let main = act(tr!("Pasar todos"), Wall::Reel(true));
+            let again = last.then(|| act(tr!("El último"), Wall::On(VIDEO.into())));
+            (lines, Some(main), again)
+        } else if looking {
+            let text = tr!("Buscando videos…").to_owned();
+            (vec![(text, true)], None, None)
+        } else {
+            let lines = vec![
+                (tr!("Todavía no hay videos").to_owned(), true),
+                (
+                    tr!("Agregá una carpeta o un archivo MP4, M4V, MOV, MKV o WebM. VEIL solo los lee: no los copia ni los mueve.").into(),
+                    false,
+                ),
+            ];
+            let main = act(tr!("Una carpeta…"), Wall::AddFilms(true));
+            let other = act(tr!("Un video…"), Wall::AddFilms(false));
+            (lines, Some(main), Some(other))
+        };
+        let lines: Vec<_> = lines.into_iter().filter(|l| !l.0.is_empty()).collect();
+        self.beside(y, &lines);
+        let (left, top) = (TEXT + w + 16, y + 4 + h - 36);
+        let half = (EDGE - left - 8) / 2;
+        let main = main.map(|m| (m, true));
+        for (i, ((name, a), strong)) in main
+            .into_iter()
+            .chain(other.map(|o| (o, false)))
+            .enumerate()
+        {
+            let x = left + i as i32 * (half + 8);
+            self.button([x, top, half, 36], name, a, strong)
+        }
+    }
+    pub(super) fn films(&mut self, y: i32, c: &Config) {
+        self.fresh();
+        let files = match &self.p.back.films {
+            Some(l) => l.files.clone(),
+            None => return,
+        };
+        if self.p.back.cards.len() > KEPT {
+            self.p.back.cards.clear()
+        }
+        let (b, t) = (self.b, self.t);
+        let playing = c.scenes.film().then(|| self.starring(c)).flatten();
+        for (i, path) in files.iter().enumerate() {
+            let on = playing
+                .as_ref()
+                .is_some_and(|p| p.eq_ignore_ascii_case(path));
+            let row = y + 4 + i as i32 / 3 * FILM;
+            let visible = self.shown(row, FILM);
+            let key = visible.then(|| self.frame(path, CARD)).flatten();
+            let tall = [FILM, CARD[1] + 44];
+            let (area, _) = self.framed(i, y, tall, key.as_deref().unwrap_or(""), "", on);
+            let about = self.facts(path);
+            let why = self.p.back.skips.get(path).cloned();
+            let name = stem(path);
+            let quality = about.quality();
+            if visible {
+                self.p.back.seen.push(path.clone());
+                let [x, top, w, _] = area;
+                let tried = self.p.back.films.as_ref();
+                let tried = tried.is_some_and(|l| l.shots.contains_key(path));
+                // Mientras se lee, solo el recuadro. Si Windows no supo sacarle un cuadro, el signo.
+                if key.is_none() && tried {
+                    b.glyph("\u{e714}", [x, top, w, CARD[1]], 24, t.muted)
+                }
+                let length = about.length();
+                if !length.is_empty() {
+                    self.badge(&length, [x + w - 6, top + CARD[1] - 26], true, false)
+                }
+                if on && self.p.back.clip.is_some() {
+                    self.badge(tr!("En marcha"), [x + 6, top + 6], false, true)
+                } else if let Some(why) = &why {
+                    self.badge(fault(why), [x + 6, top + 6], false, false)
+                }
+                b.text(&name, [x, top + CARD[1] + 4, w, 20], 13, t.fg, on, false);
+                let line = [x, top + CARD[1] + 24, w, 18];
+                b.text(&quality, line, 12, t.muted, false, false)
+            }
+            let mut said = vec![name, quality, about.length()];
+            if on {
+                said.push(tr!("En marcha").into())
+            }
+            if let Some(why) = &why {
+                said.push(stage::reason(why).into())
+            }
+            said.retain(|s| !s.is_empty());
+            let said = said.join(", ");
+            let play = Action::Wall(Wall::Film(i));
+            self.tip(area, &said, play.clone());
+            self.push(area, &said, play);
+            self.option(true, on)
+        }
+    }
     /// Los colores de una imagen, centrados.
     fn dots(&self, x: i32, y: i32, w: i32, colors: &[u32]) {
         let n = colors.len().min(5) as i32;
@@ -667,7 +1111,12 @@ impl Painter<'_> {
                 self.p.back.cards.insert(key.clone(), card);
             }
             let on = c.scenes.active == k.scene.id;
-            let (area, _) = self.card(i, y, &key, &k.scene.name, on);
+            let label = if k.scene.id == VIDEO {
+                tr!("Videos").to_owned()
+            } else {
+                k.scene.name.clone()
+            };
+            let (area, _) = self.card(i, y, &key, &label, on);
             let name = say!(
                 "Escena {}. Recibe {}",
                 "Scene {}. Receives {}",
@@ -835,9 +1284,10 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let unit = c.unit();
         let tall = self.p.tall;
-        for (i, (name, icon)) in TABS.into_iter().enumerate() {
+        for (at, i) in ORDER.into_iter().enumerate() {
+            let (name, icon) = TABS[i];
             let name = tr!(name);
-            let [x, y, w, h] = [12, TOP + i as i32 * (unit + 4), 184, unit + 2];
+            let [x, y, w, h] = [12, TOP + at as i32 * (unit + 4), 184, unit + 2];
             let on = self.p.back.tab == i;
             if on {
                 b.rect(x, y, w, h, t.inner, t.tile);
@@ -862,7 +1312,7 @@ impl Painter<'_> {
             _ => String::new(),
         };
         if !now.is_empty() {
-            let y = TOP + 3 * (unit + 4) + 14;
+            let y = TOP + ORDER.len() as i32 * (unit + 4) + 14;
             b.text(
                 tr!("En Windows ahora"),
                 [18, y, 178, 20],
@@ -895,6 +1345,7 @@ impl Painter<'_> {
         // Lo principal queda siempre a la vista, sin desplazar.
         let main = match (self.p.back.tab, self.p.back.known()) {
             (0, _) if title.is_some() => Some((tr!("Aplicar"), Action::Wall(Wall::Apply))),
+            // Lo que se enciende en Videos se elige tocándolo.
             (1, Some(k)) if self.p.back.trial.is_none() => Some(if c.scenes.active == k.scene.id {
                 (
                     crate::lang::pick("Apagar", "Turn off"),

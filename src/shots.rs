@@ -2,6 +2,8 @@
 //! Se rehacen con `build.cmd run --locked -- --preview --aislado <carpeta> --capturas`, que las deja
 //! en `<carpeta>\capturas`; las que se publican van en `docs/capturas`. Con `--movimiento` salen los
 //! cuadros de las animadas, que arma `docs/desarrollo/plan/recetas/portada.py`.
+mod promo;
+mod themes;
 use crate::lang::pick;
 use crate::{
     apps::App,
@@ -23,6 +25,19 @@ const ALL: RECT = RECT {
     right: SIZE[0],
     bottom: SIZE[1],
 };
+/// Medida de la captura: la de la pantalla inventada, si hay una.
+fn size() -> [i32; 2] {
+    let stage = *crate::STAGE.lock().unwrap();
+    stage.map_or(SIZE, |d| [d.bounds.right, d.bounds.bottom])
+}
+fn all() -> RECT {
+    let [right, bottom] = size();
+    RECT {
+        right,
+        bottom,
+        ..ALL
+    }
+}
 /// Cómo se llaman en inglés las que Windows traduce.
 fn called(name: &'static str) -> String {
     let english = match name {
@@ -70,21 +85,30 @@ const APPS: [(&str, &str, bool); 9] = [
 ];
 
 /// Cerros al atardecer o a la mañana, dibujados acá: nadie más tiene derechos sobre la imagen.
-fn landscape([w, h]: [i32; 2], day: bool) -> Canvas {
-    let b = Canvas::new(w, h);
-    let (sky, sun, hills) = if day {
-        (
-            [0xff9c_c4e4, 0xfff6_e3cf],
+fn landscape(size: [i32; 2], day: bool) -> Canvas {
+    let tones = if day {
+        [
+            0xff9c_c4e4,
+            0xfff6_e3cf,
             0xffff_f6e0,
-            [0xffb7_cbdc, 0xff3f_6a78],
-        )
+            0xffb7_cbdc,
+            0xff3f_6a78,
+        ]
     } else {
-        (
-            [0xff1a_2145, 0xffe0_8a6b],
+        [
+            0xff1a_2145,
+            0xffe0_8a6b,
             0xffff_d9a0,
-            [0xff80_567a, 0xff12_152b],
-        )
+            0xff80_567a,
+            0xff12_152b,
+        ]
     };
+    landscape_in(size, tones)
+}
+/// Cielo de arriba y de abajo, sol, cerro lejano y cerro cercano.
+fn landscape_in([w, h]: [i32; 2], [high, low, sun, far_hill, near_hill]: [u32; 5]) -> Canvas {
+    let b = Canvas::new(w, h);
+    let (sky, hills) = ([high, low], [far_hill, near_hill]);
     b.gradient([0, 0, w, h * 7 / 10], 0, sky[0], sky[1], 90.);
     b.rect(0, h * 7 / 10 - 1, w, h, 0, sky[1]);
     let (d, [x, y]) = (h / 7, [w * 72 / 100, h * 33 / 100]);
@@ -132,8 +156,8 @@ struct Sheet {
 impl Sheet {
     fn new(clear: &Canvas, soft: &Canvas) -> Self {
         let copy = |from: &Canvas| {
-            let b = Canvas::new(SIZE[0], SIZE[1]);
-            b.place(from, [0, 0, SIZE[0], SIZE[1]]);
+            let b = Canvas::new(from.w, from.h);
+            b.place(from, [0, 0, from.w, from.h]);
             b
         };
         Self {
@@ -144,7 +168,7 @@ impl Sheet {
     /// En la aplicación lo hace la composición de Windows, que acá no hay.
     fn frost(&self, [x, y, w, h]: [i32; 4], r: i32) {
         let part = Canvas::new(w, h);
-        part.place(&self.soft, [-x, -y, SIZE[0], SIZE[1]]);
+        part.place(&self.soft, [-x, -y, self.soft.w, self.soft.h]);
         self.all.photo(&part.snapshot(), [w, h], [x, y, w, h], r)
     }
     fn put(&self, from: &Canvas, [x, y]: [i32; 2]) {
@@ -158,7 +182,7 @@ impl Sheet {
     /// Solo una parte, para los cuadros de una animación.
     fn save_part(&self, name: &str, [x, y, w, h]: [i32; 4]) {
         let part = Canvas::new(w, h);
-        part.place(&self.all, [-x, -y, SIZE[0], SIZE[1]]);
+        part.place(&self.all, [-x, -y, self.all.w, self.all.h]);
         let file = paths::root().join("capturas").join(format!("{name}.png"));
         part.export(&file).unwrap()
     }
@@ -171,28 +195,50 @@ impl Sheet {
 
 impl Ui {
     fn shot_ground(&mut self, day: bool) -> [Canvas; 2] {
-        let clear = landscape(SIZE, day);
-        let file = paths::root().join(if day { "dia.png" } else { "tarde.png" });
+        self.soften(landscape(size(), day))
+    }
+    /// Pone ese fondo y saca lo que se ve detrás del cristal.
+    fn soften(&mut self, clear: Canvas) -> [Canvas; 2] {
+        let file = paths::root().join("fondo-captura.png");
         clear.export(&file).unwrap();
         self.t = Theme::with(&self.c, &file.display().to_string(), true);
-        let (size, data) = library::softened(&file, SIZE[0] as u32, 30, 0).unwrap();
-        let soft = Canvas::new(SIZE[0], SIZE[1]);
-        soft.pixels(&data, size, [0, 0, SIZE[0], SIZE[1]]);
+        crate::draw::font(&self.t.font);
+        let [w, h] = size();
+        let (own, data) = library::softened(&file, w as u32, 30 * w / SIZE[0], 0).unwrap();
+        let soft = Canvas::new(w, h);
+        soft.pixels(&data, own, [0, 0, w, h]);
         [clear, soft]
     }
+    /// Un clima inventado: en las capturas no se le pregunta nada a nadie.
+    fn shot_sky(&mut self) {
+        let now = crate::ambient::unix();
+        let mut r = crate::weather::Report::sample(now);
+        (r.sunrise, r.sunset) = (now - 5 * 3600, now + 8 * 3600);
+        (r.now.sky, r.now.night) = (crate::weather::Sky::Few, false);
+        self.c.weather.on = true;
+        self.c.weather.place.clone_from(&r.place);
+        self.desk.out.weather = Some(r.clone());
+        self.panel.sky.report = Some(r)
+    }
     fn shot_widgets(&mut self, sheet: &Sheet, list: &[(&str, [i32; 2], &str)]) {
-        let photo = (SIZE, sheet.all.snapshot());
+        let photo = (size(), sheet.all.snapshot());
         let top = self.metrics(self.scale).reserve();
         let work = RECT {
-            bottom: self.dock_rest().top + SIZE[1] - self.work.bottom,
-            ..ALL
+            bottom: self.dock_rest().top + size()[1] - self.work.bottom,
+            ..all()
         };
         let grid = desk::grid::Grid::new(work, top, self.scale);
         for (kind, cell, size) in list {
-            let spot = Spot {
+            // «music:vinyl» es el widget de música con ese diseño.
+            let (kind, design) = kind.split_once(':').unwrap_or((kind, ""));
+            let mut spot = Spot {
                 size: (*size).into(),
                 ..desk::sample(kind)
             };
+            if !design.is_empty() {
+                spot.options
+                    .insert("design".into(), toml::Value::from(design));
+            }
             // Las columnas negativas se cuentan desde la derecha.
             let [w, _] = spot.cells();
             let x = if cell[0] < 0 {
@@ -201,7 +247,7 @@ impl Ui {
                 cell[0]
             };
             let area = grid.area([x, cell[1]], spot.cells());
-            let picture = self.desk_picture(&spot, self.scale, under(&photo, area, ALL));
+            let picture = self.desk_picture(&spot, self.scale, under(&photo, area, all()));
             sheet.put(&picture, [area[0], area[1]])
         }
     }
@@ -223,7 +269,7 @@ impl Ui {
     fn shot_dock(&mut self, sheet: &Sheet) {
         self.render();
         let mut o = self.dock_origin;
-        o.y += SIZE[1] - self.work.bottom;
+        o.y += size()[1] - self.work.bottom;
         let ([x, y, w, h], r) = self.l.back(&self.m, &self.c);
         sheet.frost([o.x + x, o.y + y, w, h], r);
         sheet.put(&self.canvas, [o.x, o.y])
@@ -238,9 +284,9 @@ impl Ui {
         let gap = (12. * self.scale) as i32;
         let top = self.metrics(self.scale).reserve() + gap;
         let [x, y] = if right {
-            [SIZE[0] - w - gap, top]
+            [size()[0] - w - gap, top]
         } else {
-            [(SIZE[0] - w) / 2, (SIZE[1] - h) / 2]
+            [(size()[0] - w) / 2, (size()[1] - h) / 2]
         };
         let r = (self.t.radius as f32 * self.panel_scale) as i32;
         sheet.pane(&self.card, [x, y], r)
@@ -249,6 +295,17 @@ impl Ui {
     pub fn take_shots(&mut self) {
         assert!(paths::isolated(), "las capturas se hacen con --aislado");
         std::fs::create_dir_all(paths::root().join("capturas")).unwrap();
+        self.sample_world();
+        if std::env::args().any(|a| a == "--promo") {
+            return self.take_promo();
+        }
+        if std::env::args().any(|a| a == "--movimiento") {
+            return self.take_motion();
+        }
+        self.take_all()
+    }
+    /// Aplicaciones, música, notas y sistema de muestra.
+    fn sample_world(&mut self) {
         let folder = desk::notes_folder();
         std::fs::create_dir_all(&folder).unwrap();
         for (id, text) in [
@@ -307,22 +364,25 @@ impl Ui {
         self.media.sessions = vec![song];
         self.sync_music();
         self.sample_control();
-        self.desk.pretend();
-        if std::env::args().any(|a| a == "--movimiento") {
-            return self.take_motion();
-        }
-
+        self.desk.pretend()
+    }
+    fn take_all(&mut self) {
+        crate::ambient::hold(10, 8, 0);
+        let path = |id: &str| format!(r"shell:AppsFolder\{id}");
         let night = self.shot_ground(false);
         let ground = || Sheet::new(&night[0], &night[1]);
         self.layout();
         let sheet = ground();
+        self.shot_sky();
         self.shot_widgets(
             &sheet,
             &[
-                ("clock", [0, 0], "large"),
-                ("calendar", [-1, 0], "medium"),
-                ("tasks", [0, 2], "medium"),
-                ("music", [-1, 2], "medium"),
+                ("clock:dial", [0, 0], "large"),
+                ("tasks:pad", [0, 2], "small"),
+                ("pet", [2, 2], "medium"),
+                ("weather:window", [-1, 0], "large"),
+                ("music:vinyl", [-3, 2], "medium"),
+                ("calendar", [-1, 2], "medium"),
             ],
         );
         self.shot_frame(&sheet, Some(4.));
@@ -370,6 +430,23 @@ impl Ui {
         sheet.save("personalizacion");
 
         let sheet = ground();
+        self.shot_frame(&sheet, None);
+        let song = self.media.sessions[0].clone();
+        let island = self.island_shot(&song, self.scale);
+        sheet.put(&island, [(SIZE[0] - island.w) / 2, 0]);
+        sheet.save("isla");
+
+        // El 13 de enero de 2027, que es «hoy» en el calendario de muestra.
+        crate::ambient::hold_day(20_831);
+        let sheet = ground();
+        self.shot_frame(&sheet, None);
+        self.panel.open(Page::Agenda);
+        self.panel.board = crate::agenda::sample::board(0, &self.c);
+        self.shot_card(&sheet, false);
+        sheet.save("calendario");
+        crate::ambient::hold(10, 8, 0);
+
+        let sheet = ground();
         let picture = (SIZE, night[1].snapshot());
         self.c.rest.blocks = ["hora", "fecha", "musica"].map(String::from).into();
         rest::shot(self, &sheet.all, &picture);
@@ -389,12 +466,16 @@ impl Ui {
     }
     /// El mismo escritorio con cada tema de fábrica, y el puntero recorriendo el dock.
     fn take_motion(&mut self) {
-        const WIDGETS: [(&str, [i32; 2], &str); 4] = [
+        const WIDGETS: [(&str, [i32; 2], &str); 6] = [
             ("clock", [0, 0], "large"),
-            ("calendar", [-1, 0], "medium"),
-            ("tasks", [0, 2], "medium"),
-            ("music", [-1, 2], "medium"),
+            ("tasks", [0, 2], "small"),
+            ("pet", [2, 2], "medium"),
+            ("weather", [-1, 0], "large"),
+            ("music", [-3, 2], "medium"),
+            ("calendar", [-1, 2], "medium"),
         ];
+        crate::ambient::hold(10, 8, 0);
+        self.shot_sky();
         let base = self.c.clone();
         for (id, file) in crate::themes::list() {
             self.c = crate::panel::dressed(&base, &id, true);

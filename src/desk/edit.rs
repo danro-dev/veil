@@ -106,11 +106,7 @@ impl Editor {
         let kind = KINDS[kind].id;
         Spot {
             id: fresh_id(&self.list, kind, notes::taken),
-            kind: kind.into(),
-            screen: String::new(),
-            cell: [0, 0],
-            size: medium(),
-            options: Default::default(),
+            ..offered(kind)
         }
     }
     /// Agrega uno en el primer hueco. Devuelve si había lugar.
@@ -334,8 +330,8 @@ impl Editor {
         let card = Canvas::new(px(W), px(h));
         card.scale(k);
         card.clear();
-        card.rect(0, 0, W, h, t.radius.min(24), t.bg | 0xff00_0000);
-        card.frame([0, 0, W, h], t.radius.min(24), t, 1.);
+        let solid = t.bg | 0xff00_0000;
+        card.pane([0, 0, W, h], t.radius.min(24), solid, t, 1.);
         card.text(
             tr!("Editar escritorio"),
             [20, 12, 300, 30],
@@ -441,11 +437,8 @@ impl Ui {
         let mut c = self.c.clone();
         let mut spot = Spot {
             id: fresh_id(&c.desk, kind, notes::taken),
-            kind: kind.into(),
             screen: screens[main].0.clone(),
-            cell: [0, 0],
-            size: medium(),
-            options: Default::default(),
+            ..offered(kind)
         };
         let all = spread(&c.desk, &screens, main).into_iter();
         let own = all.filter(|p| p.1 == main);

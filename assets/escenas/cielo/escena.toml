@@ -1,0 +1,42 @@
+format = 1
+id = "cielo"
+name = "Cielo vivo"
+author = "VEIL"
+version = "1.0"
+permissions = []
+fps = 30
+
+[[option]]
+id = "momento"
+label = "Momento"
+kind = "choice"
+value = "hora"
+items = [
+    { value = "hora", label = "Según la hora" },
+    { value = "amanecer", label = "Amanecer" },
+    { value = "dia", label = "Día" },
+    { value = "atardecer", label = "Atardecer" },
+    { value = "noche", label = "Noche" },
+]
+
+[[option]]
+id = "nubes"
+label = "Nubes"
+kind = "range"
+max = 100
+step = 5
+value = 50
+
+[[option]]
+id = "viento"
+label = "Viento"
+kind = "range"
+max = 100
+step = 5
+value = 30
+
+[[option]]
+id = "fugaces"
+label = "Estrellas fugaces"
+kind = "toggle"
+value = true

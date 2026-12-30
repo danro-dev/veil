@@ -49,8 +49,8 @@ pub const DATA_FILES: [&str; 11] = [
     "veil.taskbar.state",
     "VEIL reposo.scr",
 ];
-pub const DATA_FOLDERS: [&str; 7] = [
-    "temas", "perfiles", "escenas", "iconos", "cache", "copias", "notas",
+pub const DATA_FOLDERS: [&str; 8] = [
+    "temas", "perfiles", "escenas", "iconos", "cache", "copias", "notas", "agenda",
 ];
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\VEIL";
 
@@ -266,7 +266,8 @@ pub fn remove(p: &Places, keep: bool, spare: &[PathBuf]) -> Vec<String> {
     let _ = fs::remove_dir(&p.app);
     if !keep {
         if p.real {
-            forget_saver(&p.data.join("VEIL reposo.scr"))
+            forget_saver(&p.data.join("VEIL reposo.scr"));
+            crate::vault::forget_all()
         }
         for name in DATA_FILES {
             drop_file(p.data.join(name))
@@ -510,7 +511,7 @@ pub mod install {
             Ok(())
         }
         fs::create_dir_all(to)?;
-        for name in ["temas", "perfiles", "escenas", "iconos", "notas"] {
+        for name in ["temas", "perfiles", "escenas", "iconos", "notas", "agenda"] {
             if from.join(name).is_dir() {
                 copy(&from.join(name), &to.join(name), 6)?
             }

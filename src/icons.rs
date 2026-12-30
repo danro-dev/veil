@@ -1,9 +1,7 @@
 //! Iconos y nombres propios. El archivo elegido se copia a `iconos/`: no se guarda de dónde vino.
 use crate::{
     draw::{Canvas, IconLook},
-    paths, shell,
-    theme::mix,
-    themes, Config, Entry, Ui,
+    paths, shell, themes, Config, Entry, Ui,
 };
 use std::path::{Path, PathBuf};
 
@@ -49,28 +47,24 @@ pub fn named(mut apps: Vec<Entry>, c: &Config) -> Vec<Entry> {
     apps
 }
 impl Ui {
-    /// Iconos propios en todas partes; el estilo, solo en el dock.
+    /// Los iconos propios y su estilo, en todas partes: dock, lanzador, vista general y búsqueda.
     pub fn dress_icons(&mut self) {
-        let own: std::collections::BTreeMap<_, _> = self
-            .apps
-            .iter()
-            .chain(&self.pins)
-            .filter_map(|a| Some((a.path.clone(), self.c.icons.get(&a.key)?.clone())))
-            .collect();
-        self.cache.dress(IconLook {
-            own: own.clone(),
-            ..Default::default()
-        });
-        self.panel.icons.dress(IconLook {
-            own: own.clone(),
-            ..Default::default()
-        });
-        self.dock_icons.dress(IconLook {
-            own,
-            style: self.c.icon_style.clone(),
-            ink: self.t.fg,
-            plate: mix(self.t.bg, self.t.accent, 0.26),
-        })
+        let all = || self.apps.iter().chain(&self.pins);
+        let by_path = |list: &std::collections::BTreeMap<String, String>| {
+            let mut out = std::collections::BTreeMap::new();
+            if !list.is_empty() {
+                out.extend(all().filter_map(|a| Some((a.path.clone(), list.get(&a.key)?.clone()))))
+            }
+            out
+        };
+        let look = IconLook {
+            own: by_path(&self.c.icons),
+            marks: by_path(&self.c.signs),
+            ..IconLook::of(&self.c, &self.t)
+        };
+        self.cache.dress(look.clone());
+        self.panel.icons.dress(look.clone());
+        self.dock_icons.dress(look)
     }
 }
 #[test]

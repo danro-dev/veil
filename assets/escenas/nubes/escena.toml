@@ -1,0 +1,48 @@
+format = 1
+id = "nubes"
+name = "Nubes de algodón"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse"]
+fps = 60
+
+[[option]]
+id = "color"
+label = "Color"
+kind = "choice"
+value = "algodon"
+items = [
+    { value = "algodon", label = "Algodón de azúcar" },
+    { value = "lavanda", label = "Lavanda" },
+    { value = "durazno", label = "Durazno" },
+    { value = "menta", label = "Menta" },
+    { value = "noche", label = "Noche" },
+]
+
+[[option]]
+id = "compania"
+label = "Compañía"
+kind = "choice"
+value = "conejos"
+items = [
+    { value = "conejos", label = "Conejos" },
+    { value = "corazones", label = "Corazones" },
+    { value = "estrellas", label = "Estrellas" },
+    { value = "nadie", label = "Solo nubes" },
+]
+
+[[option]]
+id = "ritmo"
+label = "Ritmo"
+kind = "range"
+max = 100
+step = 5
+value = 40
+
+[[option]]
+id = "brillos"
+label = "Brillitos"
+kind = "range"
+max = 100
+step = 5
+value = 45

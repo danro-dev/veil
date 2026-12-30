@@ -1,0 +1,47 @@
+format = 1
+id = "neon"
+name = "Neón"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse", "spectrum"]
+fps = 60
+
+[[option]]
+id = "color"
+label = "Color"
+kind = "choice"
+value = "ocaso"
+items = [
+    { value = "ocaso", label = "Ocaso" },
+    { value = "miami", label = "Costa" },
+    { value = "acido", label = "Ácido" },
+    { value = "hielo", label = "Hielo" },
+]
+
+[[option]]
+id = "velocidad"
+label = "Velocidad"
+kind = "range"
+max = 100
+step = 5
+value = 40
+
+[[option]]
+id = "montes"
+label = "Altura de las montañas"
+kind = "range"
+max = 100
+step = 5
+value = 55
+
+[[option]]
+id = "ciudad"
+label = "Ciudad"
+kind = "toggle"
+value = true
+
+[[option]]
+id = "ritmo"
+label = "Moverse con la música"
+kind = "toggle"
+value = true

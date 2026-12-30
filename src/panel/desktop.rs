@@ -16,6 +16,8 @@ pub enum Do {
     /// Uno nuevo, por su tipo, en el primer hueco.
     Add(&'static str),
     Options(String),
+    /// Elige de una lista el valor de esa opción del widget que se está mirando.
+    Pick(String),
     Remove(String),
     /// Opción del widget que se está mirando.
     Set(String, Value),
@@ -64,21 +66,13 @@ impl Panel {
             let items = items.map(|(l, v)| (*l, Action::Set(key, v), now == *v));
             Kind::Choice(items.collect())
         };
-        let mut rows = vec![
-            Row::title(tr!("Agregar al escritorio")),
-            Row::new(
-                tr!("Elegí uno"),
-                "",
-                Kind::Names(
-                    desk::KINDS
-                        .iter()
-                        .map(|k| (tr!(k.name).into(), run(Do::Add(k.id)), false))
-                        .collect(),
-                ),
-            )
-            .words(tr!(
+        let mut rows = vec![Row::title(tr!("Agregar al escritorio"))];
+        rows.extend(desk::Group::ALL.map(|g| {
+            Row::new(g.name(), "", Kind::Widgets(g)).words(tr!(
                 "widget reloj notas tareas clima fotos calendario poner nuevo"
-            )),
+            ))
+        }));
+        rows.extend([
             Row::note(
                 tr!("Van sobre el fondo, detrás de tus ventanas. Con Windows + D los ves."),
                 1,
@@ -91,7 +85,7 @@ impl Panel {
                 run(Do::Edit(None)),
             )
             .words(tr!("editar escritorio arrastrar agregar grilla bandeja")),
-        ];
+        ]);
         if c.desk.is_empty() {
             rows.push(Row::note(tr!("Todavía no pusiste ninguno."), 1))
         }
@@ -238,12 +232,16 @@ impl Panel {
         };
         let set = |o: &Opt, v: Value| Action::Desk(Do::Set(o.id.clone(), v));
         let mut rows = vec![];
+        let values = s.all();
+        if s.kind != "scene" {
+            rows.push(Row::new(tr!("Vista previa"), "", Kind::Portrait))
+        }
         for (i, o) in desk::options(&s.kind).into_iter().enumerate() {
             let now = s.value(&o);
             let text = now.as_str().unwrap_or_default().to_owned();
             let picked = |name: Option<String>, none: &str| {
                 let name = name.unwrap_or(none.into());
-                Kind::Button(name, Action::Pick(Pick::Widget))
+                Kind::Button(name, Action::Desk(Do::Pick(o.id.clone())))
             };
             let kind = match o.kind.as_str() {
                 "range" => {
@@ -282,6 +280,10 @@ impl Panel {
                     let known = self.back.scenes.iter().find(|k| k.scene.id == text);
                     picked(known.map(|k| k.scene.name.clone()), tr!("Elegir…"))
                 }
+                "action" => {
+                    let known = crate::catalog::find(&text);
+                    picked(known.map(|a| a.title.into()), tr!("Nada"))
+                }
                 "note" => picked((!text.is_empty()).then_some(text), tr!("La propia")),
                 "links" => {
                     let list = now.as_array().cloned().unwrap_or_default();
@@ -289,7 +291,7 @@ impl Panel {
                     rows.push(Row::new(
                         tr!("Agregar una aplicación"),
                         "",
-                        Kind::Button(tr!("Elegir…").into(), Action::Pick(Pick::Widget)),
+                        Kind::Button(tr!("Elegir…").into(), Action::Desk(Do::Pick(o.id.clone()))),
                     ));
                     rows.push(Row::new(
                         tr!("Agregar otra cosa"),
@@ -313,7 +315,8 @@ impl Panel {
                     id: o.id.clone(),
                 }),
             };
-            rows.push(Row::new(&o.label, "", kind))
+            let why = desk::idle(&s.kind, &o.id, &values);
+            rows.push(Row::new(&o.label, "", kind).unless(why.is_some(), why.unwrap_or_default()))
         }
         if rows.is_empty() {
             rows.push(Row::note(tr!("Este widget no tiene opciones."), 1))
@@ -329,7 +332,7 @@ impl Panel {
                 Action::Desk(Do::Remove(s.id.clone())),
             ),
         ));
-        if matches!(s.kind.as_str(), "notes" | "tasks") {
+        if matches!(s.kind.as_str(), "notes" | "tasks" | "habits") {
             rows.push(Row::note(
                 tr!("Al quitarlo, su texto queda en la carpeta «notas» de VEIL."),
                 1,
@@ -349,6 +352,12 @@ impl Panel {
                 std::iter::once(none).chain(zones).collect()
             }
             "scene" => self.known_scenes(),
+            "action" => {
+                let none = (String::new(), tr!("Nada").into(), "");
+                std::iter::once(none)
+                    .chain(self.choices(Pick::Extra, c))
+                    .collect()
+            }
             "note" => {
                 let none = (String::new(), tr!("La propia").into(), "");
                 let list = desk::notes()
@@ -369,15 +378,82 @@ impl Panel {
         list.map(|s| (s.id.clone(), s.name.clone(), tr!("Escena")))
             .collect()
     }
-    /// La opción que se elige de una lista. Cada widget tiene una sola así.
+    /// La opción que se elige de una lista: la que se tocó o, si no, la primera que haya.
     pub fn picked(&self, c: &Config) -> Option<Opt> {
-        let listed = |o: &Opt| matches!(o.kind.as_str(), "zone" | "scene" | "note" | "links");
-        desk::options(&self.placed(c)?.kind)
-            .into_iter()
-            .find(listed)
+        let mut all = desk::options(&self.placed(c)?.kind);
+        all.retain(listed);
+        let own = all.iter().position(|o| o.id == self.chosen);
+        (!all.is_empty()).then(|| all.swap_remove(own.unwrap_or(0)))
     }
 }
+/// Las opciones que se eligen de una lista aparte.
+fn listed(o: &Opt) -> bool {
+    matches!(
+        o.kind.as_str(),
+        "zone" | "scene" | "note" | "links" | "action"
+    )
+}
+/// Tarjetas por fila en la galería, y el alto de cada una con su aire.
+pub(super) const SHELF: usize = 4;
+pub(super) const CARD: i32 = 142;
 impl Painter<'_> {
+    /// Un estante de la galería: los widgets de un grupo, dibujados de verdad.
+    pub(super) fn widget_shelf(&mut self, group: desk::Group, y: i32, c: &Config, visible: bool) {
+        let (b, t) = (self.b, self.t);
+        let kinds = group.kinds();
+        let room = [EDGE - TEXT, CARD - 6];
+        let wide = (room[0] - 6 * (SHELF as i32 - 1)) / SHELF as i32;
+        let inside = [wide - 16, room[1] - 40];
+        if visible {
+            b.text(group.name(), [TEXT, y, room[0], 26], 13, t.fg, true, false);
+            let ids: Vec<_> = kinds.iter().map(|k| k.id).collect();
+            self.p.samples.shelf(&ids, inside, c, t, b.zoom())
+        }
+        for (i, k) in kinds.iter().enumerate() {
+            let (col, row) = ((i % SHELF) as i32, (i / SHELF) as i32);
+            let area = [TEXT + col * (wide + 6), y + 28 + row * CARD, wide, room[1]];
+            let [x, top, w, h] = area;
+            let action = Action::Desk(Do::Add(k.id));
+            let name = tr!(k.name);
+            if visible {
+                b.rect(x, top, w, h, t.inner, self.surface);
+                self.glow(area, t.inner);
+                match self.p.samples.get(k.id) {
+                    Some(film) => {
+                        let size = film.size().map(|v| v as f32 / b.zoom());
+                        let at = [
+                            x as f32 + (w as f32 - size[0]) / 2.,
+                            (top + 8) as f32 + (inside[1] as f32 - size[1]) / 2.,
+                        ];
+                        b.lay(&film.data, film.size(), at, 1.)
+                    }
+                    None => b.glyph(k.icon, [x, top, w, h - 26], 30, t.accent),
+                }
+                b.text(name, [x + 4, top + h - 27, w - 8, 22], 13, t.fg, true, true)
+            }
+            self.tip(area, tr!(k.about), action.clone());
+            self.push(area, &say!("Agregar {name}", "Add {name}"), action);
+        }
+    }
+    /// El widget que se está mirando, con sus opciones de ahora.
+    pub(super) fn portrait(&mut self, y: i32, h: i32, c: &Config, visible: bool) {
+        let Some(spot) = self.p.placed(c).filter(|_| visible) else {
+            return;
+        };
+        let (b, t, spot) = (self.b, self.t, spot.clone());
+        let area = [TEXT, y + 4, EDGE - TEXT, h - 12];
+        b.rect(area[0], area[1], area[2], area[3], t.inner, self.surface);
+        let room = [area[2] - 24, area[3] - 12];
+        self.p.samples.own(&spot, room, c, t, b.zoom());
+        if let Some(film) = self.p.samples.get(desk::thumbs::OWN) {
+            let size = film.size().map(|v| v as f32 / b.zoom());
+            let at = [
+                area[0] as f32 + (area[2] as f32 - size[0]) / 2.,
+                area[1] as f32 + (area[3] as f32 - size[1]) / 2.,
+            ];
+            b.lay(&film.data, film.size(), at, 1.)
+        }
+    }
     pub(super) fn widget(&mut self, unit: i32, c: &Config) {
         let i = c.desk.iter().position(|s| s.id == self.p.widget);
         let title = i.map_or(tr!("Ese widget ya no está").into(), |i| {
@@ -402,10 +478,11 @@ mod tests {
             let rows = p.widget_rows(&c);
             // «Accesos» usa dos filas para su lista y todas terminan con el lugar.
             assert!(rows.len() > options.len(), "{}", k.id);
-            let lists = options
-                .iter()
-                .filter(|o| matches!(o.kind.as_str(), "zone" | "scene" | "note" | "links"));
-            assert!(lists.count() <= 1, "{}", k.id);
+            // Cada opción de lista abre la suya, aunque haya varias.
+            for o in options.iter().filter(|o| listed(o)) {
+                p.chosen.clone_from(&o.id);
+                assert_eq!(p.picked(&c).unwrap().id, o.id, "{}", k.id)
+            }
         }
         c.desk.push(Spot {
             id: "otro".into(),

@@ -1,7 +1,10 @@
 //! Local interactive smoke check. Dispatch only to VEIL; no simulated system input.
+mod agenda;
 mod control;
 mod desk;
+mod island;
 mod last;
+mod links;
 mod long;
 mod mono;
 pub use mono::refuses;
@@ -120,6 +123,15 @@ impl Ui {
     }
     /// Pulsa el control del panel que hace `action`.
     fn press_panel(&mut self, action: &Action) {
+        // No entra todo: hay que bajar hasta el botón, como con la rueda.
+        if self.panel.page == Page::Settings {
+            let hit = self.panel.hits.iter().find(|h| h.1 == *action);
+            let below = hit.map_or(0, |h| h.0[1] + h.0[3] - self.panel.height);
+            if below > 0 {
+                self.panel.scroll_by(below);
+                self.panel()
+            }
+        }
         let i = self.panel.hits.iter().position(|h| h.1 == *action);
         let i = i.unwrap_or_else(|| panic!("falta {action:?} en {:?}", self.panel.hits));
         let k = self.panel_scale;
@@ -360,6 +372,58 @@ impl Ui {
             let t = ui.targets.list.iter().find(|t| t.module == m).unwrap();
             (at.x + t.x + t.w / 2, y)
         };
+        self.press(self.top, spot(self, modules::Module::Settings));
+        self.play();
+        let rect = |ui: &Ui| (ui.pos.x, ui.pos.y, ui.card.w, ui.card.h);
+        let centered = rect(self);
+        assert!(self.on_page(Page::Settings) && self.panel_screen.is_some());
+        self.press_panel(&Action::Page(Page::Backgrounds));
+        assert!(self.on_page(Page::Backgrounds));
+        assert_eq!(
+            rect(self),
+            centered,
+            "Fondos se movió al anclaje de la barra"
+        );
+        self.press_panel(&Action::Page(Page::Settings));
+        assert_eq!(rect(self), centered);
+        self.dismiss(false);
+        self.play();
+        println!("Personalización y Fondos: {centered:?}");
+        if let Some(t) = self
+            .targets
+            .list
+            .iter()
+            .find(|t| t.module == modules::Module::Usb)
+        {
+            assert_eq!(t.left, Action::Eject);
+            assert_eq!(t.right, Action::Launch("ms-settings:usb".into()));
+        }
+        if self
+            .targets
+            .list
+            .iter()
+            .any(|t| t.module == modules::Module::Processes)
+        {
+            let target = self
+                .targets
+                .list
+                .iter()
+                .find(|t| t.module == modules::Module::Processes)
+                .unwrap();
+            assert_eq!(target.left, Action::TrayIcons);
+            self.right(self.top, spot(self, modules::Module::Processes));
+            assert!(self.on_page(Page::Processes));
+            self.until("Procesos de la sesión", 10, |ui| {
+                !ui.panel.processes.is_empty()
+            });
+            self.press_panel(&Action::Page(Page::Processes));
+            self.until("Actualizar procesos", 10, |ui| {
+                !ui.panel.processes.is_empty()
+            });
+            self.dismiss(false);
+            self.play();
+            assert!(self.panel.processes.is_empty());
+        }
         POINTER.set(Some(spot(self, modules::Module::Search)));
         self.send(self.top, WM_MOUSEMOVE, 0);
         std::thread::sleep(std::time::Duration::from_millis(330));

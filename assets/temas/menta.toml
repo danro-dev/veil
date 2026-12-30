@@ -1,0 +1,39 @@
+format = 1
+name = "Menta"
+author = "VEIL"
+
+[dark]
+background = "#0d211c"
+text = "#eafaf4"
+accent = "#83e8c6"
+alert = "#ffa8a0"
+second = "#9fd4ff"
+gradient = ["#133029", "#0a1819"]
+
+[light]
+background = "#effaf5"
+text = "#0b201c"
+accent = "#095d44"
+alert = "#982830"
+second = "#1f6f9e"
+gradient = ["#f7fffb", "#d8f3e7"]
+
+[shape]
+radius = 26
+panel_radius = 24
+border = 1.0
+border_color = "accent"
+border_alpha = 0.2
+shadow = 0.32
+glass = true
+tint = 0.68
+material = "glass"
+shine = 0.7
+saturation = 1.4
+
+[icons]
+style = "gradient"
+shape = "circle"
+color = "theme"
+scale = 0.7
+signs = true

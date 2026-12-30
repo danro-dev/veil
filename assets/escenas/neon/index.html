@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Neón</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#150525}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="sky" type="x">
+in vec2 uv; out vec4 color;
+uniform sampler2D town; uniform vec2 size, lean; uniform vec3 night, dusk, blaze, hot, cool; uniform float wide, time, beat, city;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main(){
+  vec2 p = vec2((uv.x - .5) * wide - lean.x * .012, uv.y - HORIZON);
+  float y = abs(p.y);
+  vec3 c = mix(dusk, night, smoothstep(0., .5, y)); c = mix(c, blaze, exp(-y * 9.) * .55);
+  // Estrellas con brillo en cruz las más grandes.
+  if (p.y > 0.) {
+    vec2 g = (uv * vec2(wide, 1.) - lean * .006) * 60., id = floor(g); float h = hash(id);
+    vec2 v = fract(g) - .3 - .4 * vec2(hash(id + 3.), hash(id + 8.));
+    float big = step(.985, h), tiny = step(.8, h) * smoothstep(.075, 0., length(v)) * (.35 + .65 * hash(id + 5.));
+    float cross_ = big * (exp(-abs(v.x) * 90. - abs(v.y) * 9.) + exp(-abs(v.y) * 90. - abs(v.x) * 9.)) * .8;
+    c += (tiny + cross_) * smoothstep(.04, .4, p.y) * (.75 + .25 * sin(time * (1. + h * 3.) + h * 200.)) * mix(cool, vec3(1), .65);
+  }
+  // El sol: degradado cortado en franjas que bajan despacio y se ensanchan.
+  vec2 s = vec2(p.x - SUN.x * wide, p.y - SUN.y); float d = length(s) / SIZE, px = 1.5 / (size.y * SIZE);
+  float in_ = s.y / SIZE, band = in_ * .5 + .5;
+  c += hot * exp(-max(d - 1., 0.) * 3.2) * (.3 + .16 * beat) * smoothstep(-.02, .06, p.y);
+  if (d < 1. + px * 2.) {
+    vec3 body = mix(hot, blaze, smoothstep(.05, .55, band)); body = mix(body, mix(blaze, vec3(1., .97, .75), .62), smoothstep(.45, 1., band));
+    float cut = fract(-in_ * 4.6 - time * .055), gap = smoothstep(.42, -.95, in_) * .74, soft = 4.6 * px * 1.4;
+    float bars = smoothstep(gap - soft, gap + soft, cut) * smoothstep(1. + soft, 1. - soft, cut) + step(gap, .001);
+    c = mix(c, body * (1. + .1 * beat), smoothstep(1. + px, 1. - px, d) * mix(1., min(bars, 1.), step(in_, .42)));
+  }
+  // Horizonte encendido.
+  c += mix(hot, blaze, .4) * exp(-y * 55.) * (.4 + .3 * beat);
+  if (city > .5 && p.y > 0.) {
+    vec4 t = texture(town, vec2((p.x - SUN.x * wide) / 2.2 + .5, 1. - p.y / .275));
+    vec3 wall = mix(night * .5, dusk * .55, .25 + .5 * exp(-p.y * 9.));
+    if (abs(p.x - SUN.x * wide) < 1.1 && p.y < .275) {
+      c = mix(c, mix(wall, dusk, .4), t.b * .8);
+      c = mix(c, wall, t.r);
+      c += t.g * mix(cool, blaze, step(.5, hash(floor(p * 70.)))) * .85 * t.r + hot * t.g * .12;
+    }
+  }
+  // Lo que asoma entre el último cerro y el horizonte es la misma bruma del suelo.
+  if (p.y < 0.) c = mix(dusk, hot, .42) * .8 + mix(hot, blaze, .4) * (exp(-y * 70.) * .35 + exp(-abs(p.x - SUN.x * wide) * 6.) * .22);
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 170., 1);
+}
+</script>
+<script id="land" type="x">
+uniform vec2 size, lean; uniform float wide, travel, rise, beat, bands[16];
+out vec2 cell; out float far, high, edge; out vec2 seen;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float bump(vec2 g){
+  // Valle liso al medio, picos a los lados. Los del fondo suben más.
+  float side = abs(g.x), up = smoothstep(4., 15., side);
+  float h = hash(g) * .55 + hash(floor(g / 3.) + 9.) * .75;
+  return up * h * h * (1.05 + .035 * side);
+}
+void main(){
+  // Una cinta de celdas por fila: columnas a los lados, filas hacia el fondo.
+  int quad = gl_VertexID / 6, k = gl_VertexID % 6;
+  vec2 c = vec2(k == 1 || k == 2 || k == 4 ? 1. : 0., k == 2 || k == 4 || k == 5 ? 1. : 0.);
+  vec2 g = vec2(float(quad % COLS) - float(COLS) * .5, float(quad / COLS)) + c;
+  float step_ = floor(travel); vec2 id = vec2(g.x, g.y + step_);
+  float z = g.y - fract(travel) + .35;
+  int band = int(min(abs(g.x) * .55, 15.));
+  float h = bump(id) * rise * (1. + bands[band] * .75);
+  vec3 p = vec3(g.x * .5, h, z * .62);
+  far = clamp(z / float(ROWS), 0., 1.); high = h; edge = abs(g.x);
+  cell = g + vec2(0, step_);
+  float w = p.z + .42;
+  vec2 v = vec2(p.x - lean.x * .22, p.y - 1.02 - lean.y * .1) / w * 1.05;
+  seen = vec2(v.x + SUNX * wide, v.y);
+  gl_Position = vec4(seen.x / wide * 2. * w, (seen.y + HORIZON - .5) * 2. * w, (far * 1.9 - .95) * w, w);
+}
+</script>
+<script id="wire" type="x">
+in vec2 cell; in float far, high, edge; in vec2 seen; out vec4 color;
+uniform vec3 night, dusk, blaze, hot, cool; uniform float wide, beat, time;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main(){
+  vec2 w = fwidth(cell), d = abs(fract(cell - .5) - .5);
+  // Línea fina con halo. Al alejarse se funde en vez de titilar.
+  vec2 line = smoothstep(w * 1.3 + .004, w * .25, d) * clamp(.42 / (w * 4. + .1), 0., 1.), halo = exp(-d * 15.) * clamp(1. - w * 1.8, 0., 1.);
+  float l = max(line.x, line.y), g = max(halo.x, halo.y);
+  vec3 neon = mix(cool, hot, smoothstep(2., 10., edge) * .85);
+  float fog = exp(-far * far * 4.5);
+  vec3 c = mix(night * .42, dusk * .3, smoothstep(0., 1.6, high) * .5 + far * .4);
+  // El suelo espeja el sol en una franja.
+  float glow = exp(-abs(seen.x - SUNX * wide) * (7. + 5. * (1. - far))) * (1. - smoothstep(.0, .3, high));
+  c += mix(hot, blaze, far) * glow * (.16 + .34 * far) * (.8 + .2 * sin(cell.y * 21.));
+  c += neon * (l * (.95 + .35 * beat) + g * .2) * (.25 + .75 * fog);
+  c = mix(mix(dusk, hot, .42) * .8, c, clamp(fog * 1.15 + .05, 0., 1.));
+  vec2 v = gl_FragCoord.xy; color = vec4(c + (hash(v + fract(time)) - .5) / 170., 1);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' })
+const COLS = 64, ROWS = 46
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+#define COLS ${COLS}
+#define ROWS ${ROWS}
+const float HORIZON = .43, SIZE = .235, SUNX = .1; const vec2 SUN = vec2(SUNX, .165);
+`
+const text = id => HEAD + document.getElementById(id).text
+function build(vertex, fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, code); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const sky = build(HEAD + 'out vec2 uv; void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., .999, 1); }', text('sky')), land = build(text('land'), text('wire'))
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { color: 'ocaso', velocidad: 40, montes: 55, ciudad: true, ritmo: true }
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// noche, crepúsculo, brasa, neón cálido, neón frío
+const TONES = {
+  ocaso: ['#0d0221', '#4a1168', '#ff9a4d', '#ff2f8e', '#3fd4ff'], miami: ['#071a33', '#4b3a8c', '#ffb0a0', '#ff5fa2', '#2ff3e0'],
+  acido: ['#05120f', '#1c3f3a', '#e6ff6a', '#5dff8f', '#c8ff3f'], hielo: ['#050b1f', '#1d3470', '#cfeaff', '#6f8cff', '#7de8ff']
+}
+for (const k in TONES) TONES[k] = TONES[k].map(rgb)
+// ---- La ciudad: siluetas, ventanas y una segunda fila más lejos. Un canal para cada cosa.
+function town() {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 256
+  const g = c.getContext('2d', { willReadFrequently: true }); let seed = 77
+  const r = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a) }
+  g.fillStyle = '#000'; g.fillRect(0, 0, 2048, 256); g.globalCompositeOperation = 'lighter'
+  for (const back of [true, false]) for (let x = 150; x < 1890;) {
+    const mid = Math.exp(-(((x - 1024) / 520) ** 2)), w = Math.round(r(18, 50)), h = Math.round((back ? 40 : 14) + mid * r(back ? 60 : 30, back ? 190 : 165) * r(.5, 1))
+    g.fillStyle = back ? '#00f' : '#f00'; g.fillRect(x, 256 - h, w, h)
+    const kind = r(0, 1)
+    if (kind > .88) { g.beginPath(); g.moveTo(x, 256 - h); g.lineTo(x + w / 2, 256 - h - w * .7); g.lineTo(x + w, 256 - h); g.fill() }
+    else if (kind > .45) { g.fillRect(x + w * .2, 256 - h - 9, w * .6, 9); g.fillRect(x + w / 2 - 1, 256 - h - 34 * mid - 9, 2, 34 * mid) }
+    if (!back) {
+      g.fillStyle = '#0f0'
+      const lit = r(.1, .45)
+      for (let wy = 256 - h + 7; wy < 250; wy += 7) for (let wx = x + 4; wx < x + w - 5; wx += 6) if (r(0, 1) < lit) { g.globalAlpha = r(.35, 1); g.fillRect(wx, wy, 3, 3) }
+      g.globalAlpha = 1
+    }
+    x += w + (back ? 0 : r(-6, 14))
+  }
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  for (const k of 'ST') gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_WRAP_' + k], gl.CLAMP_TO_EDGE)
+}
+town()
+let time = 8, travel = 3, beat = 0, heard = -1e4, last = 0, queued = false
+const lean = [0, 0], goal = [0, 0], bands = new Float32Array(16), want = new Float32Array(16)
+addEventListener('pointermove', e => { goal[0] = e.clientX / innerWidth - .5; goal[1] = .5 - e.clientY / innerHeight })
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(2.1e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; gl.viewport(0, 0, canvas.width, canvas.height); wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) { time += dt; travel += dt * o.velocidad / 100 * 1.5 }
+  if (performance.now() - heard > 500 || !o.ritmo) want.fill(0)
+  // Sube rápido y baja lento: acompaña sin parpadear.
+  for (let i = 0; i < 16; i++) bands[i] += (want[i] - bands[i]) * (1 - Math.exp(-dt * (want[i] > bands[i] ? 14 : 3.2)))
+  const low = (bands[0] + bands[1] + bands[2]) / 3; beat += (low - beat) * (1 - Math.exp(-dt * 8))
+  for (const i of [0, 1]) lean[i] += (goal[i] - lean[i]) * (1 - Math.exp(-dt * 2.5))
+  const wide = canvas.width / canvas.height, tones = TONES[o.color]
+  const both = q => {
+    gl.useProgram(q.p); gl.uniform2f(q.u.size, canvas.width, canvas.height); gl.uniform2fv(q.u.lean, lean); gl.uniform1f(q.u.wide, wide); gl.uniform1f(q.u.time, time); gl.uniform1f(q.u.beat, beat);
+    ['night', 'dusk', 'blaze', 'hot', 'cool'].forEach((n, i) => gl.uniform3fv(q.u[n], tones[i]))
+  }
+  gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL)
+  both(land); gl.uniform1f(land.u.travel, travel); gl.uniform1f(land.u.rise, .35 + o.montes / 100 * 1.9); gl.uniform1fv(land.u['bands[0]'], bands)
+  gl.drawArrays(gl.TRIANGLES, 0, COLS * ROWS * 6)
+  // El cielo al final: solo se pinta donde no hay tierra.
+  both(sky); gl.uniform1f(sky.u.city, o.ciudad ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('ritmo', m => { heard = performance.now(); for (let i = 0; i < 16; i++) want[i] = (m.bandas[i * 2] + m.bandas[i * 2 + 1]) / 2 || 0 })
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+addEventListener('resize', size); size()
+</script></html>

@@ -85,7 +85,7 @@ pub fn setup() -> io::Result<()> {
     )?;
     fs::create_dir_all(&dir)?;
     for folder in [
-        "temas", "perfiles", "escenas", "iconos", "cache", "copias", "notas",
+        "temas", "perfiles", "escenas", "iconos", "cache", "copias", "notas", "agenda",
     ] {
         fs::create_dir_all(dir.join(folder))?;
     }

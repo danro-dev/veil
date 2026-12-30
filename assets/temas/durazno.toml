@@ -1,0 +1,39 @@
+format = 1
+name = "Durazno"
+author = "VEIL"
+
+[dark]
+background = "#2e1a13"
+text = "#fff3ec"
+accent = "#ffbd9e"
+alert = "#ffaea6"
+second = "#ffd694"
+gradient = ["#45261b", "#231410"]
+
+[light]
+background = "#fff3ea"
+text = "#32180a"
+accent = "#903712"
+alert = "#9c2222"
+second = "#b04a5a"
+gradient = ["#fffaf3", "#ffdfcb"]
+
+[shape]
+radius = 28
+panel_radius = 26
+border = 1.0
+border_color = "accent"
+border_alpha = 0.22
+shadow = 0.26
+glass = true
+tint = 0.76
+material = "glass"
+shine = 0.75
+saturation = 1.4
+
+[icons]
+style = "clay"
+shape = "squircle"
+color = "theme"
+scale = 0.7
+signs = true

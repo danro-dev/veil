@@ -476,6 +476,7 @@ impl Ui {
         self.close_editor(false);
         self.close_desk_edit(false);
         self.stop_typing(false);
+        self.island_close();
         let p = cursor();
         self.rest.judge.start([p.x, p.y], Instant::now());
         self.rest.locking = None;
@@ -521,6 +522,7 @@ impl Ui {
             crate::raise(s.hwnd);
             visible(s.hwnd, true)
         }
+        self.island_changed();
         if let Some(s) = self.rest.screens.first().filter(|_| !paths::isolated()) {
             unsafe {
                 SetForegroundWindow(s.hwnd);

@@ -1,0 +1,39 @@
+format = 1
+name = "Atardecer"
+author = "VEIL"
+
+[dark]
+background = "#33192f"
+text = "#fffefd"
+accent = "#ffb696"
+alert = "#ffb2ba"
+second = "#cda2ff"
+gradient = ["#4c2333", "#271a42"]
+
+[light]
+background = "#fdf0ec"
+text = "#26111c"
+accent = "#862e1b"
+alert = "#951c3b"
+second = "#7a45ad"
+gradient = ["#fff0e2", "#f1e3fb"]
+
+[shape]
+radius = 26
+panel_radius = 24
+border = 1.0
+border_color = "accent"
+border_alpha = 0.22
+shadow = 0.42
+glass = true
+tint = 0.66
+material = "glass"
+shine = 0.7
+saturation = 1.6
+
+[icons]
+style = "gradient"
+shape = "squircle"
+color = "theme"
+scale = 0.72
+signs = true

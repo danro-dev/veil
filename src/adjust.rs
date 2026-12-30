@@ -82,6 +82,9 @@ impl Ui {
         }
     }
     pub fn show(&mut self, view: View) {
+        if view != View::Palette {
+            self.keep_draft()
+        }
         self.panel.view = view;
         self.panel.find.clear();
         self.panel.scroll = 0;
@@ -103,11 +106,16 @@ impl Ui {
             .collect();
         self.panel.apps.dedup_by(|a, b| a.0 == b.0);
         let own = self.c.icons.keys().chain(self.c.names.keys());
+        let own = own.chain(self.c.signs.keys());
         self.panel.dressed = own.cloned().collect();
         self.panel.wall.clone_from(&self.wall);
         self.ask_colors();
+        self.ask_hero();
         self.panel.zones = system::zones();
+        self.panel.samples.dock = self.dock as isize;
+        self.panel.samples.out = Some(self.desk.out.clone());
         self.panel.login = crate::setup::starts_with_windows();
+        self.fill_links();
         self.fill_screens()
     }
     pub fn fill_screens(&mut self) {
@@ -137,10 +145,12 @@ impl Ui {
                 self.panel.recording = None;
                 self.panel.help_keys = false;
                 self.panel.section = i;
+                self.fill_links();
                 self.show(View::Rows)
             }
             Action::Jump(s, row) => {
                 self.panel.help_keys = false;
+                self.fill_links();
                 self.panel.jump(s, row);
                 self.panel()
             }
@@ -150,6 +160,10 @@ impl Ui {
                 self.panel.keyboard = None;
                 self.panel.status = tr!("Escribí para buscar").into();
                 self.panel()
+            }
+            // Salir del editor guarda: lo que se ve es lo que queda. Descartar tiene su botón.
+            Action::Back if self.panel.view == View::Palette => {
+                return self.dress(Action::Palette(true))
             }
             Action::Back => {
                 self.panel.incoming = None;
@@ -212,6 +226,7 @@ impl Ui {
                         self.adjust(Action::Back);
                         return None;
                     }
+                    Pick::Model => c.mind.choose(&value),
                     Pick::Zone => {
                         let mut lists = modules::lists(&c, "");
                         let used = lists.iter().flatten().any(|id| id == Module::Zone.id());
@@ -247,6 +262,7 @@ impl Ui {
                 c.reset_sizes();
                 self.replace(c)
             }
+            Action::Set("material", _) => return self.dress(act),
             Action::Set(key, value) => {
                 if let Some(c) = config::put(&c, key, value) {
                     self.save(c)
@@ -390,6 +406,13 @@ impl Ui {
         match key {
             VK_Z if ctrl && !editing => self.travel(true),
             VK_Y if ctrl && !editing => self.travel(false),
+            VK_V if ctrl && editing => {
+                let text = crate::clips::paste(self.popup).unwrap_or_default();
+                for ch in text.trim().chars().take(4096) {
+                    self.panel.type_char(ch);
+                }
+                self.panel()
+            }
             VK_ESCAPE if self.panel.moving.is_some() => self.drop_row(false),
             VK_ESCAPE if editing => {
                 self.panel.editing = None;
@@ -403,6 +426,16 @@ impl Ui {
             VK_ESCAPE if self.panel.page == Page::Backgrounds => return self.back_to_list(),
             VK_ESCAPE if self.panel.view != View::Rows => {
                 self.adjust(Action::Back);
+            }
+            VK_V if ctrl && editing => {
+                let text = crate::clips::paste(self.popup).unwrap_or_default();
+                // Una clave o una dirección se copian con renglones de más.
+                for ch in text.trim().chars().filter(|c| !c.is_control()) {
+                    if !self.panel.type_char(ch) {
+                        break;
+                    }
+                }
+                self.panel()
             }
             VK_RETURN if editing => self.commit_text(),
             VK_RETURN if self.panel.keyboard.is_none() && !self.panel.find.is_empty() => {
@@ -420,7 +453,7 @@ impl Ui {
             Page::Settings => true,
             Page::Welcome => self.panel.welcome.step == 1,
             // Fondos no tiene buscador: solo se escribe en sus campos.
-            Page::Backgrounds | Page::Spaces => self.panel.editing.is_some(),
+            Page::Backgrounds | Page::Spaces | Page::Weather => self.panel.editing.is_some(),
             _ => false,
         };
         if !page || self.panel.error.is_some() {
@@ -429,6 +462,9 @@ impl Ui {
         if self.panel.type_char(ch) {
             if matches!(self.panel.view, View::Clicks(_)) {
                 self.panel.view = View::Rows
+            }
+            if let Some((panel::Field::Place, text)) = self.panel.editing.clone() {
+                self.find_place(&text, false)
             }
             self.panel()
         }

@@ -55,7 +55,8 @@ pub fn refresh(strength: f32) {
 }
 /// Desenfoque y caída para una escala de monitor.
 fn spread(scale: f32) -> (i32, i32) {
-    ((22. * scale).round() as i32, (5. * scale).round() as i32)
+    // Larga y suave: levanta la superficie sin dibujarle un contorno negro.
+    ((34. * scale).round() as i32, (10. * scale).round() as i32)
 }
 /// Pinta solo el anillo que rodea a la silueta. Devuelve su posición dentro del lienzo.
 pub fn ring(b: &Canvas, [w, h]: [i32; 2], r: i32, strength: i32, scale: f32) -> [i32; 2] {
@@ -239,6 +240,12 @@ pub fn restack(over: HWND, below: HWND) {
 }
 pub fn forget(over: HWND) {
     STATE.with_borrow_mut(|s| s.list.remove(&(over as usize)));
+}
+/// Cada sombra con la ventana que acompaña, para las comprobaciones.
+#[cfg(debug_assertions)]
+pub fn owners() -> Vec<(isize, isize)> {
+    let pair = |(over, shade): (&usize, &Shade)| (shade.hwnd as isize, *over as isize);
+    STATE.with_borrow(|s| s.list.iter().map(pair).collect())
 }
 #[test]
 fn stretched_shadow_is_the_same() {

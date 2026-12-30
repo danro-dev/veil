@@ -14,6 +14,26 @@ use windows_sys::Win32::{
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::GetWindowThreadProcessId},
 };
 
+/// Windows elige el dispositivo, comprueba si está en uso y pide confirmación.
+/// Tanto el ejecutable como las dos bibliotecas salen del directorio de sistema.
+pub fn eject_dialog() -> std::io::Result<()> {
+    use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
+    let mut buf = [0u16; 32768];
+    let n = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n == 0 || n >= buf.len() {
+        return Err(std::io::Error::last_os_error());
+    }
+    let dir = PathBuf::from(OsString::from_wide(&buf[..n]));
+    let mut entry = dir.join("shell32.dll").into_os_string();
+    entry.push(",Control_RunDLL");
+    std::process::Command::new(dir.join("rundll32.exe"))
+        .current_dir(&dir)
+        .arg(entry)
+        .arg(dir.join("hotplug.dll"))
+        .spawn()?;
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Start,
@@ -360,6 +380,23 @@ fn other_zones() {
 }
 pub fn now() -> SYSTEMTIME {
     let mut t = SYSTEMTIME::default();
+    #[cfg(debug_assertions)]
+    if let Some(at) = crate::ambient::held() {
+        use windows_sys::Win32::System::Time::{
+            FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime,
+        };
+        let ticks = (at + 11_644_473_600) as u64 * 10_000_000;
+        let file = windows_sys::Win32::Foundation::FILETIME {
+            dwLowDateTime: ticks as u32,
+            dwHighDateTime: (ticks >> 32) as u32,
+        };
+        unsafe {
+            FileTimeToSystemTime(&file, &mut t);
+            let utc = t;
+            SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut t);
+        }
+        return t;
+    }
     unsafe { GetLocalTime(&mut t) }
     t
 }

@@ -361,8 +361,7 @@ impl Editor {
         let b = &self.canvas;
         self.targets.clear();
         b.clear();
-        b.rect(0, 0, W, h, t.radius, t.panel);
-        b.frame([0, 0, W, h], t.radius, t, 1.);
+        b.pane([0, 0, W, h], t.radius, t.panel, t, 1.);
         b.text(
             tr!("Editar barra"),
             [20, 12, 300, 32],

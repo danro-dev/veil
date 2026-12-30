@@ -1,5 +1,12 @@
 //! Tareas: una lista para marcar y ordenar, en un archivo de texto que se puede leer sin VEIL.
-use super::{notes::Paged, text::Text, *};
+use super::{
+    art::office,
+    craft::rgb,
+    kept::{printed, Kept},
+    notes::Paged,
+    text::Text,
+    *,
+};
 use std::{path::PathBuf, time::Instant};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
@@ -11,6 +18,12 @@ const CLEAN: u32 = 1;
 
 pub fn options() -> Vec<Opt> {
     vec![
+        choice(
+            "design",
+            tr!("Diseño"),
+            &[("flat", tr!("Plano")), ("pad", tr!("Libreta"))],
+        ),
+        notes::paper(),
         option("title", tr!("Título"), "text", tr!("Tareas").into()),
         option("file", tr!("Lista"), "note", "".into()),
     ]
@@ -55,6 +68,7 @@ pub struct Tasks {
     at: i32,
     top: i32,
     height: i32,
+    sheet: Kept,
 }
 impl Tasks {
     pub fn open(path: PathBuf) -> Self {
@@ -67,6 +81,7 @@ impl Tasks {
             at: 0,
             top: 0,
             height: 0,
+            sheet: Kept::default(),
         }
     }
     fn row(&self, y: i32) -> Option<usize> {
@@ -130,21 +145,17 @@ impl Tasks {
             b.stroke(area, 5, 1.5, t.soft(0.45))
         }
     }
-}
-impl Widget for Tasks {
-    fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
-        if let Some(e) = &self.file.error {
-            return Err(e.clone());
-        }
+    /// El título, cuántas quedan y el botón que saca las hechas.
+    fn head(&self, p: &mut Paper, d: &Data) {
         let (b, t, w) = (p.b, p.t, p.w);
-        self.height = p.h - TOP - 8;
-        self.top = self.top.clamp(0, self.most());
         let left = self.list.iter().filter(|t| !t.done).count();
-        b.text(d.text("title"), [12, 8, w - 90, 24], 14, t.fg, true, false);
+        // La tira de la libreta es más baja que el encabezado plano.
+        let y = if p.design(d) == "pad" { 5 } else { 8 };
+        b.text(d.text("title"), [12, y, w - 90, 24], 14, t.fg, true, false);
         if left < self.list.len() {
             let act = Act::Own(CLEAN);
             p.button(
-                [w - 40, 8, 30, 24],
+                [w - 40, y, 30, 24],
                 "\u{e74d}",
                 12,
                 tr!("Quitar las hechas"),
@@ -152,8 +163,12 @@ impl Widget for Tasks {
             )
         }
         if left > 0 {
-            b.figures(&left.to_string(), [w - 74, 8, 30, 24], 12, t.muted, true)
+            b.figures(&left.to_string(), [w - 74, y, 30, 24], 12, t.muted, true)
         }
+    }
+    fn rows(&mut self, p: &mut Paper) {
+        let (b, t, w) = (p.b, p.t, p.w);
+        self.top = self.top.clamp(0, self.most());
         b.clip([0, TOP, w, self.height]);
         for i in 0..=self.list.len() {
             let y = TOP + i as i32 * ROW - self.top;
@@ -203,8 +218,51 @@ impl Widget for Tasks {
             let y = TOP + line as i32 * ROW - self.top;
             b.rect(12, y - 1, w - 24, 2, 1, t.accent)
         }
-        b.unclip();
+        b.unclip()
+    }
+}
+impl Widget for Tasks {
+    fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
+        if let Some(e) = &self.file.error {
+            return Err(e.clone());
+        }
+        if p.design(d) != "pad" {
+            self.head(p, d);
+            self.height = p.h - TOP - 8;
+            self.rows(p);
+            return Ok(());
+        }
+        let color = d.text("color").to_owned();
+        let cover = office::cover(&color);
+        let ready = self.sheet.ready(p, color, move |b| {
+            let [w, h] = b.size.map(|v| v as f32);
+            let area = [6., 5., w - 12., h - 13.];
+            let (first, step) = ((TOP - 5 + ROW) as f32, ROW as f32);
+            vec![b.film(|s| {
+                office::pad(s, area, first, step, cover);
+            })]
+        });
+        if ready {
+            p.put(&self.sheet.films[0])
+        }
+        // El título va en blanco sobre el lomo de tela; lo demás, con tinta sobre el papel.
+        let own = printed(p.t, rgb(0xfffaea));
+        let mut head = own.clone();
+        (head.fg, head.muted) = (0xffff_ffff, 0xffff_f4e6);
+        head.bg = 0xff20_2024;
+        p.on(&head, |p| self.head(p, d));
+        self.height = p.h - TOP - 18;
+        p.on(&own, |p| self.rows(p));
         Ok(())
+    }
+    fn settle(&mut self) -> bool {
+        self.sheet.settle()
+    }
+    fn dress(&mut self) {
+        let text = tr!(
+            "[x] Llamar al taller\n[ ] Comprar pan y café\n[ ] Pagar la luz\n[ ] Regar las plantas"
+        );
+        self.list = parse(text)
     }
     fn press(&mut self, what: u32, _: &Data) -> Reply {
         if what == CLEAN {
@@ -382,6 +440,7 @@ mod tests {
             at: 0,
             top: 0,
             height: 144,
+            sheet: Kept::default(),
         }
     }
     fn names(t: &Tasks) -> Vec<&str> {

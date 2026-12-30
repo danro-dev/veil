@@ -2,6 +2,16 @@
 
 Las nueve entregas del [plan de la 0.8 a la 1.0](plan/README.md) están hechas. Este documento conserva el recorrido.
 
+## 1.2 · Un escritorio que te conoce
+
+La isla, el calendario con eventos de verdad, el clima, el asistente con la IA de cada uno y las conexiones con n8n y otros programas. Material de vidrio nuevo, diecisiete temas más, nueve estilos de iconos, doce widgets nuevos con forma de objeto, doce escenas nuevas y videos de fondo que reproduce Windows. Personalización y menús rehechos.
+
+Es la primera versión que puede usar internet. Todo lo que lo hace viene apagado, dice qué manda y a dónde, y las claves viven en el Administrador de credenciales de Windows.
+
+Probado acá: contra servidores de mentira en el mismo equipo, con calendarios, respuestas y pedidos hostiles, y en un escritorio de Windows aparte.
+
+Falta, porque hacen falta cuentas o el equipo de quien lo usa: un calendario suscrito de Google, Outlook o iCloud, una clave real de Claude u OpenAI, un n8n de verdad y las escenas nuevas en `veil-scene.exe` a la vista.
+
 ## 1.1 · Resolverlo adentro
 
 En inglés y en español, con el inglés de fábrica. Logo nuevo: un sol detrás de un velo de vidrio en diagonal. Bluetooth, salida de audio, micrófono, luz nocturna y modo avión desde los paneles de VEIL. Widgets con un clic desde el menú del logo y desde Personalización. Abrir otra versión releva a la que estaba. Los paneles se cierran con el mismo botón y con un clic en la barra. Tamaños rápidos que se notan aunque haya muchos iconos. Cambiar de tema dejó de congelar el dock. Instalador con ventana propia, y versiones que compila y publica GitHub con solo poner una etiqueta. Quién hace VEIL y cómo darle una estrella, en el menú del logo y en Acerca de.

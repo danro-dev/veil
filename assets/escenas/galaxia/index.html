@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Galaxia</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#05060f}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="noise" type="x">
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p){ float v = 0., k = .5; for (int i = 0; i < 6; i++) { v += k * noise(p); p = mat2(.8, .6, -.6, .8) * p * 2.03 + 11.; k *= .52; } return v; }
+</script>
+<script id="map" type="x">
+// El disco se pinta una vez: brazos, polvo y nubes donde nacen estrellas.
+in vec2 uv; out vec4 color;
+void main(){
+  vec2 p = uv * 2. - 1.; float r = length(p) + 1e-4, a = atan(p.y, p.x), l = log(r);
+  float wind = a + l * 2.75;
+  // Ruido acompañando la espiral: los grumos se estiran a lo largo de los brazos.
+  vec2 along = vec2(cos(wind), sin(wind)) * (1.6 + r * 2.);
+  float rough = fbm(along * 1.7 + r * 3.), fine = fbm(p * 11. + rough * 2.5), wisps = fbm(vec2(cos(wind), sin(wind)) * 5. + p * 6. + 4.);
+  float phase = 2. * wind + (rough - .5) * 2.6, minor = 4. * wind + 1.1 + (fine - .5) * 2.;
+  float arm = pow(.5 + .5 * cos(phase), 2.4) + .3 * pow(.5 + .5 * cos(minor), 3.) * smoothstep(.2, .55, r);
+  float fall = exp(-r * 3.1) * smoothstep(1., .62, r + (rough - .5) * .35), core = exp(-r * 9.);
+  float knots = fbm(p * 34. + fine * 3.), sand = fbm(p * 90. + 7.);
+  float light = fall * (.16 + arm * (.18 + 2.1 * fine * fine + 2.4 * pow(knots, 3.))) * (.55 + .9 * sand) * smoothstep(.02, .3, r) * 2.7;
+  // El polvo va por el borde de adentro de cada brazo.
+  float lane = pow(.5 + .5 * cos(phase + 1.05 + (wisps - .5) * 2.1 + (knots - .5) * .9), 4.) * smoothstep(.035, .13, r) * smoothstep(.97, .4, r);
+  float dust = clamp(lane * (.2 + 1.75 * wisps) * (.6 + .8 * knots) + smoothstep(.52, .74, wisps * .6 + knots * .4) * .7 * smoothstep(.06, .25, r) * smoothstep(.95, .5, r), 0., 1.);
+  float born = smoothstep(.6, .78, fbm(p * 27. + 31.) * .75 + knots * .3) * arm * smoothstep(.13, .3, r) * smoothstep(.95, .5, r);
+  color = vec4(light, dust, born, core);
+}
+</script>
+<script id="disk" type="x">
+uniform sampler2D map, mist; uniform vec2 size, at, lean; uniform mat3 view; uniform float turn, wide, grow; uniform vec3 gold, arms, rose, space;
+in vec2 uv; out vec4 color;
+void main(){
+  vec2 p = vec2((uv.x - .5) * wide, uv.y - .5);
+  // Un velo apenas de color en el vacío, para que el negro respire.
+  vec2 fog = texture(mist, p * .22 + .5 + lean * .012).rg;
+  vec3 c = space * (.3 + 1.6 * fog.x * fog.x) + arms * .04 * smoothstep(.4, .85, fog.x) + rose * .06 * smoothstep(.45, .8, fog.y) * fog.x;
+  vec3 eye = view * vec3(0, 0, 3.), ray = normalize(view * vec3((p - at) / grow, -2.4));
+  float reach = 0., cut = 1.; vec3 glow = vec3(0);
+  // El disco tiene espesor: tres capas alcanzan para que al moverse se note.
+  for (int i = 0; i < 3; i++) {
+    float h = (float(i) - 1.) * .016, t = (h - eye.y) / ray.y;
+    if (t < 0.) continue;
+    vec2 q = (eye + ray * t).xz; float r = length(q);
+    if (r > 1.) continue;
+    q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * q;
+    vec4 m = texture(map, q * .5 + .5);
+    vec3 tint = mix(gold, arms, smoothstep(.06, .42, r));
+    vec3 l = tint * m.r * .6 + rose * m.b * exp(-r * 1.7) * .55;
+    // El polvo come primero el azul: por eso se ve pardo.
+    vec3 hide = exp(-m.g * vec3(.62, .95, 1.25) * 1.15);
+    glow = (glow + l) * hide; cut *= hide.g;
+    reach = r;
+  }
+  // El bulbo es una esfera achatada de estrellas viejas.
+  float b = dot(eye, ray); vec3 near = eye - ray * b; float d = length(near * vec3(1., 1.75, 1.));
+  vec3 bulb = gold * (exp(-d * 9.) * 1.15 + exp(-d * 24.) * 1.6) + mix(gold, vec3(1), .6) * exp(-d * 70.) * 1.6 + mix(gold, arms, .7) * exp(-d * 2.7) * .09;
+  c += glow + bulb * mix(cut, 1., .5);
+  c = 1. - exp(-c * 1.65); c = pow(c, vec3(1.12));
+  vec2 v = uv - .5; c *= 1. - dot(v, v) * .55;
+  color = vec4(c + (hash(gl_FragCoord.xy) - .5) / 170., 1);
+}
+</script>
+<script id="point" type="x">
+layout(location = 0) in vec4 star; layout(location = 1) in vec4 kind;
+uniform mat3 view; uniform vec2 at, lean, size; uniform float turn, wide, grow, time, dense; uniform vec3 gold, arms, rose;
+out vec4 tint;
+void main(){
+  vec2 p; float far = 1., shine = kind.y;
+  if (kind.w > .5) {
+    // Las del fondo, a tres distancias.
+    p = (star.xy - .5) * vec2(wide * 1.12, 1.12) + lean * star.z * .05;
+    tint.rgb = mix(vec3(1., .84, .68), vec3(.72, .84, 1.), kind.x) * (star.w > .985 ? 1.4 : 1.);
+  } else {
+    vec3 q = star.xyz; float s = sin(-turn), k = cos(-turn);
+    q.xz = mat2(k, s, -s, k) * q.xz;
+    vec3 v = q * view - vec3(0, 0, 3.);
+    p = v.xy / -v.z * 2.4 * grow + at; far = 3. / -v.z;
+    float r = length(star.xz);
+    tint.rgb = kind.x > .93 ? rose * 1.3 : mix(mix(gold, vec3(1.), .3), mix(arms, vec3(1.), .45), smoothstep(.08, .4, r + (kind.x - .5) * .25));
+  }
+  shine *= .72 + .28 * sin(time * (.5 + kind.x * 1.8) + star.w * 50.);
+  gl_Position = vec4(p.x / wide * 2., p.y * 2., 0, star.w > dense ? -9. : 1.);
+  gl_PointSize = max(1.6, kind.z * far * size.y / 1080.);
+  tint.a = shine * min(1., kind.z * far * size.y / 1080. / 1.6);
+}
+</script>
+<script id="dot" type="x">
+in vec4 tint; out vec4 color;
+void main(){ vec2 v = gl_PointCoord - .5; float d = dot(v, v) * 4.; color = vec4(tint.rgb * tint.a * (exp(-d * 5.5) + .7 * exp(-d * 30.)) * step(d, 1.), 0); }
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+const text = id => document.getElementById(id).text
+const HEAD = '#version 300 es\nprecision highp float;\n'
+const TRI = HEAD + 'out vec2 uv; void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }'
+function build(vertex, fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, code); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const fog = build(TRI, HEAD + text('noise') + 'in vec2 uv; out vec4 color; void main(){ color = vec4(fbm(uv * 8. + 3.), noise(uv * 5. + 9.) * .6 + fbm(uv * 11.) * .4, 0, 1); }')
+const map = build(TRI, HEAD + text('noise') + text('map')), disk = build(TRI, HEAD + text('noise') + text('disk')), point = build(HEAD + text('point'), HEAD + text('dot'))
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { color: 'natural', giro: 40, vista: 60, estrellas: 60 }
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+const TONES = {
+  natural: ['#ffc88a', '#7fa8ff', '#ff6f9c', '#0a1026'], rosa: ['#ffd0b0', '#e07ad8', '#ff5f8f', '#170a24'],
+  esmeralda: ['#f2e6a0', '#4fd6b0', '#7fe0ff', '#061a1e']
+}
+const turn3 = ([r, g, b], by, light) => {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min
+  const h = !d ? 215 : 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4), a = Math.min(1, .5 + d) * Math.min(light, 1 - light)
+  return [0, 8, 4].map(n => { const k = (n + (h + by + 360) / 30) % 12; return light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)) })
+}
+let accent = rgb('#8fb8ff')
+const tones = () => o.color !== 'tema' ? TONES[o.color].map(rgb) : [turn3(accent, 165, .78), turn3(accent, 0, .7), turn3(accent, 70, .66), turn3(accent, 5, .07)]
+// ---- El disco, una sola vez.
+const sharp = gl.getExtension('EXT_texture_filter_anisotropic')
+function press(unit, n, by) {
+  const t = gl.createTexture(), f = gl.createFramebuffer()
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(n)), gl.RGBA8, n, n)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4)
+  for (const k of 'ST') gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_WRAP_' + k], gl.MIRRORED_REPEAT)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+  gl.viewport(0, 0, n, n); gl.useProgram(by.p); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.generateMipmap(gl.TEXTURE_2D)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f)
+}
+press(0, 2048, map); press(1, 512, fog)
+// ---- Estrellas: unas siguen los brazos y otras quedan al fondo.
+let seed = 5
+const r = (a = 1, b) => { seed = seed * 16807 % 2147483647; const v = seed / 2147483647; return b === undefined ? v * a : a + v * (b - a) }
+const bell = () => (r() + r() + r() - 1.5) / 1.5
+const FIELD = 2600, DISK = 9000, list = new Float32Array((FIELD + DISK) * 8)
+for (let i = 0; i < FIELD + DISK; i++) {
+  const back = i < FIELD
+  if (back) {
+    const big = r() > .975
+    list.set([r(), r(), r(.2, 1), r(), r(), big ? r(.7, 1) : r(.2, .85), big ? r(5, 9) : r(1.7, 3.2), 1], i * 8)
+  } else {
+    const d = Math.min(.98, .05 + Math.abs(bell()) * .5 + r(.32)), spread = r() > .3 ? bell() * .42 : r(6.28)
+    // Mismo ángulo que los brazos pintados: a + 2,75·ln(r) constante.
+    const a = -2.75 * Math.log(d) + (r() > .5 ? Math.PI : 0) + spread
+    list.set([Math.cos(a) * d, bell() * (.018 + .05 * Math.exp(-d * 9)), Math.sin(a) * d, r(), r(), r(.35, 1) * (1 - d * .4), r() > .98 ? r(3.8, 6) : r(1.6, 2.9), 0], i * 8)
+  }
+}
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, list, gl.STATIC_DRAW)
+for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16) }
+let time = 10, spin = .9, last = 0, queued = false
+const lean = [0, 0], goal = [0, 0]
+addEventListener('pointermove', e => { goal[0] = e.clientX / innerWidth - .5; goal[1] = .5 - e.clientY / innerHeight })
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.9e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; gl.viewport(0, 0, canvas.width, canvas.height); wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) { time += dt; spin += dt * o.giro / 100 * .035 }
+  for (const i of [0, 1]) lean[i] += (goal[i] - lean[i]) * (1 - Math.exp(-dt * 1.8))
+  const wide = canvas.width / canvas.height, [gold, arms, rose, space] = tones()
+  // Cámara: rolido fijo, inclinación a elección y un vaivén chico con el puntero.
+  const tip = -(1.5 - o.vista / 100 * 1.25) + lean[1] * .16, roll = -.38 + lean[0] * .07, yaw = lean[0] * .2
+  const [ct, st, cr, sr, cy, sy] = [Math.cos(tip), Math.sin(tip), Math.cos(roll), Math.sin(roll), Math.cos(yaw), Math.sin(yaw)]
+  // Por columnas: gira el rolido, después la inclinación y al final el rumbo.
+  const mul = (a, b) => { const m = []; for (let c = 0; c < 3; c++) for (let l = 0; l < 3; l++) m.push(a[l] * b[c * 3] + a[l + 3] * b[c * 3 + 1] + a[l + 6] * b[c * 3 + 2]); return m }
+  const view = mul(mul([cy, 0, -sy, 0, 1, 0, sy, 0, cy], [1, 0, 0, 0, ct, st, 0, -st, ct]), [cr, sr, 0, -sr, cr, 0, 0, 0, 1])
+  const at = [wide > 1 ? wide * .11 : 0, .015], grow = wide > 1 ? .74 : .74 * Math.max(.7, wide)
+  gl.disable(gl.BLEND); gl.useProgram(disk.p)
+  const both = q => {
+    gl.uniform2fv(q.u.at, at); gl.uniform2fv(q.u.lean, lean); gl.uniformMatrix3fv(q.u.view, false, view); gl.uniform1f(q.u.turn, spin)
+    gl.uniform1f(q.u.wide, wide); gl.uniform1f(q.u.grow, grow)
+    gl.uniform3fv(q.u.gold, gold); gl.uniform3fv(q.u.arms, arms); gl.uniform3fv(q.u.rose, rose)
+  }
+  both(disk); gl.uniform1i(disk.u.map, 0); gl.uniform1i(disk.u.mist, 1); gl.uniform3fv(disk.u.space, space); gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(point.p); both(point)
+  gl.uniform2f(point.u.size, canvas.width, canvas.height); gl.uniform1f(point.u.time, time); gl.uniform1f(point.u.dense, o.estrellas / 100)
+  gl.drawArrays(gl.POINTS, 0, FIELD + DISK)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+veil.on('tema', t => { accent = rgb(t.acento); wake() })
+addEventListener('resize', size); size()
+</script></html>

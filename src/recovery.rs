@@ -148,27 +148,57 @@ pub fn diagnostic(ui: &crate::Ui) -> String {
     text
 }
 pub fn copy(owner: HWND, text: &str) -> bool {
+    put(owner, text, &[])
+}
+/// Copia algo secreto: ni el historial de Windows, ni otro equipo, ni un programa que guarde lo
+/// copiado tienen que quedarse con él.
+pub fn copy_private(owner: HWND, text: &str) -> bool {
+    const KEEP_OUT: [&str; 3] = [
+        "ExcludeClipboardContentFromMonitorProcessing",
+        "CanIncludeInClipboardHistory",
+        "CanUploadToCloudClipboard",
+    ];
+    put(owner, text, &KEEP_OUT)
+}
+unsafe fn block<T: Copy>(data: &[T]) -> HGLOBAL {
+    let mem = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of_val(data));
+    if mem.is_null() {
+        return mem;
+    }
+    let p = GlobalLock(mem);
+    if p.is_null() {
+        GlobalFree(mem);
+        return std::ptr::null_mut();
+    }
+    std::ptr::copy_nonoverlapping(data.as_ptr(), p.cast(), data.len());
+    GlobalUnlock(mem);
+    mem
+}
+/// `marks` son formatos con un cero adentro.
+fn put(owner: HWND, text: &str, marks: &[&str]) -> bool {
     if crate::paths::tame() {
         return true;
     }
-    let data = wide(text);
     unsafe {
-        let mem = GlobalAlloc(GMEM_MOVEABLE, data.len() * 2);
+        let mem = block(&wide(text));
         if mem.is_null() {
             return false;
         }
-        let p = GlobalLock(mem);
-        if p.is_null() {
-            GlobalFree(mem);
-            return false;
-        }
-        std::ptr::copy_nonoverlapping(data.as_ptr(), p.cast(), data.len());
-        GlobalUnlock(mem);
         if OpenClipboard(owner) == 0 {
             GlobalFree(mem);
             return false;
         }
-        let ok = EmptyClipboard() != 0 && !SetClipboardData(13, mem).is_null();
+        let mut ok = EmptyClipboard() != 0;
+        // Las marcas van antes que el texto: si una no entra, no se copia nada.
+        for name in marks {
+            let zero = block(&[0u32]);
+            let format = RegisterClipboardFormatW(wide(name).as_ptr());
+            if zero.is_null() || format == 0 || SetClipboardData(format, zero).is_null() {
+                GlobalFree(zero);
+                ok = false
+            }
+        }
+        ok = ok && !SetClipboardData(13, mem).is_null();
         CloseClipboard();
         if !ok {
             GlobalFree(mem);

@@ -1,5 +1,68 @@
 use super::*;
 impl Painter<'_> {
+    pub(super) fn processes(&mut self) {
+        let (b, t) = (self.b, self.t);
+        self.icon(
+            [426, 9, 36, 32],
+            "\u{e72c}",
+            tr!("Actualizar"),
+            Action::Page(Page::Processes),
+            false,
+        );
+        let count = self.p.processes.len();
+        let title = say!("Sin ventana · {count}", "No main window · {count}");
+        b.text(&title, [22, 51, 266, 30], 13, t.muted, true, false);
+        b.text("PID", [288, 51, 80, 30], 12, t.muted, true, true);
+        b.text(tr!("Memoria"), [375, 51, 118, 30], 12, t.muted, true, true);
+        self.begin_list(86, 360, count as i32 * 36);
+        if count == 0 {
+            b.text(&self.p.status, [20, 210, 478, 42], 14, t.muted, false, true);
+        }
+        for (i, row) in self.p.processes.iter().enumerate() {
+            let y = 86 + i as i32 * 36 - self.p.scroll;
+            if !(51..446).contains(&y) {
+                continue;
+            }
+            if i % 2 == 0 {
+                b.rect(16, y, 484, 35, t.inner.min(8), self.surface);
+            }
+            let amount = row.memory.map_or_else(
+                || "—".into(),
+                |bytes| format!("{} MiB", bytes.div_ceil(1 << 20)),
+            );
+            b.text(&row.name, [24, y, 257, 36], 13, t.fg, false, false);
+            b.text(
+                &row.pid.to_string(),
+                [288, y, 80, 36],
+                12,
+                t.muted,
+                false,
+                true,
+            );
+            b.text(&amount, [375, y, 118, 36], 13, t.accent, true, true);
+        }
+        self.end_list();
+        self.icon(
+            [18, 454, 40, 36],
+            "\u{e70e}",
+            tr!("Anterior"),
+            Action::Scroll(-5),
+            false,
+        );
+        self.button(
+            [66, 454, 386, 36],
+            tr!("Administrador de tareas"),
+            Action::System(Cmd::TaskManager),
+            false,
+        );
+        self.icon(
+            [460, 454, 40, 36],
+            "\u{e70d}",
+            tr!("Siguiente"),
+            Action::Scroll(5),
+            false,
+        );
+    }
     pub(super) fn tray(&mut self, c: &Config) {
         let (b, t) = (self.b, self.t);
         let changed = self.p.compat.trouble[1];
@@ -38,7 +101,7 @@ impl Painter<'_> {
                 (tr!("Red e Internet"), Action::Page(Page::Network)),
                 (tr!("Volumen y energía"), Action::Page(Page::Controls)),
                 ("Bluetooth", settings("bluetooth")),
-                ("USB", settings("usb")),
+                (tr!("Expulsar USB"), Action::Eject),
                 (tr!("Seguridad"), settings("windowsdefender")),
                 (tr!("Notificaciones"), settings("notifications")),
             ]

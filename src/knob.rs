@@ -52,6 +52,9 @@ knobs! {
     DotSize "Indicadores" "dot_size" 2. 8. 1. dot_size i32;
     Opacity "Opacidad" "opacity" 0.55 1. 0.01 opacity f32;
     Tint "Tinte del cristal" "tint" 0.5 0.95 0.01 tint f32;
+    Shine "Brillo del cristal" "shine" 0. 1. 0.05 shine f32;
+    Saturation "Saturación" "saturation" 1. 2. 0.05 saturation f32;
+    IconScale "Tamaño dentro de la placa" "icon_scale" 0.5 0.9 0.02 icon_scale f32;
     Border "Grosor del borde" "border" 0. 4. 0.5 border f32;
     BorderAlpha "Intensidad del borde" "border_alpha" 0. 1. 0.02 border_alpha f32;
     Shadow "Sombra" "shadow" 0. 1. 0.05 shadow f32;
@@ -98,7 +101,7 @@ pub fn sizes() -> impl Iterator<Item = Knob> {
         .chain(EDGE)
         .chain(SCALE)
         .chain(LAUNCHER)
-        .chain([Tint])
+        .chain([Tint, Shine, Saturation, IconScale])
 }
 pub fn all() -> impl Iterator<Item = Knob> {
     ALL.iter().copied()
@@ -133,6 +136,9 @@ impl Knob {
             self,
             Opacity
                 | Tint
+                | Shine
+                | Saturation
+                | IconScale
                 | BorderAlpha
                 | Shadow
                 | TextScale

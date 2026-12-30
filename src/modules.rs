@@ -18,15 +18,20 @@ pub enum Module {
     Sound,
     Battery,
     Load,
+    Usb,
+    Processes,
+    Weather,
     Tray,
     Settings,
     Rule,
     Space,
     Text,
+    /// El próximo evento del calendario.
+    Event,
 }
 use Module::*;
 /// Identificador del archivo, nombre visible, símbolo y zona de fábrica.
-const TABLE: [(Module, &str, &str, &str, usize); 18] = [
+const TABLE: [(Module, &str, &str, &str, usize); 22] = [
     (Start, "inicio", "Inicio", "\u{e80f}", 0),
     (Search, "buscar", "Buscar", "\u{e721}", 0),
     (System, "sistema", "Sistema", "\u{e7f4}", 0),
@@ -40,11 +45,15 @@ const TABLE: [(Module, &str, &str, &str, usize); 18] = [
     (Sound, "sonido", "Sonido", "\u{e767}", 2),
     (Battery, "bateria", "Batería", "\u{e83f}", 2),
     (Load, "recursos", "CPU y memoria", "\u{e950}", 2),
+    (Usb, "usb", "Expulsar USB", "\u{e88e}", 2),
+    (Processes, "procesos", "Procesos", "\u{e9d9}", 2),
+    (Weather, "clima", "Clima", "\u{e706}", 2),
     (Tray, "bandeja", "Bandeja", "\u{e70e}", 2),
     (Settings, "ajustes", "Ajustes", "\u{e713}", 2),
     (Rule, "separador", "Separador", "\u{e784}", 2),
     (Space, "espacio", "Espacio", "\u{e75d}", 2),
     (Text, "texto", "Texto fijo", "\u{e8c1}", 0),
+    (Event, "evento", "Próximo evento", "\u{e787}", 1),
 ];
 pub fn all() -> impl Iterator<Item = Module> {
     TABLE.into_iter().map(|r| r.0)
@@ -71,13 +80,14 @@ impl Module {
     }
     /// Admite elegir entre icono, texto o ambos.
     pub fn looks(self) -> bool {
-        matches!(self, Network | Sound | Battery | Load)
+        matches!(self, Network | Sound | Battery | Load | Weather)
     }
     /// Turno para pasar al mínimo y turno para salir. Ajustes y reloj no salen nunca.
     fn turns(self) -> (u8, Option<u8>) {
         match self {
             Title => (0, Some(20)),
             Language => (1, Some(21)),
+            Event => (1, Some(20)),
             Music => (2, Some(22)),
             Clock => (3, None),
             Battery => (4, Some(23)),
@@ -86,6 +96,9 @@ impl Module {
             Rule => (7, Some(12)),
             Load => (8, Some(13)),
             Zone => (9, Some(14)),
+            Weather => (9, Some(15)),
+            Usb => (30, Some(24)),
+            Processes => (30, Some(25)),
             Windows => (30, Some(40)),
             System => (31, Some(32)),
             Search => (31, Some(33)),
@@ -101,7 +114,9 @@ pub type Lists = [Vec<String>; 3];
 fn factory(zone: usize) -> Vec<String> {
     TABLE
         .into_iter()
-        .filter(|r| r.4 == zone && !matches!(r.0, Zone | Load | Rule | Space | Text))
+        .filter(|r| {
+            r.4 == zone && !matches!(r.0, Zone | Load | Weather | Rule | Space | Text | Event)
+        })
         .map(|r| r.1.to_owned())
         .collect()
 }
@@ -148,6 +163,20 @@ pub fn lists(c: &Config, screen: &str) -> Lists {
             c.bar_right.clone(),
         ],
     }
+}
+/// Alguna barra, la general o la de un monitor, lleva este módulo.
+pub fn uses(c: &Config, m: Module) -> bool {
+    let general = [&c.bar_left, &c.bar_center, &c.bar_right];
+    let own = c
+        .screens
+        .iter()
+        .flat_map(|s| [&s.left, &s.center, &s.right]);
+    c.bar
+        && general
+            .into_iter()
+            .chain(own)
+            .flatten()
+            .any(|id| id == m.id())
 }
 /// Guarda en el monitor si tiene listas propias; si no, en las generales.
 pub fn store(c: &mut Config, screen: &str, [left, center, right]: Lists) {
@@ -206,8 +235,28 @@ struct Fit<'a> {
     width: i32,
     margin: i32,
     gap: i32,
+    /// Hueco para la isla en el eje, y el primero del centro que queda a su derecha.
+    hole: i32,
+    split: usize,
 }
 impl Fit<'_> {
+    /// Reparte el centro a los dos lados del hueco sin cambiar el orden: la primera mitad a la
+    /// izquierda. Cuenta también los que ahora no se ven, así nadie salta de lado cuando empieza o
+    /// termina la música.
+    fn divide(&mut self) {
+        let own = (0..self.wants.len()).filter(|&i| self.wants[i].zone == 1);
+        let own: Vec<usize> = own.collect();
+        let half = own.get(own.len().div_ceil(2));
+        self.split = half.copied().unwrap_or(self.wants.len())
+    }
+    /// Lo que ocupa el centro a cada lado del hueco.
+    fn sides(&self) -> [i32; 2] {
+        let mut out = [0; 2];
+        for (i, w) in self.zone(1) {
+            out[usize::from(i >= self.split)] += w
+        }
+        out
+    }
     fn zone(&self, zone: usize) -> impl DoubleEndedIterator<Item = (usize, i32)> + '_ {
         self.wants
             .iter()
@@ -227,6 +276,11 @@ impl Fit<'_> {
         })
     }
     fn middle(&self) -> Option<(i32, i32)> {
+        if self.hole > 0 {
+            let [left, right] = self.sides();
+            let from = (self.width - self.hole) / 2;
+            return Some((from - left, from + self.hole + right));
+        }
         let total = self.total(1);
         if total == 0 {
             return None;
@@ -261,6 +315,8 @@ impl Fit<'_> {
         match self.wants[i].zone {
             0 => l,
             2 => r,
+            // Con el hueco en el eje cada lado se arregla solo.
+            _ if self.hole > 0 => [l, r][usize::from(i >= self.split)],
             _ => match self.anchor() {
                 Some(a) if a == i => 2 * l.max(r),
                 Some(a) => {
@@ -287,17 +343,40 @@ impl Fit<'_> {
             place(1, from)
         }
         place(2, self.width - self.margin - self.total(2));
+        if self.hole > 0 {
+            let right = (0..out.len()).filter(|&i| self.wants[i].zone == 1 && i >= self.split);
+            for i in right {
+                if let Some(spot) = &mut out[i] {
+                    spot.0 += self.hole
+                }
+            }
+        }
         out
     }
 }
-/// Reparte el ancho. `snap` lleva un ancho al mayor que ese módulo sabe dibujar sin pasarse.
+/// Reparte el ancho, dejando libre en el medio lo que ocupa la isla. En una pantalla donde no
+/// entra ni lo indispensable a los lados, la barra gana y no hay hueco.
 pub fn arrange(
     wants: &[Want],
     width: i32,
     margin: i32,
     gap: i32,
+    hole: i32,
     snap: &dyn Fn(usize, i32) -> i32,
 ) -> Vec<Spot> {
+    share(wants, width, margin, gap, hole, snap)
+        .or_else(|| share(wants, width, margin, gap, 0, snap))
+        .unwrap_or_default()
+}
+/// `snap` lleva un ancho al mayor que ese módulo sabe dibujar sin pasarse.
+fn share(
+    wants: &[Want],
+    width: i32,
+    margin: i32,
+    gap: i32,
+    hole: i32,
+    snap: &dyn Fn(usize, i32) -> i32,
+) -> Option<Vec<Spot>> {
     let mut fit = Fit {
         wants,
         size: wants
@@ -307,7 +386,10 @@ pub fn arrange(
         width,
         margin,
         gap,
+        hole,
+        split: 0,
     };
+    fit.divide();
     let mut steps: Vec<(u8, usize, bool)> = vec![];
     for (i, w) in wants.iter().enumerate().filter(|(_, w)| w.ideal > 0) {
         let (shrink, remove) = w.module.turns();
@@ -349,7 +431,7 @@ pub fn arrange(
             fit.size[i] = old
         }
     }
-    fit.spots()
+    (hole == 0 || fit.fits()).then(|| fit.spots())
 }
 /// Posición intermedia entre dos repartos. No cambia el orden, así que nada se pisa.
 /// Un módulo que solo está en el segundo crece desde el hueco donde va a quedar.
@@ -415,7 +497,7 @@ fn identifiers() {
     assert_eq!(lists[1], ["musica", "ventanas", "reloj"]);
     assert_eq!(
         lists[2],
-        ["idioma", "red", "sonido", "bateria", "bandeja", "ajustes"]
+        ["idioma", "red", "sonido", "bateria", "usb", "procesos", "bandeja", "ajustes"]
     );
     let mut changed = lists.clone();
     flip(&mut changed, Sound);
@@ -448,7 +530,7 @@ fn sharing_the_width() {
     ];
     let free = |_: usize, w: i32| w;
     for width in [320, 480, 640, 900, 1280, 3840] {
-        let spots = arrange(&wants, width, 6, 8, &free);
+        let spots = arrange(&wants, width, 6, 8, 0, &free);
         // Ajustes y reloj siguen a cualquier ancho.
         assert!(spots[3].is_some() && spots[5].is_some(), "{width}");
         let axis = spots[2].or(spots[3]).unwrap();
@@ -461,7 +543,28 @@ fn sharing_the_width() {
         assert!(spots[1].is_some() || spots[0].is_none(), "{width}");
         assert!(spots[2].is_some() || spots[1].is_none(), "{width}");
     }
-    let wide = arrange(&wants, 3840, 6, 8, &free);
+    // Con la isla en el medio nadie entra en su hueco, y el centro queda a los dos lados.
+    for width in [320, 900, 1280, 1920, 3840] {
+        let hole = 260;
+        let spots = arrange(&wants, width, 6, 8, hole, &free);
+        assert!(spots[3].is_some() && spots[5].is_some(), "{width}");
+        let mut row: Vec<_> = spots.iter().flatten().collect();
+        row.sort();
+        assert!(row.windows(2).all(|v| v[0].0 + v[0].1 <= v[1].0), "{width}");
+        if width >= 900 {
+            let [from, to] = [(width - hole) / 2, (width + hole) / 2];
+            assert!(
+                row.iter().all(|(x, w)| x + w <= from || *x >= to),
+                "{width}"
+            );
+            let clock = spots[3].unwrap();
+            assert!(
+                clock.0 >= to && spots[2].is_none_or(|v| v.0 + v.1 <= from),
+                "{width}"
+            )
+        }
+    }
+    let wide = arrange(&wants, 3840, 6, 8, 0, &free);
     assert!(wide
         .iter()
         .zip(&wants)
@@ -471,8 +574,8 @@ fn sharing_the_width() {
         let mut quiet = wants;
         quiet[1].ideal = 0;
         let (from, to) = (
-            arrange(&quiet, width, 6, 8, &free),
-            arrange(&wants, width, 6, 8, &free),
+            arrange(&quiet, width, 6, 8, 0, &free),
+            arrange(&wants, width, 6, 8, 0, &free),
         );
         assert!(from[1].is_none() && to[1].is_some());
         for step in 0..=10 {

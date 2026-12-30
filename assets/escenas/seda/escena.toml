@@ -1,0 +1,46 @@
+format = 1
+id = "seda"
+name = "Seda"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse", "theme"]
+fps = 60
+
+[[option]]
+id = "color"
+label = "Color"
+kind = "choice"
+value = "vino"
+items = [
+    { value = "vino", label = "Vino" },
+    { value = "perla", label = "Perla" },
+    { value = "noche", label = "Noche" },
+    { value = "jade", label = "Verde jade" },
+    { value = "champan", label = "Champán" },
+    { value = "tema", label = "Tema" },
+]
+
+[[option]]
+id = "ritmo"
+label = "Ritmo"
+kind = "range"
+max = 100
+step = 5
+value = 35
+
+[[option]]
+id = "pliegues"
+label = "Pliegues"
+kind = "range"
+min = 10
+max = 100
+step = 5
+value = 50
+
+[[option]]
+id = "brillo"
+label = "Brillo"
+kind = "range"
+max = 100
+step = 5
+value = 60

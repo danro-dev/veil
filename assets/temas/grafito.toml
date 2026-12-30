@@ -7,6 +7,7 @@ background = "#17181a"
 text = "#f2f2f0"
 accent = "#d6d3cc"
 alert = "#ff9a8f"
+second = "#a9b0ba"
 
 [shape]
 radius = 14
@@ -17,3 +18,13 @@ border_alpha = 0.18
 shadow = 0.3
 glass = true
 tint = 0.66
+material = "frost"
+shine = 0.45
+saturation = 1.0
+
+[icons]
+style = "mono"
+shape = "squircle"
+color = "icon"
+scale = 0.74
+signs = false

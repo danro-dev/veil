@@ -1,0 +1,47 @@
+format = 1
+id = "ascii"
+name = "Velo de letras"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse", "theme", "spectrum"]
+fps = 30
+
+[[option]]
+id = "color"
+label = "Color"
+kind = "choice"
+value = "marfil"
+items = [
+    { value = "marfil", label = "Marfil" },
+    { value = "fosforo", label = "Fósforo" },
+    { value = "ambar", label = "Ámbar" },
+    { value = "hielo", label = "Hielo" },
+    { value = "rosa", label = "Rosa" },
+    { value = "tema", label = "Tema" },
+]
+
+[[option]]
+id = "letras"
+label = "Caracteres"
+kind = "choice"
+value = "clasico"
+items = [
+    { value = "clasico", label = "Clásicos" },
+    { value = "puntos", label = "Puntos" },
+    { value = "binario", label = "Ceros y unos" },
+    { value = "veil", label = "La palabra VEIL" },
+]
+
+[[option]]
+id = "detalle"
+label = "Detalle"
+kind = "range"
+max = 100
+step = 10
+value = 70
+
+[[option]]
+id = "ritmo"
+label = "Moverse con la música"
+kind = "toggle"
+value = true

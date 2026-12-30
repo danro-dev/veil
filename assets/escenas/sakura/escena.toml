@@ -1,0 +1,47 @@
+format = 1
+id = "sakura"
+name = "Cerezo en flor"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse"]
+fps = 30
+
+[[option]]
+id = "cielo"
+label = "Cielo"
+kind = "choice"
+value = "hora"
+items = [
+    { value = "hora", label = "Según la hora" },
+    { value = "amanecer", label = "Amanecer" },
+    { value = "dia", label = "Día" },
+    { value = "atardecer", label = "Atardecer" },
+    { value = "noche", label = "Noche" },
+]
+
+[[option]]
+id = "flor"
+label = "Flores"
+kind = "choice"
+value = "rosa"
+items = [
+    { value = "rosa", label = "Rosa" },
+    { value = "blanca", label = "Blanca" },
+    { value = "intensa", label = "Intensa" },
+]
+
+[[option]]
+id = "petalos"
+label = "Pétalos"
+kind = "range"
+max = 100
+step = 5
+value = 45
+
+[[option]]
+id = "viento"
+label = "Viento"
+kind = "range"
+max = 100
+step = 5
+value = 35

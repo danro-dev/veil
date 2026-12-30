@@ -1,23 +1,46 @@
 //! Widgets del escritorio: qué hay, dónde va cada uno y qué se elige de él. Las ventanas están en
 //! `desk/live.rs`. Se dibujan con `Canvas`: ninguno abre un navegador, salvo la escena.
+pub mod art;
+mod bin;
+mod buttons;
 mod calendar;
+mod climate;
 mod clock;
+mod cooker;
 mod count;
+pub mod craft;
+mod deck;
 mod edit;
+mod gauges;
 pub mod grid;
+mod habits;
+mod kept;
 mod links;
 mod live;
 pub mod load;
+mod lunar;
 mod music;
 mod notes;
 mod orders;
+mod ornament;
+mod pet;
 mod photos;
+mod plans;
 mod power;
+mod quote;
 mod scenery;
 mod sheet;
+#[cfg(debug_assertions)]
+mod show;
 mod system;
 mod tasks;
-mod text;
+pub mod text;
+pub mod thumbs;
+mod volume;
+mod watch;
+mod world;
+/// Letras que entran en una nota.
+pub use text::LIMIT as NOTE;
 
 use crate::{
     draw::{Cache, Canvas},
@@ -35,15 +58,15 @@ use std::{
 use toml::Value;
 use windows_sys::Win32::Foundation::SYSTEMTIME;
 
-pub use clock::{fit, long_date, short_date};
+pub use clock::{day_name, fit, long_date, month_name, short_date};
 pub use count::{Count, Dial, Turn};
 #[cfg(debug_assertions)]
 pub use live::under;
 pub use live::{Desk, SAVE, TICK};
-#[cfg(debug_assertions)]
 pub use notes::folder as notes_folder;
 pub use notes::list as notes;
 pub use sheet::{fresh as fresh_note, usual as usual_note, Sheet};
+pub use text::{line_of, Go, Text};
 
 pub type Values = BTreeMap<String, Value>;
 type Area = [i32; 4];
@@ -170,18 +193,108 @@ pub struct Kind {
     pub about: &'static str,
     /// En celdas, de menor a mayor. Vacío: el que se quiera.
     pub sizes: &'static [[i32; 2]],
+    /// En qué estante de la galería va.
+    pub group: Group,
     options: fn() -> Vec<Opt>,
     make: fn(&Spot) -> Box<dyn Widget>,
+    /// Diseños que son un objeto entero: no llevan placa de cristal detrás.
+    objects: &'static [&'static str],
+    /// Con qué opciones se agrega uno nuevo. Los que ya estaban siguen como estaban.
+    fresh: &'static [(&'static str, &'static str)],
 }
-pub static KINDS: [Kind; 11] = [
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Time,
+    Day,
+    Machine,
+    Joy,
+}
+impl Group {
+    pub const ALL: [Self; 4] = [Self::Time, Self::Day, Self::Machine, Self::Joy];
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Time => tr!("Tiempo"),
+            Self::Day => tr!("El día"),
+            Self::Machine => tr!("El equipo"),
+            Self::Joy => tr!("Por gusto"),
+        }
+    }
+    pub fn kinds(self) -> Vec<&'static Kind> {
+        KINDS.iter().filter(|k| k.group == self).collect()
+    }
+}
+/// Si con estas opciones es un objeto y no una placa.
+pub fn object(kind: &str, values: &Values) -> bool {
+    let text = |id: &str| values.get(id).and_then(Value::as_str).unwrap_or("");
+    // Un temporizador no tiene hojas que arrancar.
+    let fits = kind != "count" || text("mode") == "date";
+    fits && find(kind).is_some_and(|k| k.objects.contains(&text("design")))
+}
+/// Por qué una opción no cambia nada con lo que hay elegido. Se muestra apagada, con el motivo.
+pub fn idle(kind: &str, id: &str, values: &Values) -> Option<&'static str> {
+    let text = |id: &str| values.get(id).and_then(Value::as_str).unwrap_or("");
+    let design = text("design");
+    let other = Some(tr!("El diseño elegido no lo usa"));
+    match (kind, id) {
+        (_, "back") if object(kind, values) => other,
+        ("clock", "stuff") if !matches!(design, "dial" | "flap" | "lcd" | "nixie") => other,
+        ("clock", "face") if !matches!(design, "dial" | "lcd") => other,
+        ("clock", "sweep") if design != "dial" => other,
+        ("clock", "seconds") if matches!(design, "words" | "nixie" | "huge" | "stack") => other,
+        ("music", "stuff") if !matches!(design, "vinyl" | "tape") => other,
+        ("system", "stuff") if design != "gauges" => other,
+        ("notes", "color") if design == "flat" => other,
+        ("tasks", "color") if design == "flat" => other,
+        ("photos", "stuff") if design != "frame" => other,
+        ("quote", "color") if design == "flat" => other,
+        ("count", "design") if text("mode") != "date" => Some(tr!("Solo con una fecha")),
+        ("count", "minutes") if text("mode") != "timer" => Some(tr!("Solo en el temporizador")),
+        ("count", "work" | "rest") if text("mode") != "pomodoro" => {
+            Some(tr!("Solo en el pomodoro"))
+        }
+        ("count", "date") if text("mode") != "date" => Some(tr!("Solo con una fecha")),
+        ("count", "sound") if text("mode") == "date" => Some(tr!("Una fecha no suena")),
+        _ => None,
+    }
+}
+/// Un widget nuevo, con el diseño con que se lo ofrece.
+pub fn offered(kind: &str) -> Spot {
+    let mut spot = sample(kind);
+    let list = options(kind);
+    for (id, v) in find(kind).map_or(&[][..], |k| k.fresh) {
+        if let Some(o) = list.iter().find(|o| o.id == *id) {
+            spot.put(o, &(*v).into())
+        }
+    }
+    spot
+}
+/// De qué está hecho el cuerpo. De fábrica, lo que mejor le queda a cada diseño.
+fn stuff() -> Opt {
+    choice(
+        "stuff",
+        tr!("Material"),
+        &[
+            ("auto", tr!("Del diseño")),
+            ("matte", tr!("Esmalte")),
+            ("steel", tr!("Acero")),
+            ("walnut", tr!("Nogal")),
+            ("oak", tr!("Roble")),
+            ("tint", tr!("Acento")),
+        ],
+    )
+}
+pub static KINDS: [Kind; 23] = [
     Kind {
         id: "clock",
         name: "Reloj",
         icon: "\u{e823}",
-        about: "Cuatro diseños y otra zona horaria",
+        about: "De agujas, de fichas, de cristal líquido o de válvulas",
         sizes: &[[1, 1], [2, 1], [4, 2]],
+        group: Group::Time,
         options: clock::options,
-        make: |_| Box::new(clock::Clock),
+        make: |_| Box::<clock::Clock>::default(),
+        objects: &["dial", "flap", "lcd", "nixie"],
+        fresh: &[("design", "dial")],
     },
     Kind {
         id: "calendar",
@@ -189,26 +302,35 @@ pub static KINDS: [Kind; 11] = [
         icon: "\u{e787}",
         about: "El mes, con hoy marcado",
         sizes: &[[2, 2]],
+        group: Group::Time,
         options: calendar::options,
         make: |_| Box::<calendar::Calendar>::default(),
+        objects: &[],
+        fresh: &[],
     },
     Kind {
         id: "music",
         name: "Música",
         icon: "\u{e8d6}",
-        about: "Lo que suena, con sus controles",
+        about: "Un tocadiscos, un casete o una tapa grande",
         sizes: &[[2, 1], [2, 2], [4, 1]],
-        options: Vec::new,
-        make: |_| Box::new(music::Music),
+        group: Group::Joy,
+        options: music::options,
+        make: |_| Box::<music::Music>::default(),
+        objects: &["vinyl", "tape", "cover"],
+        fresh: &[("design", "vinyl")],
     },
     Kind {
         id: "system",
         name: "Sistema",
         icon: "\u{e9d9}",
         about: "Procesador, memoria, disco y red",
-        sizes: &[[2, 1], [2, 2]],
-        options: Vec::new,
-        make: |_| Box::new(system::Load),
+        sizes: &[[2, 1], [2, 2], [4, 2]],
+        group: Group::Machine,
+        options: system::options,
+        make: |_| Box::<system::Load>::default(),
+        objects: &["gauges", "rings"],
+        fresh: &[("design", "gauges")],
     },
     Kind {
         id: "battery",
@@ -216,26 +338,35 @@ pub static KINDS: [Kind; 11] = [
         icon: "\u{e83f}",
         about: "Carga y tiempo que queda",
         sizes: &[[1, 1], [2, 1]],
-        options: Vec::new,
-        make: |_| Box::new(power::Battery),
+        group: Group::Machine,
+        options: power::options,
+        make: |_| Box::<power::Battery>::default(),
+        objects: &["cell"],
+        fresh: &[("design", "cell")],
     },
     Kind {
         id: "notes",
         name: "Notas",
         icon: "\u{e70b}",
-        about: "Texto simple, en un archivo tuyo",
+        about: "Un papel de color o un cuaderno, en un archivo tuyo",
         sizes: &[[2, 2], [4, 2]],
+        group: Group::Day,
         options: notes::options,
         make: |s| Box::new(notes::Notes::open(notes::path(s))),
+        objects: &["sticky", "book"],
+        fresh: &[("design", "sticky")],
     },
     Kind {
         id: "tasks",
         name: "Tareas",
         icon: "\u{e9d5}",
-        about: "Una lista para marcar y ordenar",
+        about: "Una libreta para marcar y ordenar",
         sizes: &[[2, 2], [2, 4]],
+        group: Group::Day,
         options: tasks::options,
         make: |s| Box::new(tasks::Tasks::open(notes::path(s))),
+        objects: &["pad"],
+        fresh: &[("design", "pad")],
     },
     Kind {
         id: "links",
@@ -243,26 +374,35 @@ pub static KINDS: [Kind; 11] = [
         icon: "\u{e71b}",
         about: "Aplicaciones, archivos y carpetas",
         sizes: &[[2, 1], [4, 1]],
+        group: Group::Machine,
         options: links::options,
         make: |_| Box::new(links::Links),
+        objects: &[],
+        fresh: &[],
     },
     Kind {
         id: "photos",
         name: "Fotos",
         icon: "\u{eb9f}",
-        about: "Las de una carpeta, de a una",
+        about: "Las de una carpeta, enmarcadas o en una pila",
         sizes: &[[2, 2], [4, 2]],
+        group: Group::Joy,
         options: photos::options,
         make: |_| Box::<photos::Photos>::default(),
+        objects: &["polaroid", "frame", "stack"],
+        fresh: &[("design", "polaroid")],
     },
     Kind {
         id: "count",
         name: "Cuenta atrás",
         icon: "\u{e916}",
-        about: "Temporizador, pomodoro o una fecha",
+        about: "Un temporizador, o los días hasta una fecha",
         sizes: &[[2, 1]],
+        group: Group::Time,
         options: count::options,
         make: |_| Box::<count::Count>::default(),
+        objects: &["sheet"],
+        fresh: &[("design", "sheet")],
     },
     Kind {
         id: "scene",
@@ -270,8 +410,155 @@ pub static KINDS: [Kind; 11] = [
         icon: "\u{e8b2}",
         about: "Una escena de Fondos en un recuadro",
         sizes: &[],
+        group: Group::Joy,
         options: scenery::options,
         make: |_| Box::new(scenery::Scenery),
+        objects: &[],
+        fresh: &[],
+    },
+    Kind {
+        id: "weather",
+        name: "Clima",
+        icon: "\u{e706}",
+        about: "El cielo de tu ciudad, las horas y la semana",
+        sizes: &[[2, 1], [2, 2], [4, 2]],
+        group: Group::Day,
+        options: climate::options,
+        make: |_| Box::<climate::Climate>::default(),
+        objects: &["window"],
+        fresh: &[],
+    },
+    Kind {
+        id: "agenda",
+        name: "Agenda",
+        icon: "\u{e8bf}",
+        about: "Lo próximo de tus calendarios",
+        sizes: &[[2, 2], [4, 2], [2, 4]],
+        group: Group::Day,
+        options: plans::options,
+        make: |_| Box::<plans::Plans>::default(),
+        objects: &["paper"],
+        fresh: &[],
+    },
+    Kind {
+        id: "world",
+        name: "Relojes del mundo",
+        icon: "\u{e774}",
+        about: "La hora en otras ciudades",
+        sizes: &[[2, 1], [4, 1], [4, 2]],
+        group: Group::Time,
+        options: world::options,
+        make: |_| Box::<world::World>::default(),
+        objects: &["wall"],
+        fresh: &[],
+    },
+    Kind {
+        id: "moon",
+        name: "Luna",
+        icon: "\u{e708}",
+        about: "La fase de esta noche y las que vienen",
+        sizes: &[[1, 1], [2, 2], [4, 2]],
+        group: Group::Time,
+        options: lunar::options,
+        make: |_| Box::<lunar::Lunar>::default(),
+        objects: &["sky"],
+        fresh: &[],
+    },
+    Kind {
+        id: "habits",
+        name: "Hábito",
+        icon: "\u{e73e}",
+        about: "Un cuadrito por día y tu racha",
+        sizes: &[[2, 1], [2, 2], [4, 2]],
+        group: Group::Day,
+        options: habits::options,
+        make: |s| Box::new(habits::Habits::open(habits::path(s))),
+        objects: &["board"],
+        fresh: &[],
+    },
+    Kind {
+        id: "pomodoro",
+        name: "Pomodoro",
+        icon: "\u{e823}",
+        about: "Un temporizador de cocina: girá la perilla",
+        sizes: &[[2, 2]],
+        group: Group::Time,
+        options: cooker::options,
+        make: |_| Box::<cooker::Cooker>::default(),
+        objects: &["cooker"],
+        fresh: &[],
+    },
+    Kind {
+        id: "quote",
+        name: "Frase del día",
+        icon: "\u{e8bd}",
+        about: "Una frase por día, de tu lista o de la nuestra",
+        sizes: &[[2, 1], [2, 2], [4, 1]],
+        group: Group::Joy,
+        options: quote::options,
+        make: |_| Box::<quote::Quote>::default(),
+        objects: &["card"],
+        fresh: &[],
+    },
+    Kind {
+        id: "pet",
+        name: "Mascota",
+        icon: "\u{eb68}",
+        about: "Un gatito o un conejo que duerme, camina y escucha música",
+        sizes: &[[2, 1], [2, 2], [4, 2]],
+        group: Group::Joy,
+        options: pet::options,
+        make: |_| Box::<pet::Pet>::default(),
+        objects: &[""],
+        fresh: &[],
+    },
+    Kind {
+        id: "buttons",
+        name: "Botones",
+        icon: "\u{e765}",
+        about: "Una botonera con las acciones que elijas",
+        sizes: &[[2, 1], [2, 2], [4, 1]],
+        group: Group::Machine,
+        options: buttons::options,
+        make: |_| Box::<buttons::Buttons>::default(),
+        objects: &["pad"],
+        fresh: &[],
+    },
+    Kind {
+        id: "volume",
+        name: "Volumen",
+        icon: "\u{e767}",
+        about: "Una perilla de verdad",
+        sizes: &[[1, 1], [2, 2]],
+        group: Group::Machine,
+        options: volume::options,
+        make: |_| Box::<volume::Volume>::default(),
+        objects: &["knob"],
+        fresh: &[],
+    },
+    Kind {
+        id: "bin",
+        name: "Papelera",
+        icon: "\u{e74d}",
+        about: "Cuánto hay y vaciarla, con aviso",
+        sizes: &[[1, 1], [2, 2]],
+        group: Group::Machine,
+        options: bin::options,
+        make: |_| Box::<bin::Bin>::default(),
+        objects: &[""],
+        fresh: &[],
+    },
+    Kind {
+        id: "ornament",
+        name: "Adorno",
+        icon: "\u{e734}",
+        about: "Cinta, flores, corazones o estrellas",
+        sizes: &[[1, 1], [2, 1], [4, 1]],
+        group: Group::Joy,
+        options: ornament::options,
+        make: |_| Box::<ornament::Ornament>::default(),
+        objects: &[""],
+        fresh: &[],
     },
 ];
 pub fn find(id: &str) -> Option<&'static Kind> {
@@ -283,8 +570,8 @@ pub fn options(kind: &str) -> Vec<Opt> {
         return vec![];
     };
     let mut out = (k.options)();
-    // Una foto y una escena ocupan todo su lugar.
-    if !matches!(kind, "photos" | "scene") {
+    // Una foto y una escena ocupan todo su lugar, y hay objetos que nunca llevan placa.
+    if !matches!(kind, "photos" | "scene") && k.objects != [""] {
         out.push(choice(
             "back",
             tr!("Fondo"),
@@ -363,6 +650,10 @@ fn accept(o: &Opt, v: &Value) -> Option<Value> {
             let id = v.as_str()?;
             (id.is_empty() || crate::scene::name(id)).then(|| id.into())
         }
+        "action" => {
+            let id = v.as_str()?;
+            (id.is_empty() || crate::catalog::action(id).is_some()).then(|| id.into())
+        }
         "links" => {
             let list = v.as_array()?;
             let kept = list.iter().filter_map(|v| v.as_str());
@@ -424,8 +715,75 @@ pub struct Data<'a> {
     pub calm: bool,
     /// Su escena está en marcha detrás.
     pub live: bool,
+    pub out: &'a Outside,
+}
+/// Lo que viene de otras partes de VEIL.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Outside {
+    pub weather: Option<crate::weather::Report>,
+    /// De cuándo es ese pronóstico, si no se pudo renovar.
+    pub stale: Option<i64>,
+    pub agenda: Vec<crate::agenda::Happening>,
+    /// Volumen general y si está callado.
+    pub volume: Option<(u8, bool)>,
+    /// Lo que hay en la Papelera: cuántas cosas y cuántos bytes.
+    pub bin: Option<(i64, i64)>,
+}
+impl Outside {
+    /// De mentira, para las vistas previas y las pruebas.
+    pub fn sample() -> Self {
+        let now = crate::ambient::unix();
+        let soon = (now / 3600 + 1) * 3600;
+        let event = |id: &str, title: &str, place: &str, at: i64, long: i64, color| {
+            crate::agenda::Happening {
+                id: id.into(),
+                title: title.into(),
+                place: place.into(),
+                start: at,
+                end: at + long,
+                color,
+                ..Default::default()
+            }
+        };
+        Self {
+            weather: Some(crate::weather::Report::sample(now)),
+            stale: None,
+            agenda: vec![
+                event("1", tr!("Café con Ana"), "", soon, 3600, 0xff4f_9cf0),
+                event("2", tr!("Dentista"), "", soon + 7200, 1800, 0xfff0_6a6a),
+                event(
+                    "3",
+                    tr!("Clase de cerámica"),
+                    tr!("Taller"),
+                    soon + 86_400,
+                    7200,
+                    0xff56_b98a,
+                ),
+                event(
+                    "4",
+                    tr!("Cumple de Leo"),
+                    "",
+                    soon + 3 * 86_400,
+                    0,
+                    0xffe7_a93c,
+                ),
+            ],
+            volume: Some((62, false)),
+            bin: Some((14, 38 << 20)),
+        }
+    }
 }
 impl Data<'_> {
+    /// Se puede mover algo: ni ahorro de energía ni animaciones apagadas.
+    pub fn moves(&self) -> bool {
+        !self.calm && crate::motion::allowed(self.c)
+    }
+    /// Milisegundos del día, para lo que gira parejo.
+    pub fn millis(&self) -> i64 {
+        let t = &self.now;
+        (i64::from(t.wHour) * 3600 + i64::from(t.wMinute) * 60 + i64::from(t.wSecond)) * 1000
+            + i64::from(t.wMilliseconds)
+    }
     pub fn text(&self, id: &str) -> &str {
         self.options.get(id).and_then(Value::as_str).unwrap_or("")
     }
@@ -464,6 +822,10 @@ pub enum Reply {
     Copy(String),
     Cut(String),
     Paste,
+    /// Algo que resuelve VEIL.
+    Run(Action),
+    /// Volumen general, de 0 a 1.
+    Level(f32),
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Touch {
@@ -524,6 +886,8 @@ pub trait Widget {
     fn ring(&mut self) -> Option<(String, bool)> {
         None
     }
+    /// Contenido de muestra, para la galería. No se guarda.
+    fn dress(&mut self) {}
     /// Llegó algo de un hilo. Devuelve si hay que dibujarlo.
     fn settle(&mut self) -> bool {
         false
@@ -630,7 +994,9 @@ mod tests {
         std::sync::LazyLock::new(|| (Config::factory(), Values::new(), VecDeque::new()));
     /// Datos vacíos, para llamar a un widget sin ventana.
     pub fn data() -> Data<'static> {
+        static OUT: std::sync::LazyLock<Outside> = std::sync::LazyLock::new(Outside::default);
         Data {
+            out: &OUT,
             c: &NONE.0,
             now: crate::system::now(),
             cells: [2, 2],

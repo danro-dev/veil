@@ -1,0 +1,37 @@
+format = 1
+name = "Líquido"
+author = "VEIL"
+
+[dark]
+background = "#0b0d12"
+text = "#fbfcff"
+accent = "#9ad4ff"
+alert = "#ffa39e"
+second = "#c9b8ff"
+
+[light]
+background = "#fbfcfe"
+text = "#10131a"
+accent = "#095196"
+alert = "#96202c"
+second = "#5a45b0"
+
+[shape]
+radius = 30
+panel_radius = 28
+border = 0.5
+border_color = "edge"
+border_alpha = 0.12
+shadow = 0.4
+glass = true
+tint = 0.58
+material = "liquid"
+shine = 0.8
+saturation = 1.9
+
+[icons]
+style = "glass"
+shape = "squircle"
+color = "icon"
+scale = 0.72
+signs = true

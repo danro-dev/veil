@@ -19,7 +19,7 @@ impl Sheet {
     }
     pub fn paint(&mut self, b: &Canvas, t: &Theme, c: &Config, area: Area, typing: bool) {
         self.area = area;
-        let (options, load) = Default::default();
+        let (options, load, out) = Default::default();
         let data = Data {
             c,
             now: crate::system::now(),
@@ -31,6 +31,7 @@ impl Sheet {
             typing,
             calm: false,
             live: false,
+            out: &out,
         };
         let mut paper = Paper {
             b,

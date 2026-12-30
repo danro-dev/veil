@@ -4,12 +4,12 @@
 
 <br><br>
 
-**Dock, barra, buscador, widgets y fondos animados, todo del mismo estilo.**<br>
-Un programa de 9 MB que va encima de Windows, sin reemplazarlo.
+**Dock, barra, una isla inteligente, un calendario de verdad, widgets y fondos vivos, todo del mismo estilo.**<br>
+Un solo programa de 16 MB que va encima de Windows, sin reemplazarlo.
 
 [English](README.md) · **Español**
 
-![Versión 1.1.0](https://img.shields.io/badge/versión-1.1.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Versión 1.2.0](https://img.shields.io/badge/versión-1.2.0-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11 de 64 bits](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-4b5bdc?style=flat-square&labelColor=241a55)
@@ -24,11 +24,11 @@ Un programa de 9 MB que va encima de Windows, sin reemplazarlo.
 
 ## Un clic y cambia todo
 
-Elegí un tema y se visten juntos el dock, la barra, los widgets y los paneles. Hay ocho de fábrica; los tuyos se guardan en un archivo y se comparten.
+Elegí un tema y se visten juntos el dock, la barra, los widgets, los paneles y **los iconos**. Hay veintiséis de fábrica: cristal líquido, atardeceres, pasteles, moños y pétalos, neón y negro puro. Hacé el tuyo color por color y compartilo en un archivo.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/capturas/temas-quieto.webp">
-  <img alt="El mismo escritorio pasa por los ocho temas de VEIL: Noche, Papel, Brasa, Lavanda, Bosque, Neón, Océano y Grafito" src="docs/capturas/temas.webp" width="100%">
+  <img alt="El mismo escritorio pasa por varios temas de VEIL, cada uno con sus iconos" src="docs/capturas/temas.webp" width="100%">
 </picture>
 
 ## Un dock que responde
@@ -40,6 +40,20 @@ Va en cualquiera de los cuatro bordes y se aparta si una ventana lo tapa. Muestr
   <img alt="El puntero recorre el dock y los iconos se agrandan a su paso" src="docs/capturas/dock.webp" width="100%">
 </picture>
 
+## Una isla que sabe qué está pasando
+
+Vive en el medio de la barra y crece cuando algo importa: una canción, un temporizador, tu próxima reunión, una automatización que terminó. Con un clic ves tu día, tus avisos, un estante para archivos y un asistente de IA.
+
+<img alt="La isla en reposo, con una canción, avisando una reunión y abierta en Ahora" src="docs/capturas/es/isla.webp" width="100%">
+
+Funciona con **n8n**, Make, Zapier, Home Assistant y todo lo que pueda mandar un pedido. [Cómo conectarlos](docs/GUIA.md#conexiones).
+
+## Un calendario que funciona de verdad
+
+Escribí «almuerzo con Sam el viernes a la 1» y queda. Tiene repeticiones, recordatorios, zonas horarias y vistas de mes, semana y lista. Podés suscribirte a Google, Outlook o iCloud con un enlace; tus eventos quedan en un archivo `.ics` en tu equipo.
+
+<img alt="El calendario en vista de mes, con eventos de varios colores" src="docs/capturas/es/calendario.webp" width="100%">
+
 ## Todo a mano
 
 <table>
@@ -48,7 +62,7 @@ Va en cualquiera de los cuatro bordes y se aparta si una ventana lo tapa. Muestr
     <td width="50%" valign="top"><a href="docs/capturas/es/claro.webp"><img alt="El panel Controles con Wi-Fi, Bluetooth, modo oscuro, volumen y brillo" src="docs/capturas/es/controles-detalle.webp"></a><br><b>Controles</b><br>Conectá tus auriculares, elegí por dónde suena y ajustá volumen, brillo y luz nocturna.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><a href="docs/capturas/es/escritorio.webp"><img alt="Widgets de reloj y tareas sobre el fondo" src="docs/capturas/es/widgets-detalle.webp"></a><br><b>Widgets</b><br>Reloj, tareas, calendario, notas, fotos y seis más. Se agregan con un clic y se acomodan arrastrando.</td>
+    <td width="50%" valign="top"><a href="docs/capturas/es/escritorio.webp"><img alt="Widgets de reloj y tareas sobre el fondo" src="docs/capturas/es/widgets-detalle.webp"></a><br><b>Widgets</b><br>Veintitrés, dibujados como objetos reales: un tocadiscos, un reloj de pared, uno de paletas, una ventana con el clima. Se agregan con un clic y se acomodan arrastrando.</td>
     <td width="50%" valign="top"><a href="docs/capturas/es/musica.webp"><img alt="El panel de música con portada, avance y volumen" src="docs/capturas/es/musica-detalle.webp"></a><br><b>Música</b><br>Lo que suena, con su portada y el volumen de cada aplicación.</td>
   </tr>
   <tr>
@@ -59,9 +73,9 @@ Va en cualquiera de los cuatro bordes y se aparta si una ventana lo tapa. Muestr
 
 ## Fondos que se mueven
 
-<img alt="Los ocho fondos animados: Aurora, Lluvia, Constelación, Profundidad, Ondas, Vinilo, Reloj y Tu video" src="docs/capturas/es/escenas.webp" width="100%">
+<img alt="Los fondos animados de fábrica, entre ellos Sakura, Neón, Galaxia, Mar, Nieve y Aurora" src="docs/capturas/es/escenas.webp" width="100%">
 
-Ocho escenas de fábrica. Algunas siguen al puntero o a la música, y todas se detienen con juegos en pantalla completa. También podés [hacer la tuya en HTML](docs/ESCENAS.md).
+Veinte escenas de fábrica. Algunas siguen al puntero o a la música, y todas se detienen con juegos en pantalla completa. También andan tus videos, uno o una carpeta entera, y los reproduce Windows. Y podés [hacer una escena en HTML](docs/ESCENAS.md).
 
 <details>
 <summary><b>Ver todo lo que trae</b></summary>
@@ -70,11 +84,16 @@ Ocho escenas de fábrica. Algunas siguen al puntero o a la música, y todas se d
 | | |
 |---|---|
 | **Dock** | En los cuatro bordes, con miniaturas en vivo, carpetas, Papelera y avisos por aplicación. Se aparta solo si una ventana lo tapa. |
-| **Barra** | 18 módulos para ordenar arrastrando: música, ventanas, reloj, red, sonido, batería, bandeja y más. Curva, flotante o recta. |
+| **Isla** | Música, temporizador, eventos, avisos, clima, luces de privacidad y tus automatizaciones. Notch o píldora, tres tamaños, y elegís qué muestra. |
+| **Calendario** | Mes, semana y lista, repeticiones, recordatorios, zonas horarias, frases rápidas, importar y exportar `.ics`, y suscripciones. |
+| **Asistente** | Claude, OpenAI o un modelo local, con tu propia clave. Puede poner un temporizador, agregar un evento o cambiar el tema, y pregunta antes de todo lo que sale de VEIL. |
+| **Conexiones** | n8n, webhooks, ntfy y un buzón local para que cualquier programa muestre un aviso. |
+| **Barra** | 22 módulos para ordenar arrastrando. Desde Procesos podés abrir los iconos ocultos de Windows y usar el menú de cada aplicación. |
 | **Buscador** | Aplicaciones, ventanas, archivos, acciones, emojis, cuentas y conversiones. Entiende errores de tipeo y aprende de lo que más abrís. |
-| **Aspecto** | Ocho temas, cuatro perfiles, cristal, bordes, sombras y todas las medidas. Los temas se exportan en un archivo para compartir. |
-| **Fondos** | Imagen por pantalla, presentación, cambio según la hora y ocho escenas animadas. Podés [hacer la tuya](docs/ESCENAS.md) en HTML. |
-| **Widgets** | Once: reloj, calendario, música, sistema, batería, notas, tareas, accesos, fotos, cuenta atrás y escena. |
+| **Aspecto** | Veintiséis temas, nueve estilos de iconos, seis formas, cuatro perfiles, cristal, bordes, sombras y todas las medidas. Los temas se exportan en un archivo para compartir. |
+| **Fondos** | Imagen por pantalla, presentación, cambio según la hora, tus videos y veinte escenas animadas. Podés [hacer la tuya](docs/ESCENAS.md) en HTML. |
+| **Widgets** | Veintitrés: reloj, clima, calendario, próximos eventos, música, sistema, batería, notas, tareas, hábitos, pomodoro, hora mundial, luna, fotos, frase, mascota, accesos, botones, volumen, Papelera, cuenta atrás, adorno y escena. |
+| **Menús** | Diez menús de clic derecho con botones rápidos. Ocultá, reordená o agregá tus acciones. |
 | **Controles** | Wi-Fi, conectar auriculares Bluetooth, elegir la salida y el micrófono, luz nocturna, modo avión, volumen por aplicación y brillo por pantalla. |
 | **Idiomas** | Inglés y español. Se cambia en cualquier momento desde Personalización. |
 | **Automatismos** | Espacios de trabajo que reabren y ubican tus ventanas, reglas, temporizador, esquinas activas y vista de reposo. |
@@ -91,7 +110,7 @@ Hay dos formas de usarlo:
 
 | | Instalada | Portable |
 |---|---|---|
-| Archivo | `VEIL-1.1.0.exe` | `VEIL-1.1.0-portable.zip` |
+| Archivo | `VEIL-1.2.0.exe` | `VEIL-1.2.0-portable.zip` |
 | Cómo se usa | Abrilo y elegí **Instalar** | Descomprimila y abrí `veil.exe` |
 | Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
 | Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |
@@ -128,9 +147,18 @@ El resto está en la **[guía completa](docs/GUIA.md)**, y si algo falla, en la 
 
 ## Privacidad
 
-**Nada sale de tu equipo.** VEIL no tiene cuenta, no mide cómo lo usás y no se conecta a Internet. Una búsqueda web se abre en tu navegador, y solo cuando la confirmás.
+**Nada sale de tu equipo si no lo encendés.** VEIL no tiene cuenta y no mide cómo lo usás. De fábrica no se conecta nunca a Internet. Hay cuatro cosas que pueden hacerlo, cada una con su interruptor y todas apagadas:
 
-- **Personalización → Privacidad** muestra las ocho cosas que VEIL puede leer, dónde queda cada una y un interruptor para apagarla.
+| Si encendés | Qué manda | A dónde |
+|---|---|---|
+| El clima | El nombre de la ciudad que busques y sus coordenadas, redondeadas a 1 km más o menos | [Open-Meteo](https://open-meteo.com) |
+| Un calendario suscrito | Nada; baja ese calendario | La dirección que pegues |
+| El asistente de IA | Lo que le escribas y lo que adjuntes | El servicio que elijas, o tu propio equipo |
+| Las automatizaciones | Lo que diga cada una | La dirección que pongas |
+
+Tus claves quedan en el Administrador de credenciales de Windows, nunca en un archivo.
+
+- **Personalización → Privacidad** muestra todo lo que VEIL puede leer, dónde queda cada cosa y un interruptor para apagarla.
 - El portapapeles y los avisos vienen apagados. Ninguno de los dos se guarda en disco.
 - **Borrar datos** elimina historial, notas y registros, y conserva tus temas y ajustes.
 - Las escenas corren en un proceso aparte, sin red ni teclado.
@@ -154,7 +182,7 @@ Tu barra de Windows queda como está hasta que elijas ocultarla. Si VEIL se cier
 <summary><b>Consumo medido y partes de Windows que usa</b></summary>
 <br>
 
-| Medido en Windows 11, con 12 procesadores y una pantalla al 125 % | |
+| Medido con la versión 1.1 en Windows 11, con 12 procesadores y una pantalla al 125 % | |
 |---|---|
 | Procesador en reposo, sin widgets | 0,065 % del equipo |
 | Procesador con Sistema y Música en el escritorio | 0,090 % del equipo |
@@ -169,7 +197,7 @@ Seis funciones usan partes de Windows sin contrato público: ocultar su barra, l
 
 ## Estado
 
-La 1.1 tiene todo lo planeado y pasa 259 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador y juegos en pantalla completa exclusiva. [La lista entera](docs/desarrollo/ROADMAP.md).
+La 1.2 pasa 464 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador, juegos en pantalla completa exclusiva, y el asistente, las automatizaciones y los calendarios suscritos contra los servicios reales: se probaron con sustitutos. [La lista entera](docs/desarrollo/ROADMAP.md).
 
 ¿Encontraste un fallo? [Abrí un aviso](https://github.com/danro-dev/veil/issues) con el texto de **Personalización → Avanzado → Diagnóstico**: no incluye títulos de ventanas ni rutas.
 

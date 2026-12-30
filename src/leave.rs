@@ -26,7 +26,7 @@ pub fn run() {
     }
     let (chosen, keep) = setup::ask(
         tr!("¿Quitar VEIL?"),
-        tr!("Primero vuelve la barra de Windows; después se borran el programa y sus accesos."),
+        tr!("Primero vuelve la barra de Windows; después se borran el programa, sus accesos y las claves de tus conexiones."),
         &[tr!("Quitar VEIL")],
         Some((tr!("Conservar mis ajustes, temas y notas"), true)),
     );
@@ -39,6 +39,8 @@ pub fn run() {
         setup::ask(tr!("VEIL sigue abierto"), &why, &[], None);
         return;
     }
+    // Sin VEIL nadie las usa: no se dejan aunque se conserve lo demás.
+    crate::vault::forget_all();
     // Si la imagen del escritorio está en lo que se borra, vuelve la que había antes.
     let spare = match keep {
         true => vec![],

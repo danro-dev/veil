@@ -1,6 +1,10 @@
-//! Reloj: cuatro diseños, con otra zona horaria si se pide.
+//! Reloj: diseños planos y, en `watch`, los que son un objeto. Con otra zona horaria si se pide.
+use super::watch::{Time, Watch};
 use super::*;
-use crate::system::{self, MONTHS};
+use crate::{
+    draw::Ink,
+    system::{self, MONTHS},
+};
 
 pub const DAYS: [&str; 7] = [
     "Domingo",
@@ -11,7 +15,8 @@ pub const DAYS: [&str; 7] = [
     "Viernes",
     "Sábado",
 ];
-pub struct Clock;
+#[derive(Default)]
+pub struct Clock(Watch);
 pub fn options() -> Vec<Opt> {
     vec![
         choice(
@@ -22,10 +27,26 @@ pub fn options() -> Vec<Opt> {
                 ("hands", tr!("Agujas")),
                 ("stack", tr!("Apilado")),
                 ("words", tr!("Palabras")),
+                ("huge", tr!("Enorme")),
+                ("dial", tr!("De pared")),
+                ("flap", tr!("De fichas")),
+                ("lcd", tr!("Digital")),
+                ("nixie", tr!("Válvulas")),
+            ],
+        ),
+        stuff(),
+        choice(
+            "face",
+            tr!("Cuadrante"),
+            &[
+                ("auto", tr!("Del tema")),
+                ("light", tr!("Claro")),
+                ("dark", tr!("Oscuro")),
             ],
         ),
         toggle("date", tr!("Mostrar la fecha"), true),
         toggle("seconds", tr!("Mostrar los segundos"), false),
+        toggle("sweep", tr!("Segundero continuo"), false),
         option("zone", tr!("Otra zona horaria"), "zone", "".into()),
     ]
 }
@@ -72,6 +93,12 @@ fn names(d: &SYSTEMTIME) -> (&'static str, &'static str) {
     let day = DAYS[usize::from(d.wDayOfWeek) % 7];
     let month = MONTHS[usize::from(d.wMonth).clamp(1, 12) - 1];
     (tr!(day), tr!(month))
+}
+pub fn day_name(d: &SYSTEMTIME) -> &'static str {
+    names(d).0
+}
+pub fn month_name(d: &SYSTEMTIME) -> &'static str {
+    names(d).1
 }
 /// «Martes 29 de diciembre», «Tuesday, December 29».
 pub fn long_date(d: &SYSTEMTIME) -> String {
@@ -153,13 +180,26 @@ impl Clock {
     }
 }
 /// «Tokio · UTC+9» queda en «Tokio».
-fn short(name: &str) -> String {
+pub fn short(name: &str) -> String {
     name.split(" · ").next().unwrap_or(name).into()
 }
 impl Widget for Clock {
     fn every(&self, d: &Data) -> Option<Duration> {
-        let seconds = d.on("seconds") && d.text("design") != "words";
-        Some(Duration::from_secs(if seconds && !d.calm { 1 } else { 60 }))
+        if self.0.falling() {
+            return Some(Duration::from_millis(33));
+        }
+        let design = d.text("design");
+        let plain = matches!(design, "words" | "stack" | "nixie" | "huge")
+            || design == "flap" && d.cells == [1, 1];
+        let seconds = d.on("seconds") && !plain && !d.calm;
+        if seconds && design == "dial" && d.on("sweep") && d.moves() {
+            // Ocho saltos por segundo: como el paso de un reloj mecánico.
+            return Some(Duration::from_millis(125));
+        }
+        Some(Duration::from_secs(if seconds { 1 } else { 60 }))
+    }
+    fn settle(&mut self) -> bool {
+        self.0.settle()
     }
     fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
         let (h, m, place) = Self::time(d);
@@ -174,7 +214,39 @@ impl Widget for Clock {
         };
         let shown = if d.c.clock12 { (h + 11) % 12 + 1 } else { h };
         let half = if h >= 12 { "PM" } else { "AM" };
-        match d.text("design") {
+        match p.design(d) {
+            design @ ("dial" | "flap" | "lcd" | "nixie") => {
+                let zone = d.text("zone");
+                let time = Time {
+                    h,
+                    m,
+                    s: seconds,
+                    half: d.c.clock12.then_some(half),
+                    place: (!zone.is_empty()).then(|| below.clone()),
+                    date: d.on("date"),
+                };
+                self.0.paint(p, d, design, &time)
+            }
+            "huge" => {
+                let ink = Ink {
+                    face: "Segoe UI Light",
+                    color: t.fg,
+                    size: if small { 47. } else { tall as f32 * 1.02 },
+                    ..Default::default()
+                };
+                let (w, tall) = (w as f32, tall as f32);
+                if small {
+                    b.print(&format!("{shown:02}"), [4., 3., w - 8., 42.], &ink);
+                    let low = Ink {
+                        color: t.accent,
+                        ..ink
+                    };
+                    b.print(&format!("{m:02}"), [4., 43., w - 8., 42.], &low)
+                } else {
+                    let text = format!("{shown}:{m:02}");
+                    b.print(&text, [8., 0., w - 16., tall], &ink)
+                }
+            }
             "hands" => {
                 let side = tall - 16;
                 if small {

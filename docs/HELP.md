@@ -1,5 +1,17 @@
 # VEIL help
 
+## I can’t find Safely eject USB or Processes
+
+Right-click an empty spot on the bar and choose **Edit bar**. Drag the available modules onto the bar and save. If space is limited, search for them by name. Wait for Windows to confirm before unplugging a device.
+
+## How do I quit an app from Processes?
+
+Open **Processes**, right-click the app icon and choose **Exit** if available. Windows only shows hidden tray icons here. If an app is missing, right-click **Processes** to access Task Manager.
+
+## My wallpaper videos won’t play
+
+Open **Wallpapers → Videos**. If it says it’s paused, the reason is right there: a window covering it, the battery, a remote session. If a file is listed as one that couldn’t be played, it also says why. When a codec is missing, install the one it names from the Microsoft Store (HEVC, AV1 or VP9) or convert the file to H.264. VEIL must stay open.
+
 ## I want the Windows taskbar back
 
 VEIL doesn’t touch your Windows taskbar until you choose to hide it. Any of these brings it back:
@@ -32,7 +44,7 @@ Paste that path into File Explorer to open it.
 | `cache` | Thumbnails and lists that can be made again |
 | `veil.log` | Errors, if there were any |
 
-Nothing leaves your computer: VEIL has no account and sends no statistics. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
+VEIL has no account, sends no statistics and doesn’t connect to the internet out of the box. Weather, calendar subscriptions, the assistant and automations do, only if you turn them on. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
 
 ## Something is wrong
 

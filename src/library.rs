@@ -1,6 +1,6 @@
 //! Las imágenes de la persona: encontrarlas, verlas en chico, sacarles los colores y preparar copias.
 //! Todo lo lento va en hilos aparte; nunca se modifica un original.
-use crate::{ambient, draw, events, Canvas};
+use crate::{ambient, draw, events, films, Canvas};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -14,9 +14,10 @@ use std::{
 use windows::{
     core::{Interface, HSTRING},
     Win32::{
-        Foundation::GENERIC_READ,
+        Foundation::{GENERIC_READ, PROPERTYKEY},
         Graphics::Imaging::*,
         System::Com::{StructuredStorage::PROPVARIANT, *},
+        UI::Shell::{IShellItem2, SHCreateItemFromParsingName},
     },
 };
 
@@ -26,7 +27,6 @@ const KINDS: [&str; 10] = [
 ];
 /// Las que Windows acepta de fondo sin convertir.
 const PLAIN: [&str; 5] = ["jpg", "jpeg", "jfif", "png", "bmp"];
-const MOST: usize = 3000;
 /// Miniaturas en memoria y en disco.
 const KEPT: usize = 90;
 const STORED: usize = 600;
@@ -96,19 +96,94 @@ fn windows_folder() -> PathBuf {
     Path::new(&root).join(r"Web\Wallpaper")
 }
 fn walk(dir: &Path, depth: usize, out: &mut Vec<String>) {
-    let mut list: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().collect();
-    list.sort_by_key(|f| f.file_name().to_ascii_lowercase());
-    for f in list {
-        let Ok(kind) = f.file_type() else { continue };
-        if out.len() >= MOST {
-            return;
+    films::collect(dir, depth, out, image)
+}
+pub fn shuffle(list: &mut [String], mut seed: u64) {
+    for i in (1..list.len()).rev() {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        list.swap(i, (seed >> 33) as usize % (i + 1))
+    }
+}
+/// Lo que se puede contar de un video sin abrirlo: lo que Windows ya leyó de su cabecera.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct About {
+    pub seconds: u32,
+    pub size: [u32; 2],
+    pub rate: u32,
+    pub codec: &'static str,
+}
+impl About {
+    fn read(path: &Path) -> Option<Self> {
+        let key = |family: u128, pid| PROPERTYKEY {
+            fmtid: windows::core::GUID::from_u128(family),
+            pid,
+        };
+        const MEDIA: u128 = 0x64440490_4c8b_11d1_8b70_080036b11a03;
+        const VIDEO: u128 = 0x64440491_4c8b_11d1_8b70_080036b11a03;
+        unsafe {
+            let path = HSTRING::from(path.as_os_str());
+            let item: IShellItem2 = SHCreateItemFromParsingName(&path, None).ok()?;
+            let number = |pid| item.GetUInt32(&key(VIDEO, pid)).unwrap_or(0);
+            let time = item.GetUInt64(&key(MEDIA, 3)).unwrap_or(0);
+            let about = Self {
+                seconds: (time as f64 / 1e7).round() as u32,
+                size: [number(3), number(4)],
+                // Viene en milésimas: 59 940 son 60.
+                rate: (number(6) as f64 / 1000.).round() as u32,
+                codec: codec(number(44)),
+            };
+            (about != Self::default()).then_some(about)
         }
-        // Los enlaces no se siguen: podrían dar vueltas.
-        if kind.is_dir() && depth > 0 {
-            walk(&f.path(), depth - 1, out)
-        } else if kind.is_file() && image(&f.path()) {
-            out.push(f.path().to_string_lossy().into_owned())
+    }
+    /// «4K · HEVC · 60 cuadros»
+    pub fn quality(&self) -> String {
+        let mut parts = vec![];
+        let [w, h] = self.size;
+        if w > 0 && h > 0 {
+            let (wide, tall) = (w.max(h), w.min(h));
+            parts.push(match (wide, tall) {
+                (7000.., _) => "8K".into(),
+                (3800.., _) => "4K".into(),
+                (_, 1400..) => "1440p".into(),
+                (_, 1000..) => "1080p".into(),
+                (_, 700..) => "720p".into(),
+                _ => format!("{w} × {h}"),
+            })
         }
+        if !self.codec.is_empty() {
+            parts.push(self.codec.into())
+        }
+        if self.rate > 0 {
+            parts.push(say!("{} cuadros", "{} fps", self.rate))
+        }
+        parts.join(" · ")
+    }
+    /// «0:32», «1:02:03», o nada si no se sabe.
+    pub fn length(&self) -> String {
+        let s = self.seconds;
+        match (s / 3600, s / 60 % 60, s % 60) {
+            (0, 0, 0) => String::new(),
+            (0, m, s) => format!("{m}:{s:02}"),
+            (h, m, s) => format!("{h}:{m:02}:{s:02}"),
+        }
+    }
+}
+/// Nombre corriente de un formato a partir de sus cuatro letras.
+fn codec(four: u32) -> &'static str {
+    match four
+        .to_le_bytes()
+        .map(|b| b.to_ascii_lowercase())
+        .as_slice()
+    {
+        b"h264" | b"avc1" | b"x264" => "H.264",
+        b"hevc" | b"hvc1" | b"hev1" | b"h265" => "HEVC",
+        b"av01" => "AV1",
+        b"vp90" | b"vp09" => "VP9",
+        b"vp80" => "VP8",
+        b"mp4v" | b"m4s2" | b"xvid" | b"divx" => "MPEG-4",
+        _ => "",
     }
 }
 /// Lo agregado a mano, las carpetas elegidas y las que trae Windows.
@@ -184,6 +259,8 @@ pub fn folder() -> PathBuf {
 pub struct Shot {
     pub pixels: Vec<u8>,
     pub colors: Vec<u32>,
+    /// Solo de los videos.
+    pub about: Option<About>,
 }
 impl Shot {
     /// Rellena el recuadro sin deformar la imagen.
@@ -209,7 +286,19 @@ impl Shot {
         Self {
             pixels: b.snapshot(),
             colors: draw::colors(b),
+            about: None,
         }
+    }
+    /// Un video con sus datos. Si Windows no sabe sacarle un cuadro, los datos igual sirven.
+    fn film(path: &Path, cache: &Path) -> Option<Self> {
+        let about = About::read(path);
+        let blank = || Self {
+            pixels: vec![],
+            colors: vec![],
+            about: None,
+        };
+        let shot = Self::load(path, cache).or_else(|| about.is_some().then(blank))?;
+        Some(Self { about, ..shot })
     }
     fn load(path: &Path, cache: &Path) -> Option<Self> {
         let file = cache.join(format!("{}.png", mark(path, "")?));
@@ -233,6 +322,8 @@ impl Shot {
     }
 }
 type Found = (String, Option<Shot>);
+/// Los archivos encontrados y las carpetas que no están.
+type Listed = (Vec<String>, Vec<String>);
 #[derive(Default)]
 struct Queue {
     left: Vec<String>,
@@ -243,7 +334,11 @@ pub struct Library {
     dock: isize,
     pub files: Vec<String>,
     pub shots: HashMap<String, Option<Arc<Shot>>>,
-    list: Option<Receiver<Vec<String>>>,
+    /// Carpetas que no se encontraron: un disco sin conectar, o borradas.
+    pub gone: Vec<String>,
+    /// De videos, no de imágenes.
+    films: bool,
+    list: Option<Receiver<Listed>>,
     queue: Arc<Mutex<Queue>>,
     send: Sender<Found>,
     done: Receiver<Found>,
@@ -251,11 +346,21 @@ pub struct Library {
 impl Library {
     /// `now` es lo que ya está de fondo: va primero.
     pub fn open(c: &Wallpapers, now: Vec<String>, dock: isize) -> Self {
-        let (tx, list) = channel();
         let c = c.clone();
+        Self::start(dock, false, move || (find(&c, &now), vec![]))
+    }
+    /// Los videos de estas carpetas.
+    pub fn films(folders: Vec<String>, dock: isize) -> Self {
+        Self::start(dock, true, move || {
+            let gone = folders.iter().filter(|f| !Path::new(f).exists());
+            (films::videos(&folders), gone.cloned().collect())
+        })
+    }
+    fn start(dock: isize, films: bool, look: impl FnOnce() -> Listed + Send + 'static) -> Self {
+        let (tx, list) = channel();
         std::thread::spawn(move || {
             let _ = fs::create_dir_all(folder());
-            let _ = tx.send(find(&c, &now));
+            let _ = tx.send(look());
             events::ready(dock);
             prune(&folder(), STORED)
         });
@@ -264,6 +369,8 @@ impl Library {
             dock,
             files: vec![],
             shots: HashMap::new(),
+            gone: vec![],
+            films,
             list: Some(list),
             queue: Default::default(),
             send,
@@ -289,6 +396,7 @@ impl Library {
         while q.busy < q.left.len().min(2) {
             q.busy += 1;
             let (queue, send, dock) = (self.queue.clone(), self.send.clone(), self.dock);
+            let load = if self.films { Shot::film } else { Shot::load };
             std::thread::spawn(move || {
                 unsafe {
                     let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -303,7 +411,7 @@ impl Library {
                         next
                     });
                     let Some(path) = next else { break };
-                    let shot = Shot::load(Path::new(&path), &cache);
+                    let shot = load(Path::new(&path), &cache);
                     if send.send((path, shot)).is_err() {
                         break;
                     }
@@ -316,8 +424,8 @@ impl Library {
     /// Lo que llegó de los hilos. Devuelve si hay algo nuevo.
     pub fn settle(&mut self) -> bool {
         let mut changed = false;
-        if let Some(files) = self.list.as_ref().and_then(|l| l.try_recv().ok()) {
-            self.files = files;
+        if let Some((files, gone)) = self.list.as_ref().and_then(|l| l.try_recv().ok()) {
+            (self.files, self.gone) = (files, gone);
             self.list = None;
             changed = true
         }
@@ -341,6 +449,8 @@ impl Library {
                 .into_iter()
                 .map(|(k, s)| (k, Some(Arc::new(s))))
                 .collect(),
+            gone: vec![],
+            films: false,
             list: None,
             queue: Default::default(),
             send,
@@ -588,6 +698,31 @@ mod tests {
         w.times = vec![at("25:00")];
         assert!(!w.valid() && due(&Wallpapers::default(), "10:00").is_none());
     }
+    #[test]
+    fn about_a_video() {
+        let a = |size, rate, codec, seconds| About {
+            seconds,
+            size,
+            rate,
+            codec,
+        };
+        let big = a([4096, 2304], 60, "HEVC", 32);
+        assert_eq!(
+            (big.quality().as_str(), big.length().as_str()),
+            ("4K · HEVC · 60 cuadros", "0:32")
+        );
+        // Uno vertical se cuenta por su lado corto.
+        assert_eq!(
+            a([1080, 1920], 30, "", 3723).quality(),
+            "1080p · 30 cuadros"
+        );
+        assert_eq!(a([1080, 1920], 30, "", 3723).length(), "1:02:03");
+        assert_eq!(a([500, 300], 0, "", 0).quality(), "500 × 300");
+        assert_eq!(About::default().quality() + &About::default().length(), "");
+        assert_eq!(codec(u32::from_le_bytes(*b"HEVC")), "HEVC");
+        assert_eq!(codec(u32::from_le_bytes(*b"avc1")), "H.264");
+        assert_eq!(codec(0), "");
+    }
     /// Una imagen de prueba, mitad roja y mitad azul.
     fn sample(path: &Path, [w, h]: [i32; 2]) {
         let b = Canvas::new(w, h);
@@ -606,6 +741,9 @@ mod tests {
         let photo = dir.join("fotos").join("viaje").join("uno.png");
         sample(&photo, [800, 600]);
         fs::write(dir.join("fotos/nota.txt"), "x").unwrap();
+        fs::write(dir.join("fotos/a.mp4"), "x").unwrap();
+        // Un video roto no trae ni imagen ni datos, y no se cae nada.
+        assert!(Shot::film(&dir.join("fotos/a.mp4"), &dir).is_none());
         let mut list = vec![];
         walk(&dir.join("fotos"), 3, &mut list);
         assert_eq!(list, [photo.to_string_lossy()]);

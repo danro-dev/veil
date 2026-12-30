@@ -40,7 +40,8 @@ pub const MENU: u32 = 8;
 pub const VIEW: u32 = 16;
 pub const EDITOR: u32 = 32;
 pub const DESK: u32 = 64;
-pub const ALL: u32 = 127;
+pub const ISLAND: u32 = 128;
+pub const ALL: u32 = 255;
 /// Lo máximo que espera un lector a que VEIL publique por primera vez.
 const PATIENCE: Duration = Duration::from_millis(700);
 

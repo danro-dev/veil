@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Refugio en la nieve</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#16223f}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="relief" type="x">
+// Alturas de la cordillera, una sola vez. Cada octava pesa menos donde ya hay pendiente: así salen filos y valles.
+in vec2 uv; out vec4 color;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec3 slope(vec2 x){
+  vec2 i = floor(x), f = x - i, u = f * f * f * (f * (f * 6. - 15.) + 10.), du = 30. * f * f * (f * (f - 2.) + 1.);
+  float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + 1.);
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
+}
+float hill(float x, float c, float w){ x = (x - c) / w; return exp(-x * x); }
+void main(){
+  vec2 w = vec2(uv.x * 18. - 9., uv.y * 12. + 4.), p = w * .5 + vec2(31.7, 12.4), d = vec2(0);
+  float a = 0., b = 1.;
+  for (int i = 0; i < 12; i++) { vec3 n = slope(p); d += n.yz * (i < 1 ? .6 : 1.); a += b * n.x / (1. + dot(d, d)); b *= .5; p = mat2(1.6, -1.2, 1.2, 1.6) * p; }
+  float back = smoothstep(5., 10.5, w.y), tall = .5 + 2.05 * hill(w.x, 2.1, 1.95) + 1.15 * hill(w.x, 5.6, 1.6) + 1.1 * hill(w.x, -4.6, 2.1) + .55 * hill(w.x, -1.2, 1.6);
+  color = vec4(a * (.42 + back * tall) + back * tall * .22, 0, 0, 1);
+}
+</script>
+<script id="range" type="x">
+in vec2 uv; out vec4 color; uniform sampler2D relief; uniform vec3 sun, light, shade, air; uniform float wide, focus, dark;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float high(vec2 p){ return textureLod(relief, vec2(p.x + 9., p.y - 4.) / vec2(18., 12.), 0.).r; }
+void main(){
+  vec4 sum = vec4(0);
+  for (int s = 0; s < 3; s++) {
+    vec2 j = (vec2(s == 1 ? .33 : s == 2 ? -.33 : 0., float(s) / 3. - .33)) * fwidth(uv);
+    vec3 eye = vec3(0, 1.1, 0), ray = vec3((((uv.x + j.x) - .5) * wide + focus) * .62, (uv.y + j.y - HORIZON) * .62, 1.);
+    float t = 4.2, was = t; bool hit = false;
+    for (int i = 0; i < 260; i++) { vec3 p = eye + ray * t; float gap = p.y - high(p.xz); if (gap < .0006 * t) { hit = true; break; } was = t; t += max(gap * .22, .005); if (t > 15.8 || p.y > 5.) break; }
+    if (!hit) continue;
+    for (int i = 0; i < 6; i++) { float m = (was + t) * .5; vec3 p = eye + ray * m; if (p.y < high(p.xz)) t = m; else was = m; }
+    vec3 p = eye + ray * t; float e = .011, k = .05;
+    vec3 n = normalize(vec3(high(p.xz - vec2(e, 0)) - high(p.xz + vec2(e, 0)), 2. * e, high(p.xz - vec2(0, e)) - high(p.xz + vec2(0, e))));
+    vec3 big = normalize(vec3(high(p.xz - vec2(k, 0)) - high(p.xz + vec2(k, 0)), 2. * k, high(p.xz - vec2(0, k)) - high(p.xz + vec2(0, k))));
+    float lit = 1.; for (int i = 1; i < 40; i++) { float g = float(i * i) * .0028 + .012; vec3 q = p + sun * g; lit = min(lit, 11. * (q.y - high(q.xz)) / g); if (lit < 0.) break; }
+    lit = clamp(lit, 0., 1.); lit *= lit * (3. - 2. * lit);
+    // La nieve se queda donde la pared no es tan parada.
+    float grain = hash(floor(p.xz * 160.)), snow = smoothstep(.38, .62, n.y * .62 + big.y * .38 + (grain - .5) * .07 + (p.y - 1.7) * .06);
+    vec3 rock = mix(vec3(.15, .15, .19), vec3(.27, .25, .27), grain), body = mix(rock, vec3(.93, .95, 1.), snow);
+    float face = max(dot(n, sun), 0.) * lit, up = n.y * .5 + .5, bounce = max(dot(n, normalize(vec3(-sun.x, .25, -.5))), 0.);
+    vec3 c = body * (light * face * 1.25 + shade * (.3 + .62 * up) + shade * bounce * .22);
+    // Aire de por medio, y bruma acostada en los valles.
+    float haze = 1. - exp(-max(t - 5., 0.) * .055), low = smoothstep(1.9, .5, p.y) * smoothstep(4.5, 9., t);
+    c = mix(c, air, clamp(haze + low * .72, 0., .96));
+    sum += vec4(c, 1);
+  }
+  color = sum / 3.;
+}
+</script>
+<script id="view" type="x">
+in vec2 uv; out vec4 color;
+uniform sampler2D far, before, wood, near, haze; uniform vec3 top, low, light, shade, air, sun; uniform float wide, focus, time, dark, lamp, aurora, wind, hut, turn;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Pintura codificada: rojo nieve, verde madera o ventana, azul cuánta luz recibe.
+vec3 paint(vec4 k, float glow){
+  k.rgb /= max(k.a, .004);
+  vec3 body = mix(mix(vec3(.07, .15, .15), vec3(.2, .125, .09), smoothstep(.0, .45, k.g)), vec3(.94, .96, 1.), k.r);
+  vec3 c = body * (shade * (.42 + .55 * k.b) + light * k.b * k.b * .78);
+  c += body * vec3(1., .5, .2) * glow;
+  return mix(c, mix(body * shade, vec3(1.25, .74, .32), .25 + .75 * lamp), smoothstep(.6, .9, k.g));
+}
+void main(){
+  vec2 p = vec2((uv.x - .5) * wide + focus, uv.y); float h = max(uv.y - HORIZON, 0.) / (1. - HORIZON);
+  vec3 c = mix(low, top, pow(h, .62));
+  float slow = texture(haze, p * vec2(.22, .75) + vec2(time * .0014, .3)).r, soft = texture(haze, p * vec2(.5, 1.7) - vec2(time * .0031, 0)).r;
+  // Resplandor del lado del sol y nubes finas.
+  c += light * .26 * exp(-length((p - vec2(sun.x * 1.1, HORIZON + .16)) * vec2(.8, 1.5)) * 2.4) * (1. - dark);
+  float veil = smoothstep(.42, .85, slow * .6 + soft * .5) * smoothstep(.0, .3, h); c = mix(c, mix(low, light, .3) * (1. - .55 * dark), veil * .38);
+  // Donde tapa la cordillera no hace falta calcular estrellas ni aurora.
+  vec4 m = mix(texture(before, uv), texture(far, uv), turn);
+  if (dark > .01 && m.a < .995) {
+    vec2 g = p * 95., id = floor(g); float r = hash(id); vec2 v = fract(g) - .25 - .5 * vec2(hash(id + 3.), hash(id + 8.));
+    c += step(.9, r) * smoothstep(.12, .0, length(v)) * (.2 + .8 * pow(hash(id + 5.), 3.)) * (.7 + .3 * sin(time * (.4 + r) + r * 300.)) * dark * smoothstep(.05, .5, h) * (1. - veil);
+    if (aurora > .01) {
+      vec3 sky = vec3(0);
+      for (int i = 0; i < 3; i++) {
+        float f = float(i), bend = textureLod(haze, vec2(p.x * .16 + f * .37 + time * .0016, time * .0011 + f * .21), 0.).r, fold = textureLod(haze, vec2(p.x * .55 + bend * .9 - time * .003, f * .4 + .1), 0.).r;
+        float v = p.y - (.6 + .085 * f + (bend - .5) * .42 + (fold - .5) * .1), thin = textureLod(haze, vec2(p.x * 2.4 + bend * 2.6 + fold, time * .004 + f * .3), 1.).r;
+        float body = smoothstep(-.012, .035, v) * exp(-max(v, 0.) * (4.6 + 2.6 * fold)) * (.4 + 1.1 * thin * thin) * smoothstep(.12, .5, textureLod(haze, vec2(p.x * .3 - time * .002 + f * .5, .77), 0.).r);
+        sky += body * mix(vec3(.16, .95, .6), vec3(.55, .28, .95), smoothstep(.04, .34, v)) * (1. - .22 * f);
+      }
+      sky *= aurora * dark * .68; c = 1. - (1. - c) * (1. - min(sky, 1.));
+    }
+  }
+  c = c * (1. - m.a) + m.rgb;
+  // La aurora también tiñe la cordillera.
+  c += vec3(.05, .24, .16) * m.a * aurora * dark * .16;
+  // Bruma entre la cordillera y el bosque.
+  float bank = smoothstep(.47, .27, p.y + (slow - .5) * .16) * (.45 + .6 * soft);
+  c = mix(c, air * (1. - .12 * dark), clamp(bank, 0., .9));
+  vec4 a = texture(wood, vec2(p.x / SPAN + .5, p.y / .5)); c = mix(c, mix(paint(a, 0.), air, .42 - .12 * p.y), a.a);
+  bank = smoothstep(.27, .15, p.y + (soft - .5) * .1) * (.25 + .6 * slow); c = mix(c, air * (1. - .1 * dark), bank * .62);
+  vec2 q = p - HOME; float warm = lamp * hut;
+  // Humo de la chimenea: sube, se dobla con el viento y se abre.
+  if (hut > .5) {
+    vec2 s = p - CHIMNEY; float rise = s.y;
+    if (rise > -.004 && rise < .5) {
+      float n = texture(haze, vec2(s.x * .8 + .2, rise * .8 - time * .021)).r, k = texture(haze, vec2(s.x * 2.1 - rise * .4, rise * 1.9 - time * .052)).r;
+      rise = max(rise, 0.); float path = rise * rise * (.35 + 1.9 * wind) + (n - .5) * rise * .62 + .012 * sin(time * .33 + rise * 9.) * smoothstep(0., .1, rise), width = .0055 + rise * .15;
+      float puff = exp(-pow((s.x - path) / width, 2.)) * smoothstep(-.004, .01, rise) * pow(1. - rise / .5, 1.3) * smoothstep(.12, .75, k + .35 * exp(-rise * 14.)) * 1.5;
+      c = mix(c, (shade * .75 + light * .42 + air * .16) + vec3(.5, .22, .06) * warm * exp(-rise * 34.), clamp(puff, 0., .72));
+    }
+  }
+  vec4 b = texture(near, vec2(p.x / SPAN + .5, p.y / .62));
+  float spill = warm * ((exp(-length((q - vec2(-.045, -.05)) * vec2(1., 3.)) * 15.) + exp(-length((q - vec2(.07, -.05)) * vec2(1., 2.6)) * 15.)) * .8 + exp(-length(q) * 9.) * .16) * (.94 + .06 * sin(time * 1.7) * sin(time * .73));
+  c = mix(c, paint(b, spill), b.a);
+  c += vec3(1., .52, .2) * warm * exp(-length(q - vec2(.0, .012)) * 13.) * .2;
+  c *= 1. - .2 * pow(length((uv - .5) * vec2(1.2, 1.)), 2.5);
+  c = c / (1. + max(c - .8, 0.) * .7);
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 170., 1);
+}
+</script>
+<script id="flake" type="x">
+uniform float wide, time, wind, tall, drop; out float show; out float soft; out float side;
+float rnd(float n){ return fract(sin(n * 78.233) * 43758.5453); }
+void main(){
+  float i = float(gl_VertexID), depth = pow(rnd(i + .3), 2.6), v = .045 + .16 * depth + .03 * rnd(i + 4.), gust = wind * (.25 + .6 * depth);
+  float y = fract(rnd(i + 1.) - time * v), x = rnd(i + 2.) + time * gust * .09 / wide + (sin(time * (.35 + rnd(i + 6.) * .5) + i) * .012 + sin(time * .17 + i * 2.) * .018) * (.5 + depth) / wide;
+  gl_Position = vec4(fract(x) * 2.1 - 1.05, y * 2.12 - 1.06, 0, 1);
+  float px = tall * mix(.0026, .0125, depth) * (depth > .8 ? 1.9 : 1.); gl_PointSize = max(px, 1.6);
+  soft = smoothstep(.45, .85, depth); show = mix(.75, .3, soft) * min(px / 1.6, 1.) * mix(.55, 1., rnd(i + 9.)); side = x;
+}
+</script>
+<script id="white" type="x">
+in float show; in float soft; out vec4 color; uniform vec3 tint;
+void main(){ float r = length(gl_PointCoord * 2. - 1.); float a = mix(smoothstep(1., .25, r), smoothstep(1., .55, r), soft) * show; color = vec4(tint * a, a); }
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+gl.getExtension('EXT_color_buffer_float'); const fine = gl.getExtension('OES_texture_float_linear')
+const SPAN = 2.6, HOME = [.47, .235], CHIMNEY = [.527, .327]
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+const float HORIZON = .4, SPAN = ${SPAN}; const vec2 HOME = vec2(${HOME}), CHIMNEY = vec2(${CHIMNEY});
+`
+const text = id => HEAD + document.getElementById(id).text
+const TRI = HEAD + 'out vec2 uv; void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }'
+function build(vertex, fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, code); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const range = build(TRI, text('range')), view = build(TRI, text('view')), flake = build(text('flake'), text('white'))
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { momento: 'hora', nevada: 50, viento: 30, aurora: true, refugio: true }
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// hora, cielo arriba, cielo abajo, luz, sombra, aire, noche, lámpara
+const HOURS = [
+  [0, '#070d26', '#22396b', '#7f9ad8', '#1a2a57', '#22355f', 1, 1], [5.4, '#0b1535', '#33477c', '#7f94d0', '#213062', '#2c3e6d', .9, 1],
+  [6.7, '#41549a', '#f9bdb6', '#ff9f98', '#54609f', '#a99bc6', .1, .85], [8.2, '#4c86cc', '#f7dcc4', '#ffd2a6', '#6f8fc8', '#b9c4dc', 0, .4],
+  [11, '#3a7ac8', '#c8e0f4', '#fff3e0', '#7da2d8', '#b2cdea', 0, .12], [15.5, '#4180c8', '#d4e3ee', '#ffeccb', '#7b9dd2', '#b6cbe2', 0, .15],
+  [17.6, '#4a72b4', '#ffd8a0', '#ffc071', '#6c7cb4', '#d6b9ab', 0, .6], [19.1, '#33407e', '#ff9468', '#ff7a4c', '#4a4c86', '#a8717f', .1, 1],
+  [20.4, '#121c48', '#5a5290', '#8f8fd0', '#26336a', '#3d4478', .75, 1], [21.6, '#080f2a', '#253d70', '#7f9ad8', '#1b2b59', '#24375f', 1, 1], [24, '#070d26', '#22396b', '#7f9ad8', '#1a2a57', '#22355f', 1, 1]
+].map(k => k.map((v, i) => i > 0 && i < 6 ? rgb(v) : v))
+const FIXED = { amanecer: 6.9, dia: 10.4, atardecer: 18.6, noche: 23 }
+function mood() {
+  const d = new Date(), h = FIXED[o.momento] ?? d.getHours() + d.getMinutes() / 60, i = HOURS.findIndex((k, n) => n && k[0] >= h), a = HOURS[i - 1], b = HOURS[i], t = (h - a[0]) / (b[0] - a[0])
+  const mix = k => Array.isArray(a[k]) ? a[k].map((v, n) => v + (b[k][n] - v) * t) : a[k] + (b[k] - a[k]) * t
+  // De mañana la luz entra por la izquierda, de tarde por la derecha; de noche, la luna.
+  const day = Math.max(0, Math.min(1, (h - 6) / 13)), night = mix(6), low = Math.sin(day * Math.PI), v = night > .5 ? [-.62, .5, -.42] : [Math.cos(day * Math.PI) * -.95, .2 + .62 * low, -.38 - .2 * low], n = Math.hypot(...v)
+  return { h, top: mix(1), low: mix(2), light: mix(3), shade: mix(4), air: mix(5), dark: night, lamp: mix(7), sun: v.map(x => x / n) }
+}
+const both = (id, w, vertical) => { gl.bindTexture(gl.TEXTURE_2D, id); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, vertical) }
+const tex = (unit, wrapS, wrapT, min) => {
+  gl.activeTexture(gl.TEXTURE0 + unit); const t = gl.createTexture(); both(t, min, wrapT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS); return t
+}
+let seed = 90210
+const r = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a) }
+const frame = gl.createFramebuffer()
+// ---- Relieve
+{
+  const t = tex(0, gl.MIRRORED_REPEAT, gl.CLAMP_TO_EDGE, gl.LINEAR), make = build(TRI, text('relief')), W = 3072, H = 2048
+  // Alturas en 32 bits: con 16 se notan escalones en la nieve.
+  gl.texStorage2D(gl.TEXTURE_2D, 1, fine ? gl.R32F : gl.RGBA16F, W, H)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+  gl.viewport(0, 0, W, H); gl.useProgram(make.p); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+}
+// ---- Bosque, loma y cabaña: se pintan una vez, sin color; el color lo pone la hora.
+const S = 1240, X = x => (x / SPAN + .5) * S * SPAN
+const ink = (snow, wood, lit) => `rgb(${snow * 255 | 0} ${wood * 255 | 0} ${lit * 255 | 0})`
+function paper(tall) { const c = document.createElement('canvas'); c.width = Math.round(S * SPAN); c.height = Math.round(S * tall); const g = c.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round'; return g }
+function pine(g, x, y, h, detail) {
+  const w = h * r(.2, .27), rows = Math.round(8 + detail * 24)
+  g.fillStyle = ink(0, .4, .3); g.fillRect(x - h * .012, y - h * .16, h * .024, h * .17); g.strokeStyle = ink(.35, 0, .5); g.lineWidth = Math.max(1, h * .006); g.beginPath(); g.moveTo(x, y - h * 1.03); g.lineTo(x, y - h * .8); g.stroke()
+  for (let i = 0; i < rows; i++) {
+    // De abajo hacia arriba no: las ramas altas caen sobre las de abajo.
+    const t = 1 - i / (rows - 1), cy = y - h * (.07 + .91 * (1 - t)), half = w * (.03 + .97 * Math.pow(t, .86)) * r(.82, 1.1), step = h / rows, n = Math.round(4 + detail * 17 * t + 2)
+    for (let k = 0; k < n; k++) {
+      const s = (k + r(.1, .9)) / n * 2 - 1, ex = x + s * half, ey = cy + step * (.75 + .9 * Math.abs(s)) * r(.75, 1.2), lit = .36 + .28 * -s + r(-.12, .12)
+      g.lineWidth = Math.max(1, step * r(.34, .6) * (.45 + .55 * Math.min(1, t * 5))); g.strokeStyle = ink(0, 0, Math.max(.05, lit)); g.beginPath(); g.moveTo(x + s * half * .12, cy - step * .3); g.quadraticCurveTo(x + s * half * .62, cy - step * .1, ex, ey); g.stroke()
+      if (r(0, 1) < .66) { g.lineWidth = Math.max(.8, step * r(.24, .46)); g.strokeStyle = ink(r(.7, 1), 0, Math.min(1, lit + .2)); g.beginPath(); g.moveTo(x + s * half * .2, cy - step * .45); g.quadraticCurveTo(x + s * half * .6, cy - step * .3, x + s * half * .93, ey - step * .32); g.stroke() }
+    }
+  }
+}
+// Nieve en el suelo: una curva, y encima lomos suaves de luz y sombra.
+function drift(g, top, base, humps) {
+  const W = g.canvas.width, H = g.canvas.height, path = new Path2D(); path.moveTo(-5, H + 5); for (let x = -5; x <= W + 5; x += 6) path.lineTo(x, top(x)); path.lineTo(W + 5, H + 5)
+  g.save(); g.fillStyle = ink(1, 0, base); g.fill(path); g.clip(path)
+  for (let i = 0; i < humps; i++) {
+    const x = r(0, W), y = top(x) + r(0, 1) * (H - top(x)), rx = r(.05, .2) * S, ry = rx * r(.1, .2), up = r(0, 1) < .55, f = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+    f.addColorStop(0, up ? 'rgb(255 0 255 / .34)' : 'rgb(255 0 70 / .26)'); f.addColorStop(1, up ? 'rgb(255 0 255 / 0)' : 'rgb(255 0 70 / 0)')
+    g.save(); g.translate(x, y); g.rotate(r(-.12, .12)); g.scale(rx, ry); g.fillStyle = f; g.fillRect(-1, -1, 2, 2); g.restore()
+  }
+  g.restore()
+}
+const wave = (x, a) => a.reduce((s, [f, k, p]) => s + k * Math.sin(x / S * f + p), 0)
+function cabin(g, cx, cy) {
+  const u = S * .001, P = (x, y) => [cx + x * u, cy - y * u], poly = (c, ...pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(p => g.lineTo(...P(...p))); g.fill() }
+  const line = (c, w, ...pts) => { g.strokeStyle = c; g.lineWidth = w * u; g.beginPath(); pts.forEach(p => g.lineTo(...P(...p))); g.stroke() }
+  // Chimenea de piedra, atrás del techo.
+  poly(ink(.16, .3, .5), [44, 40], [44, 88], [68, 88], [68, 40]); for (let i = 0; i < 22; i++) { const x = r(46, 62), y = r(44, 82); poly(ink(.12, .3, r(.25, .75)), [x, y], [x + 5, y], [x + 5, y + 3.4], [x, y + 3.4]) }
+  poly(ink(1, 0, .95), [41, 86], [42, 92], [50, 95], [63, 95], [70, 91], [71, 86])
+  // Pared larga a la izquierda y hastial a la derecha, tronco por tronco.
+  poly(ink(0, .45, .3), [-88, -30], [-88, 22], [24, 22], [24, -30]); poly(ink(0, .45, .5), [24, -30], [24, 22], [56, 66], [88, 22], [88, -30])
+  for (let y = -28; y < 22; y += 6.4) { line(ink(0, .45, .42), 4.4, [-90, y + 2], [23, y + 2]); line(ink(0, .45, .1), 1.2, [-88, y - 1.3], [24, y - 1.3]); line(ink(0, .45, .66), 4.4, [25, y + 2], [90, y + 2]); line(ink(0, .45, .2), 1.2, [24, y - 1.3], [88, y - 1.3]) }
+  for (let y = 23, w = 31; y < 62; y += 6.4, w -= 4.7) { line(ink(0, .45, .6), 4.2, [56 - w, y + 2], [56 + w, y + 2]); line(ink(0, .45, .2), 1.1, [56 - w, y - 1.2], [56 + w, y - 1.2]) }
+  // Ventanas con cruz, puerta y su luz.
+  const pane = (x, y, w, h) => {
+    poly(ink(0, .4, .75), [x - 2.4, y - 2.4], [x - 2.4, y + h + 2.4], [x + w + 2.4, y + h + 2.4], [x + w + 2.4, y - 2.4]); poly(ink(0, 1, 1), [x, y], [x, y + h], [x + w, y + h], [x + w, y])
+    line(ink(0, .4, .4), 1.5, [x + w / 2, y], [x + w / 2, y + h]); line(ink(0, .4, .4), 1.5, [x, y + h * .55], [x + w, y + h * .55]); line(ink(1, 0, .95), 3.4, [x - 2, y - 3], [x + w + 2, y - 3])
+  }
+  pane(-74, -10, 19, 19); pane(-14, -10, 19, 19); pane(47, 28, 18, 15); pane(64, -10, 15, 17)
+  poly(ink(0, .4, .75), [30, -30], [30, 13], [52, 13], [52, -30]); poly(ink(0, .42, .34), [32.5, -30], [32.5, 10.5], [49.5, 10.5], [49.5, -30]); poly(ink(0, 1, 1), [36, -4], [36, 6], [46, 6], [46, -4])
+  // Techo con nieve gorda, alero en sombra y carámbanos.
+  poly(ink(0, .4, .12), [-98, 17], [-70, 70], [58, 70], [26, 17])
+  const roof = new Path2D(), q = (...a) => P(...a); roof.moveTo(...q(-101, 18)); roof.bezierCurveTo(...q(-92, 40), ...q(-78, 74), ...q(-66, 78)); roof.bezierCurveTo(...q(-30, 81), ...q(20, 79), ...q(56, 80)); roof.bezierCurveTo(...q(47, 62), ...q(36, 36), ...q(25, 19)); roof.bezierCurveTo(...q(18, 11), ...q(6, 18), ...q(-10, 13)); roof.bezierCurveTo(...q(-32, 10), ...q(-48, 18), ...q(-66, 13)); roof.bezierCurveTo(...q(-80, 10), ...q(-98, 11), ...q(-101, 18))
+  const f = g.createLinearGradient(...P(0, 80), ...P(0, 10)); f.addColorStop(0, ink(1, 0, .98)); f.addColorStop(.7, ink(1, 0, .74)); f.addColorStop(1, ink(1, 0, .42)); g.fillStyle = f; g.fill(roof)
+  g.lineCap = 'round'; line(ink(1, 0, .6), 9.5, [25, 17], [56, 74], [93, 19]); line(ink(1, 0, .97), 6.4, [26, 20.5], [56, 77.5], [92, 22.5])
+  for (let i = 0; i < 15; i++) { const x = r(-94, 20), l = r(3, 9); poly(ink(.8, 0, .9), [x - 1, 14], [x + 1, 14], [x, 13 - l]) }
+}
+function painted() {
+  // Bosque del medio: hileras cada vez más cerca.
+  const a = paper(.5), ay = x => a.canvas.height - S * (.215 + wave(x, [[1.9, .03, 1.1], [4.3, .012, 2.], [9.7, .004, .4]]))
+  drift(a, ay, .6, 60)
+  for (let row = 0; row < 7; row++) for (let i = 0; i < 150; i++) { const x = r(-20, a.canvas.width + 20), y = ay(x) + (row + r(-.4, 1.2)) * S * .0125, thick = wave(x, [[2.3, 1, .4], [6.7, .6, 1.3], [17, .35, row]]); if (thick > .1 + row * .1) pine(a, x, y, S * (.03 + .0085 * row) * (1 + .25 * thick) * r(.55, 1.35), .1) }
+  // Loma de adelante: baja en el medio, sube hacia la cabaña; pinos grandes a los lados.
+  const b = paper(.62), by = x => { const v = (x / (S * SPAN) - .5) * SPAN; return b.canvas.height - S * (.125 + .055 * Math.exp(-(((v - .5) / .32) ** 2)) + .031 * Math.exp(-(((v - .47) / .17) ** 4)) + .06 * Math.exp(-(((v + 1.15) / .42) ** 2)) + wave(x, [[2.6, .012, .5], [6.1, .006, 2.2]])) }
+  for (const [x, h, d] of [[.27, .2, .7], [.33, .25, .8], [.64, .3, .85], [.7, .24, .8], [.76, .33, .9], [1.0, .27, .8], [1.12, .31, .8], [-.62, .15, .6], [-.71, .19, .7], [-1.02, .26, .8], [-1.13, .31, .8], [-1.24, .24, .8], [1.23, .25, .8]]) pine(b, X(x), by(X(x)) + S * .012, S * h, d)
+  if (o.refugio) cabin(b, X(HOME[0]), b.canvas.height - S * HOME[1])
+  drift(b, by, .62, 150)
+  if (o.refugio) {
+    // Senda pisada desde la puerta.
+    for (let i = 0; i < 26; i++) { const t = i / 26, x = X(HOME[0] + .04 - .16 * t + .05 * Math.sin(t * 5)), yy = b.canvas.height - S * (.2 - .19 * t), k = 2.2 + 6 * t; b.fillStyle = ink(1, 0, .3); b.beginPath(); b.ellipse(x + (i % 2 ? k : -k), yy, k * .85, k * .42, .2, 0, 6.3); b.fill(); b.fillStyle = 'rgb(255 0 255 / .7)'; b.beginPath(); b.ellipse(x + (i % 2 ? k : -k), yy + k * .5, k * .8, k * .16, .1, 0, 6.3); b.fill() }
+  }
+  for (const [x, h] of [[-.98, .42], [.93, .44], [-1.2, .36], [1.17, .4]]) pine(b, X(x), b.canvas.height + S * .03, S * h, 1)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+  for (const [i, g] of [a, b].entries()) { gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, paints[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.canvas); gl.generateMipmap(gl.TEXTURE_2D) }
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+}
+const paints = [3, 4].map(i => tex(i, gl.MIRRORED_REPEAT, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR)); let hut = null
+{ // Ruido suave que se repite sin costura.
+  const n = 256, out = new Uint8Array(n * n), sum = new Float32Array(n * n); let top = 0, base = 9
+  for (let cells = 4, k = 1; cells <= 64; cells *= 2, k *= .52) {
+    const grid = Float32Array.from({ length: cells * cells }, () => r(0, 1)), ease = t => t * t * (3 - 2 * t)
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n * cells, v = y / n * cells, i = u | 0, j = v | 0, a = ease(u - i), b = ease(v - j), at = (i, j) => grid[j % cells * cells + i % cells]
+      sum[y * n + x] += k * ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b)
+    }
+  }
+  for (const v of sum) { top = Math.max(top, v); base = Math.min(base, v) }
+  sum.forEach((v, i) => { out[i] = (v - base) / (top - base) * 255 })
+  tex(5, gl.REPEAT, gl.REPEAT, gl.LINEAR_MIPMAP_LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, out); gl.generateMipmap(gl.TEXTURE_2D)
+}
+// ---- La cordillera se ilumina de a franjas en una tela de atrás, y al terminar se funde con la anterior.
+const STRIPS = 24
+let sides = [], front = 0, strip = -1, turn = 1, lit = null, time = 50, last = 0, queued = false, wide = 1.78, focus = 0
+function light(all) {
+  const m = lit; gl.useProgram(range.p); gl.disable(gl.BLEND)
+  gl.uniform1i(range.u.relief, 0); for (const n of ['sun', 'light', 'shade', 'air']) gl.uniform3fv(range.u[n], m[n])
+  gl.uniform1f(range.u.wide, wide); gl.uniform1f(range.u.focus, focus)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sides[1 - front], 0); gl.viewport(0, 0, canvas.width, canvas.height); gl.enable(gl.SCISSOR_TEST)
+  do {
+    const h = Math.ceil(canvas.height / STRIPS); gl.scissor(0, strip * h, canvas.width, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (++strip === STRIPS) { strip = -1; front = 1 - front; turn = all ? 1 : 0 }
+  } while (all && strip >= 0)
+  gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+}
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(2.1e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; wide = canvas.width / canvas.height; focus = Math.max(0, Math.min(.36, (1.5 - wide) * .4))
+  sides.forEach(t => gl.deleteTexture(t)); sides = [1, 2].map(i => { const t = tex(i, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE, gl.LINEAR); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, canvas.width, canvas.height); return t })
+  lit = null; wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) time += dt
+  const m = mood()
+  if (hut !== o.refugio) { hut = o.refugio; seed = 5512; painted() }
+  if (!lit) { lit = m; strip = 0; light(true) }
+  else if (strip >= 0) light(false)
+  else if (Math.abs(m.h - lit.h) > .07) { lit = m; strip = 0; if (still) light(true) }
+  turn = Math.min(1, turn + dt / 1.5)
+  gl.viewport(0, 0, canvas.width, canvas.height); gl.disable(gl.BLEND); gl.useProgram(view.p); const u = view.u
+  for (const [i, t] of [[1, sides[front]], [2, sides[1 - front]]]) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t) }
+  gl.uniform1i(u.far, 1); gl.uniform1i(u.before, 2); gl.uniform1i(u.wood, 3); gl.uniform1i(u.near, 4); gl.uniform1i(u.haze, 5)
+  for (const n of ['top', 'low', 'light', 'shade', 'air', 'sun']) gl.uniform3fv(u[n], m[n])
+  for (const [n, v] of Object.entries({ wide, focus, time, turn, dark: m.dark, lamp: m.lamp, aurora: o.aurora ? 1 : 0, wind: o.viento / 100, hut: o.refugio ? 1 : 0 })) gl.uniform1f(u[n], v)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (o.nevada) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(flake.p)
+    gl.uniform1f(flake.u.wide, wide); gl.uniform1f(flake.u.time, time); gl.uniform1f(flake.u.wind, .15 + o.viento / 100 * 2.2); gl.uniform1f(flake.u.tall, canvas.height)
+    gl.uniform3fv(flake.u.tint, m.light.map((v, i) => Math.min(1, v * .5 + m.shade[i] * .45 + .16))); gl.drawArrays(gl.POINTS, 0, Math.round(o.nevada * 14 * Math.max(.6, wide / 1.78)))
+  }
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+addEventListener('resize', size); size()
+if (still) setInterval(wake, 60000)
+</script></html>

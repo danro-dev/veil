@@ -105,7 +105,7 @@ def film(frames, times, name, quality):
 
 
 def themes():
-    order = ("noche", "papel", "brasa", "lavanda", "bosque", "neon", "oceano", "grafito")
+    order = ("noche", "rosa", "liquido", "coquette", "horizonte", "algodon", "neon", "matcha")
     size, steps = (1120, 630), 9
     shots = [Image.open(SHOTS / f"tema-{t}.png").convert("RGB").resize(size, Image.LANCZOS) for t in order]
     frames, times = [], []
@@ -126,8 +126,20 @@ def dock():
 
 
 def scenes(root):
-    """Los ocho fondos de fábrica, con la vista que trae cada uno."""
+    """Los fondos de fábrica, con la vista que trae cada uno."""
     names = {
+        "sakura": ("Cherry blossom", "Cerezo en flor"),
+        "neon": ("Neon", "Neón"),
+        "galaxia": ("Galaxy", "Galaxia"),
+        "mar": ("Open sea", "Mar abierto"),
+        "ventana": ("Rainy window", "Ventana con lluvia"),
+        "vidrio": ("Liquid glass", "Vidrio líquido"),
+        "nieve": ("Snowy cabin", "Refugio en la nieve"),
+        "cielo": ("Living sky", "Cielo vivo"),
+        "nubes": ("Cotton clouds", "Nubes de algodón"),
+        "luciernagas": ("Fireflies", "Luciérnagas"),
+        "seda": ("Silk", "Seda"),
+        "ascii": ("Veil of letters", "Velo de letras"),
         "aurora": ("Aurora", "Aurora"),
         "lluvia": ("Rain", "Lluvia"),
         "constelacion": ("Constellation", "Constelación"),
@@ -138,7 +150,7 @@ def scenes(root):
         "video": ("Your video", "Tu video"),
     }
     w, h, gap = 390, 219, 13
-    sheet = Image.new("RGBA", (w * 4 + gap * 3, h * 2 + gap))
+    sheet = Image.new("RGBA", (w * 4 + gap * 3, h * 5 + gap * 4))
     font = letters(19, 600)
     for i, (id, both) in enumerate(names.items()):
         name = both[LANGUAGE == "es"]
@@ -155,7 +167,7 @@ def scenes(root):
 
 
 def shots():
-    """Las seis capturas enteras y la parte de cada una que se lee en el README."""
+    """Las capturas enteras y la parte de cada una que se lee en el README."""
     details = {
         "buscador": ("buscador", (416, 64, 1080, 675)),
         "controles": ("claro", (800, 0, 1120, 700)),
@@ -164,7 +176,8 @@ def shots():
         "reposo": ("reposo", (360, 200, 1200, 750)),
         "widgets": ("escritorio", (0, 0, 960, 600)),
     }
-    for name in ("buscador", "claro", "escritorio", "musica", "personalizacion", "reposo"):
+    whole = ("buscador", "calendario", "claro", "escritorio", "isla", "musica", "personalizacion", "reposo")
+    for name in whole:
         Image.open(SHOTS / f"{name}.png").convert("RGB").save(OUT / f"{name}.webp", quality=92, method=6)
     for name, (source, (x, y, w, h)) in details.items():
         part = Image.open(SHOTS / f"{source}.png").convert("RGB").crop((x, y, x + w, y + h))

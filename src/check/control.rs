@@ -93,6 +93,10 @@ impl Ui {
     }
     pub fn check_control(&mut self) {
         assert!(paths::isolated(), "hace falta --aislado");
+        // Con la isla, el volumen y los avisos salen ahí: eso lo mira `--check-isla`.
+        let mut c = self.c.clone();
+        c.island.on = false;
+        self.save(c);
         let factory = self.c.clone();
         POINTER.set(Some((900, 500)));
         // Ninguna ventana de la persona entra en la prueba.

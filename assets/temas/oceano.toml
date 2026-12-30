@@ -4,9 +4,11 @@ author = "VEIL"
 
 [dark]
 background = "#0c1c26"
-text = "#ecf6fa"
+text = "#fafdfe"
 accent = "#6fd0e8"
-alert = "#ff9d98"
+alert = "#ffa9a4"
+second = "#7fe3c0"
+gradient = ["#0f2a38", "#0a1620"]
 
 [shape]
 radius = 26
@@ -17,3 +19,13 @@ border_alpha = 0.2
 shadow = 0.35
 glass = true
 tint = 0.64
+material = "glass"
+shine = 0.6
+saturation = 1.5
+
+[icons]
+style = "glass"
+shape = "squircle"
+color = "icon"
+scale = 0.72
+signs = true

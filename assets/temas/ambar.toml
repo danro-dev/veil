@@ -1,0 +1,39 @@
+format = 1
+name = "Ámbar"
+author = "VEIL"
+
+[dark]
+background = "#1f1608"
+text = "#fff6e4"
+accent = "#ffc565"
+alert = "#ffa595"
+second = "#ff9a62"
+gradient = ["#33230c", "#171008"]
+
+[light]
+background = "#fff8e8"
+text = "#211806"
+accent = "#724500"
+alert = "#8f2d1a"
+second = "#a8412a"
+gradient = ["#fffaf0", "#fdeac6"]
+
+[shape]
+radius = 24
+panel_radius = 22
+border = 1.0
+border_color = "accent"
+border_alpha = 0.24
+shadow = 0.38
+glass = true
+tint = 0.66
+material = "glass"
+shine = 0.65
+saturation = 1.5
+
+[icons]
+style = "clay"
+shape = "squircle"
+color = "theme"
+scale = 0.7
+signs = true

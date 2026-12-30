@@ -115,6 +115,11 @@ impl Panel {
                 rows.push(Row::button(tr!("Qué imagen"), &text, go))
             }
             "notice" => rows.push(input(tr!("Qué dice"), Part::Target)),
+            "hook" => {
+                let flow = c.hooks.list.iter().find(|f| f.id == target);
+                let name = flow.map_or(String::new(), |f| f.name.clone());
+                rows.push(choose(tr!("Qué automatización"), name, Part::Target))
+            }
             _ => {}
         }
         rows.push(Row::note(note(r), 1));
@@ -152,6 +157,11 @@ impl Panel {
                     .collect()
             }
             "scene" => self.known_scenes(),
+            "hook" => {
+                let list = c.hooks.list.iter();
+                list.map(|f| (f.id.clone(), f.name.clone(), tr!("Automatización")))
+                    .collect()
+            }
             _ => vec![],
         }
     }
@@ -161,7 +171,7 @@ fn note(r: &Rule) -> &'static str {
         ("hours", _) if !r.value.contains('-') => {
             tr!("Una hora sola cambia y queda así. Con dos, «22:00-07:00», al terminar vuelve lo de antes.")
         }
-        (_, "space" | "notice" | "rest") => tr!("Ocurre una vez cada vez que se cumple."),
+        (_, "space" | "notice" | "rest" | "hook") => tr!("Ocurre una vez cada vez que se cumple."),
         (_, "dock") => tr!("Acercá el puntero al borde para verlo igual."),
         _ => tr!("Al terminar vuelve lo de antes, salvo lo que hayas cambiado vos mientras tanto."),
     }

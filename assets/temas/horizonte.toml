@@ -1,0 +1,39 @@
+format = 1
+name = "Horizonte"
+author = "VEIL"
+
+[dark]
+background = "#1b222d"
+text = "#feffff"
+accent = "#a5caff"
+alert = "#ffb6b2"
+second = "#9fe0f0"
+gradient = ["#253040", "#141a24"]
+
+[light]
+background = "#edf2f8"
+text = "#101822"
+accent = "#194b97"
+alert = "#92202d"
+second = "#2b7f9a"
+gradient = ["#f7fafd", "#dfe8f3"]
+
+[shape]
+radius = 26
+panel_radius = 26
+border = 1.0
+border_color = "edge"
+border_alpha = 0.14
+shadow = 0.45
+glass = true
+tint = 0.66
+material = "glass"
+shine = 0.75
+saturation = 1.5
+
+[icons]
+style = "gradient"
+shape = "squircle"
+color = "icon"
+scale = 0.72
+signs = true

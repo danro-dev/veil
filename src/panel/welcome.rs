@@ -117,7 +117,9 @@ impl Painter<'_> {
                     let own_t = Theme::with(&own, &self.p.wall, own.blur && glass::active());
                     let px = SHOT.map(|v| (v as f32 * k).round() as i32);
                     let photo = self.p.welcome.photo.as_ref();
-                    let shot = look::miniature(&own, &own_t, px, k * w as f32 / 620., photo);
+                    let mut icons = crate::draw::Cache::default();
+                    let k = k * w as f32 / 620.;
+                    let shot = look::miniature(&own, &own_t, px, k, photo, &mut icons);
                     self.p.thumbs.done.insert(id.into(), shot);
                 }
             }

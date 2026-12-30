@@ -2,7 +2,7 @@
 
 Everything you can do, with its gestures and shortcuts. If something fails, start with [Help](HELP.md).
 
-[Basics](#basics) · [Launcher and search](#launcher-and-search) · [Personalization](#personalization) · [Wallpapers and scenes](#wallpapers-and-scenes) · [Widgets and idle view](#widgets-and-idle-view) · [Controls, spaces and rules](#controls-spaces-and-rules) · [Top bar and getting Windows back](#top-bar-and-getting-windows-back)
+[Basics](#basics) · [Launcher and search](#launcher-and-search) · [Personalization](#personalization) · [Calendar](#calendar) · [Island](#island) · [Weather, assistant and connections](#weather-assistant-and-connections) · [Wallpapers and scenes](#wallpapers-and-scenes) · [Widgets and idle view](#widgets-and-idle-view) · [Controls, spaces and rules](#controls-spaces-and-rules) · [Top bar and getting Windows back](#top-bar-and-getting-windows-back)
 
 ## Basics
 
@@ -62,40 +62,109 @@ To measure for a minute, use the argument --medir 60 --aislado target/prueba. Th
 
 ## Personalization
 
-**Right-click the logo → Personalization**, or the gear in the bar, opens thirteen sections and a search. Type “glass”, “borders” or “clock” and Enter takes you to the setting. Sliders show the change while you drag them and save when you let go; **Esc** cancels. The − and + buttons take exact steps, and the wheel works over every slider too.
+**Right-click the logo → Personalization**, or the gear in the bar, opens sixteen sections and a search. Type “glass”, “borders” or “clock” and Enter takes you to the setting. Sliders show the change while you drag them and save when you let go; **Esc** cancels. The − and + buttons take exact steps, and the wheel works over every slider too.
 
 A dot marks what you changed; click it to go back to the factory value. **Ctrl + Z** undoes and **Ctrl + Y** redoes the last 20 changes.
 
-- **Home**: language, profiles and what’s in use. **Boost**, **Glass**, **Focus** and **Touch** change everything at once without touching pinned apps or shortcuts. You can save your own with a name and switch from the logo’s right-click menu.
-- **Appearance**: eight themes to preview with the pointer and pick with a click; light or dark by hand, following Windows or on a schedule; colors taken from the wallpaper; borders, shadow, font and text size. **Export theme** makes a `.veiltema` file to share; when you import one you see the before and after.
+- **Home**: a view of your desktop as it is now, shortcuts to what people change most, language and profiles. **Boost**, **Glass**, **Focus** and **Touch** change everything at once without touching pinned apps or shortcuts. You can save your own with a name and switch from the logo’s right-click menu.
+- **Appearance**: twenty-six themes: glass, soft, light and dark. Hover to preview and click to select; **Surprise me** puts together a combination you can undo. **Duplicate and edit** copies the theme and lets you change its colors and see them right away. Under **Material** you choose the glass, its shine and how vivid the colors behind it look; under **Icons**, the style, shape and color of the plates, and under **Icon and name** you can change a single app. A theme can bring an ornament: bows, hearts, petals, stars or sparkles. You can also set light or dark mode by hand, like Windows or on a schedule, plus borders, shadow and type. **Export theme** makes a `.veiltema` file to share; when you import one you see the before and after.
 - **Dock**: quick sizes, measures that move together, edge of the screen, alignment, reserved space, and the icon and name of each app. Click the number of a measure to type it. With distance 0 the dock touches the edge.
 - **Bar**: **Curve**, **Floating** or **Straight** shape, height, icon size, curve and modules. The curve hugs the corners of the screen and lets clicks through to the window under it.
-- **Menus**: density, icons, shortcuts, submenu delay and the content of each one. Click a row to hide it, drag it to move it, or add a program of your own.
+- **Menus**: density, header, quick buttons, highlight of the row under the pointer, icon color, shortcuts, submenu delay and the content of each one. Click a row to hide it, drag it to move it, or add a program of your own.
 - **Widgets**: add them, move them, their options and the idle view.
+- **Island**, **Calendar and weather** and **Connections** are explained further down.
 - **Controls**: tiles, volume and brightness indicator, workspaces, notifications, hot corners, games and rules.
-- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder and nothing leaves the computer.
+- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder. Only weather, subscribed calendars, the assistant and connections use the internet, if you turn them on.
 - **Music**, **Search**, **Shortcuts** and **Displays** hold the rest. **Advanced** has opening VEIL with Windows, the welcome, the diagnostics and **About VEIL**.
 
 **Edit bar** lets you drag the modules between left, center and right. The ones you drop outside stay available, along with a second clock, CPU and memory, separator, space and fixed text. With the keyboard: arrow keys to choose, Alt and arrow keys to move, Delete to remove and Enter to save.
 
+- **Safely eject USB** opens Safely Remove Hardware. Select the device and wait for Windows to confirm before unplugging it. Right-click for USB settings.
+- **Processes** opens hidden Windows tray icons. Click or double-click an icon to open the app, depending on the app. Right-click its icon for options like **Show** or **Exit** when available. Right-click **Processes** to see processes without a visible main window, their PIDs and working sets, **Update**, and a shortcut to Task Manager.
+
+Personalization and Wallpapers stay centered on the same display as you switch between them.
+
 **Blur the background** blurs live what’s behind the dock, the bar and the panels. **Glass tint** sets how much color goes on top: less tint lets more through and takes contrast away from the text. If Windows has **Transparency effects** turned off, is saving battery or uses high contrast, the backgrounds are solid and Dock shows **Opacity** instead.
 
 **Original sizes** resets the sizes without touching colors or pinned apps. Animations can be turned off in Appearance, and they’re off when Windows has animation effects turned off.
+
+## Calendar
+
+Click the time on the bar to see the month. Click a day to see its events, and **Make larger** to open the full page, with month, week and agenda views.
+
+**Adding an event.** Type it the way you’d say it at the top right: “Dentist tomorrow 3:30pm for an hour at Downtown”, “Gym Monday and Wednesday 7am”, “Ana’s birthday March 12”. VEIL shows what it understood as you type; press Enter to save it. You can also double-click a day or drag across the week. The same works from the search box.
+
+**Keyboard:** arrow keys move between days, `T` today, `N` new, `Q` quick event, `M`, `W` and `A` for Month, Week and Agenda, `Delete` to delete and `Ctrl + Z` to undo.
+
+**Seeing your Google, Outlook or iCloud calendar.** In **Personalization → Calendar and weather → Subscribe to one**, paste the secret address in iCal format. In Google it’s in the calendar’s settings, under “Integrate calendar”. It’s read-only and updates every 15 minutes.
+
+**Your events are yours.** They stay on your computer, in the data folder, as `.ics` files any calendar can open.
+
+## Island
+
+The black shape at the top center shows what is going on: your song, a timer, your next meeting or a task another program is running. When something arrives it grows, tells you, and shrinks back.
+
+Hover to peek and click, or press `Ctrl + Alt + I`, to open it. **Esc** closes it. Inside there are six tabs:
+
+- **Now**: music, timer, next event, weather and quick buttons.
+- **Notifications**: what arrived, grouped, with **Do not disturb** for a while or on a schedule.
+- **Agenda**: what comes next, with a button to join the meeting.
+- **Assistant**: ask without leaving your window.
+- **Connections**: run your automations and see how they went.
+- **Shelf**: drop files there to keep them at hand and drag them out wherever you need them. They are not copied or moved.
+
+In **Personalization → Island** you choose whether it hangs from the edge, floats or is made of glass, its size, what it shows, what it tells you about and whether it hides when there is nothing to show. You can turn it off there too.
+
+## Weather, assistant and connections
+
+All three come turned off, because they use the internet. Each one says what it sends before you turn it on.
+
+### Weather
+
+In **Personalization → Calendar and weather** type your city and pick it. The weather shows up in the bar, the island and its widget; one click opens the page with the next hours and the week. It can also tell you before it rains. VEIL never finds out where you are: it only uses the city you picked.
+
+### Assistant
+
+It uses your own Claude or OpenAI key, any compatible service, or a model on your computer with Ollama, with no internet. Set it up in **Personalization → Connections**. The key stays in Windows Credential Manager and never in VEIL's files.
+
+Ask anything, or ask it to do things: “set 25 minutes”, “do not disturb until 5”, “schedule a meeting tomorrow at 10”, “use a pink theme”. Before adding an event or running an automation it shows you what it is about to do and waits for your yes. It does not delete anything, send messages or run commands.
+
+### Connections
+
+- **Let other programs tell you things.** Turn on the inbox and copy the recipe for **Claude Code**, **Codex**, **n8n**, **PowerShell** or **curl**. The message shows up in the island. It only listens to programs on this computer that have your token.
+- **Run your automations.** Paste the address of a webhook from n8n, Make, Zapier or whatever you use. Then run it from the island, search, a shortcut, a menu, the dock or a rule.
+- **Watch your n8n workflows.** With the address and a key of your n8n you see which ones finished and which ones failed. [n8n step by step and what the inbox understands](CONNECTIONS.md).
+- **Notifications from anywhere.** Subscribe to an ntfy topic. Pick a name that is hard to guess: anyone who knows it can read it.
 
 ## Wallpapers and scenes
 
 **Personalization → Appearance → Wallpapers**, the image icon in the panels, or “wallpapers” in the search.
 
 - **Images.** Add your folders: VEIL only reads them. Click an image and the dock and the panels take its colors so you can see how it looks; the desktop only changes with **Apply**. You can choose the display and the fit, and blur or darken the image.
-- **Slideshow.** A folder that rotates every few minutes, or up to four images by time of day.
+- **Videos.** Add a folder or an MP4, M4V, MOV, MKV or WebM file. Click one to keep it on, or press **Play all** and choose how often it changes. You can fit it, darken it, blur it and give it sound. If one can’t be played, VEIL skips it and tells you why. VEIL must stay open.
+- **Slideshow.** Pick a photo folder, interval and order, then press **Start**. Windows cycles through them even after VEIL closes. You can also schedule up to four images by time of day.
 - **Go back to my previous one** recovers the wallpaper from before the first change.
-- **Scenes.** Animated wallpapers that react to the pointer, the music or the theme: Aurora, Constellation, Rain on the window, Clock, Vinyl, Waves, Depth and Video. Each one shows what it receives and how much it uses. **In a window** shows it without touching the desktop. The first time you turn one on, it’s tried for 15 seconds behind the icons and removes itself if you don’t confirm.
+- **Scenes.** Twenty animated wallpapers that react to the pointer, the music, the hour or the theme. Each one shows what it receives and how much it uses, and has its own options. **In a window** shows it without touching the desktop. VEIL’s own scenes stay on once you choose them. Imported ones are tried for 15 seconds the first time and remove themselves if you don’t confirm.
+  - **With your clock:** Cherry blossom, Living sky, Open sea and Snowy cabin change through the day. Under “Time of day” or “Sky” you can keep the one you like best.
+  - **With your music:** Neon and Veil of letters.
+  - **With the pointer:** Galaxy, Fireflies, Silk and Liquid glass.
 
 Scenes pause when a window covers them and close with games, a locked session or battery saver. They have no network and never receive the keyboard. If you already use LiveWall or another animated wallpaper program, close it first. [How to make your own](SCENES.md).
 
 ## Widgets and idle view
 
-**Personalization → Widgets**, or right-click the logo → **Widgets**. Click the one you want and it appears on the desktop: clock, calendar, music, system, battery, notes, tasks, quick links, photos, countdown or a scene. **Move and arrange** lets you place them: move them with the mouse or the arrow keys and resize them from the corner. Right-click one for its options.
+The bar calendar follows the first Calendar widget. Its gear opens that widget’s settings or the widget gallery if you haven’t added one yet.
+
+Hover over an icon for a description. Calendar options let you choose the first weekday, show the year, weekday names and adjacent dates, highlight weekends, style today’s marker and resize the numbers.
+
+**Personalization → Widgets**, or right-click the logo → **Widgets**. Click the one you want and it appears on the desktop. There are twenty-three, on four shelves:
+
+- **Time**: clock, calendar, countdown, world clocks, moon and pomodoro.
+- **The day**: notes, tasks, weather, agenda and habit.
+- **The computer**: system, battery, quick links, buttons, volume and recycle bin.
+- **Just for fun**: music, photos, scene, quote of the day, pet and ornaments.
+
+Many of them look like real objects: a record player, a wall clock, a sticky note, a kitchen timer. Their options let you choose the design, the material and the color, with a preview; **Flat** goes back to the plain card. **Move and arrange** lets you place them: move them with the mouse or the arrow keys and resize them from the corner. Right-click one for its options.
 
 Widgets stay under your windows and remain visible with `Win + D`. Notes and tasks are text files in the `notas` folder: removing the widget doesn’t delete them.
 

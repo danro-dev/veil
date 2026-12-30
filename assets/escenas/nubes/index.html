@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Nubes de algodón</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#c9b8e8}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="clay" type="x">
+// Taller de peluches: cada figura se modela y se ilumina una vez, y queda como calcomanía.
+uniform vec2 corner, shake; uniform float cell, wink; uniform vec3 lit, dim, rim, blush, gold; uniform vec4 ball[18]; uniform int balls;
+out vec4 color;
+float hash(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float noise(vec3 p){
+  vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); vec2 e = vec2(0, 1);
+  return mix(mix(mix(hash(i), hash(i + e.yxx), f.x), mix(hash(i + e.xyx), hash(i + e.yyx), f.x), f.y), mix(mix(hash(i + e.xxy), hash(i + e.yxy), f.x), mix(hash(i + e.xyy), hash(i + e.yyy), f.x), f.y), f.z);
+}
+float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * h * k / 6.; }
+float egg(vec3 p, vec3 r){ float k = length(p / r); return k * (k - 1.) / length(p / (r * r)); }
+float pill(vec3 p, vec3 a, vec3 b, float r){ vec3 v = p - a, w = b - a; return length(v - w * clamp(dot(v, w) / dot(w, w), 0., 1.)) - r; }
+// Bolas unidas con suavidad, base chata y un poco de pelusa.
+float cloud(vec3 p){
+  float d = 9.;
+  for (int i = 0; i < balls; i++) d = smin(d, length(p - ball[i].xyz) - ball[i].w, .1);
+  d = -smin(-d, p.y + .36, .16);
+  return d - (noise(p * 8.) - .5) * .03 - (noise(p * 36.) - .5) * .009;
+}
+// Conejo: todo redondo, orejas largas y una caída.
+vec2 bunny(vec3 p){
+  float body = egg(p - vec3(0, -.36, -.02), vec3(.31, .27, .27)), head = egg(p - vec3(0, .02, .05), vec3(.3, .245, .25));
+  float d = smin(body, head, .09);
+  vec3 q = p; q.x = abs(q.x);
+  d = smin(d, egg(q - vec3(.17, -.055, .2), vec3(.11, .085, .08)), .08);
+  vec3 e = p - vec3(-.13, .2, -.02); e.z *= 1.7;
+  float left = pill(e, vec3(0), vec3(-.05, .43, 0), .078 - .02 * smoothstep(.2, .45, e.y));
+  vec3 g = p - vec3(.13, .2, -.02); g.z *= 1.7;
+  float right = smin(pill(g, vec3(0), vec3(.07, .27, 0), .074), pill(g, vec3(.07, .27, 0), vec3(.24, .2, .12), .066), .06);
+  d = smin(d, min(left, right), .05);
+  d = smin(d, length(q - vec3(.115, -.33, .22)) - .068, .03);
+  d = smin(d, egg(q - vec3(.17, -.56, .13), vec3(.115, .075, .15)), .035);
+  d -= (noise(p * 30.) - .5) * .004;
+  return vec2(d, 1.);
+}
+float cone(vec3 p, vec3 a, vec3 b, float r, float q){ vec3 v = p - a, w = b - a; float h = clamp(dot(v, w) / dot(w, w), 0., 1.); return length(v - w * h) - mix(r, q, h); }
+float heart(vec3 p){
+  // Corazón plano, inflado como un globo.
+  vec2 q = vec2(sqrt(p.x * p.x + .0009), p.y + .5) / .92; float d;
+  if (q.x + q.y > 1.) d = length(q - vec2(.25, .75)) - .35355;
+  else { vec2 u = q - vec2(0, 1), w = q - .5 * max(q.x + q.y, 0.); d = sqrt(min(dot(u, u), dot(w, w))) * sign(q.x - q.y); }
+  return (length(vec2(max(d * .92 + .3, 0.), p.z * 1.05)) - .3) * .7;
+}
+float star(vec3 p){
+  float a = atan(p.x, p.y), k = 1.2566; a = mod(a + k * .5, k) - k * .5; float r = length(p.xy);
+  return smin(cone(vec3(sin(a) * r, cos(a) * r, p.z * 1.15), vec3(0), vec3(0, .47, 0), .24, .075), length(p * vec3(1, 1, 1.5)) - .3, .08) * .8;
+}
+float map(vec3 p){
+#if FIG == 0
+  return cloud(p);
+#elif FIG == 1
+  return bunny(p).x;
+#elif FIG == 2
+  return heart(p);
+#else
+  return star(p);
+#endif
+}
+void main(){
+  vec2 v = (gl_FragCoord.xy - corner + shake) / cell * 2. - 1.;
+  // Un poco de margen: las calcomanías vecinas no se tocan al achicarse.
+  v *= FIG == 0 ? 1.05 : FIG == 1 ? .86 : .78; v.y += FIG == 0 ? -.02 : FIG == 1 ? .06 : 0.;
+  vec3 eye = vec3(v * .86, 3.), ray = normalize(vec3(v * .055, -1.)); float t = 1.8, least = 9.; bool hit = false;
+  for (int i = 0; i < 80; i++) { float d = map(eye + ray * t); least = min(least, d); if (d < .0012) { hit = true; break; } t += d * .85; if (t > 4.4) break; }
+  if (!hit) {
+    // El algodón no termina en un filo: deja pelusa.
+    float a = FIG == 0 ? smoothstep(.035, .0, least) * .6 : 0.; a *= a; color = vec4(mix(dim, lit, .45) * a, a) * .25;
+    return;
+  }
+  // Cada consulta a la forma aparece una sola vez: así compila en un instante.
+  vec3 p = eye + ray * t, n = vec3(0), sun = normalize(vec3(-.55, .8, .5));
+  for (int i = 0; i < 4; i++) { vec3 e = vec3(i == 0 || i == 3 ? 1. : -1., i == 1 || i == 3 ? 1. : -1., i == 2 || i == 3 ? 1. : -1.); n += e * map(p + e * .004); }
+  n = normalize(n);
+  float open = 0., shade = 1., g = .05;
+  for (int i = 1; i < 18; i++) {
+    bool near = i < 6; float h = .02 * float(i * i), m = map(near ? p + n * h : p + sun * g);
+    if (near) open += (h - m) * pow(.72, float(i - 1)); else { shade = min(shade, 5. * m / g); g += clamp(m, .03, .12); }
+  }
+  open = clamp(1. - open * 1.9, 0., 1.); shade = clamp(shade, 0., 1.);
+  // Luz envolvente: la materia es blanda y deja pasar claridad.
+  float wrap = clamp(dot(n, sun) * .55 + .45, 0., 1.), up = n.y * .5 + .5, back = pow(1. - max(n.z, 0.), 2.6);
+  vec3 skin = FIG < 2 ? lit : mix(FIG == 2 ? blush : gold, vec3(1), .3), deep = FIG < 2 ? dim : (FIG == 2 ? blush : gold) * vec3(.86, .74, .8);
+  vec3 c = mix(deep, skin, clamp(wrap * mix(.45, 1., shade) * .85 + up * .3, 0., 1.));
+  c = mix(c, deep * .93, (1. - open) * .75);
+  c += rim * back * .3 * (up * .7 + .3); c += pow(max(dot(n, normalize(sun + vec3(0, 0, 1))), 0.), 40.) * (FIG == 0 ? 0. : .22);
+#if FIG == 1
+    {
+      vec3 q = p; q.x = abs(q.x);
+      c = mix(c, blush, smoothstep(.085, .02, length((q.xy - vec2(.185, -.045)) * vec2(1., 1.35))) * step(0., p.z) * .62);
+      // Adentro de la oreja derecha.
+      vec2 ear = p.xy - vec2(-.155, .42); ear.x += ear.y * .11;
+      c = mix(c, mix(blush, lit, .25), smoothstep(1.05, .7, length(ear / vec2(.04, .165))) * smoothstep(.25, .8, n.z) * .8);
+      vec2 y = (q.xy - vec2(.108, .035)) / vec2(.026, .036); float o = length(y);
+      vec3 ink = mix(dim, vec3(.16, .1, .22), .85);
+      if (p.z > .12) {
+        if (wink < .5) { c = mix(c, ink, smoothstep(1.08, .92, o)); c = mix(c, vec3(1), smoothstep(.34, .22, length((p.xy - vec2(sign(p.x) * .108 - .009, .049)) / vec2(.026, .03)))); }
+        else c = mix(c, ink, smoothstep(.0055, .003, abs(length((q.xy - vec2(.108, .052)) * vec2(1., 1.25)) - .03)) * step(q.y, .05));
+        c = mix(c, mix(blush, ink, .25), smoothstep(1.1, .85, length((p.xy - vec2(0, -.025)) / vec2(.021, .014))));
+        float m = min(length(q.xy - vec2(.017, -.05)), 9.);
+        c = mix(c, ink, smoothstep(.0048, .0026, abs(m - .017)) * step(p.y, -.05) * .8);
+      }
+    }
+#endif
+  color = vec4(min(c, 1.), 1) * .25;
+}
+</script>
+<script id="sky" type="x">
+in vec2 uv; out vec4 color; uniform vec3 top, mid, low, rim; uniform vec2 size, lean; uniform float wide, time, dark, sparks;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main(){
+  float y = uv.y + .05 * sin(uv.x * 2.6 + time * .05);
+  vec3 c = mix(low, mid, smoothstep(.0, .55, y)); c = mix(c, top, smoothstep(.42, 1.05, y));
+  vec2 p = vec2(uv.x * wide, uv.y); c += rim * .12 * exp(-length((p - vec2(wide * .68, .62)) * vec2(.8, 1.)) * 2.4);
+  // Brillitos de cuatro puntas, pocos y sin apuro.
+  vec2 g = (p + lean * .01) * 7.5, id = floor(g); float h = hash(id);
+  vec2 v = fract(g) - .28 - .44 * vec2(hash(id + 3.), hash(id + 8.)); v = abs(v);
+  float r = .055 + .09 * hash(id + 5.), tw = .5 + .5 * sin(time * (.35 + .5 * h) + h * 60.); tw *= tw;
+  float s = smoothstep(1., .0, (sqrt(v.x) + sqrt(v.y)) / sqrt(r)) + .35 * exp(-dot(v, v) * 260.);
+  c = mix(c, vec3(1., .99, .95), clamp(s, 0., 1.) * tw * step(1. - sparks * .55, h) * smoothstep(.3, .75, uv.y) * .9);
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 200., 1);
+}
+</script>
+<script id="place" type="x">
+layout(location = 0) in vec4 box; layout(location = 1) in vec4 look; uniform float wide; out vec2 at; out vec3 mood;
+void main(){
+  vec2 k = vec2(gl_VertexID & 1, gl_VertexID >> 1), v = (k * 2. - 1.) * box.zw;
+  float tilt = look.w; v = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * v;
+  gl_Position = vec4((box.x + v.x) / wide * 2. - 1., (box.y + v.y) * 2. - 1., 0, 1);
+  float c = floor(look.x); at = (vec2(mod(c, 4.), floor(c / 4.)) + mix(vec2(.004), vec2(.996), k)) / vec2(4., 2.); mood = vec3(look.yz, fract(look.x) * 2.);
+}
+</script>
+<script id="stamp" type="x">
+in vec2 at; in vec3 mood; out vec4 color; uniform sampler2D sheet; uniform vec3 mid, low;
+void main(){
+  vec4 c = texture(sheet, at, mood.x);
+  // Las de lejos toman el color del cielo.
+  c.rgb = mix(c.rgb, mix(low, mid, .6) * c.a, mood.y); color = c * mood.z;
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+const text = id => '#version 300 es\nprecision highp float; precision highp int;\n' + document.getElementById(id).text
+const TRI = '#version 300 es\nout vec2 uv; void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }'
+function build(vertex, fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, code); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const clay = [0, 1, 2, 3].map(k => build(TRI, text('clay').replace('#version 300 es', '#version 300 es\n#define FIG ' + k))), sky = build(TRI, text('sky')), stamp = build(text('place'), text('stamp'))
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { color: 'algodon', compania: 'conejos', ritmo: 40, brillos: 45 }
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// cielo arriba, medio, abajo; nube con luz, nube en sombra, contraluz, rubor, estrella
+const TONES = {
+  algodon: ['#7f9fe0', '#b9b3ea', '#f6bfd6', '#fff3f5', '#c2a5dc', '#ffc4dc', '#ff9dbd', '#ffe08f'],
+  lavanda: ['#6f6bc4', '#a295dc', '#d9bdee', '#fbf3ff', '#a793d8', '#e3c2ff', '#f3a2d4', '#ffe6a3'],
+  durazno: ['#e58c8e', '#f4ae98', '#ffdcb4', '#fff6ea', '#e2a4a6', '#ffd3a0', '#ff8f94', '#fff0b0'],
+  menta: ['#4fa3ab', '#86c9bd', '#d3efcf', '#f8fff6', '#93c5c0', '#c8ffe0', '#ffa9b4', '#fff0a6'],
+  noche: ['#161a45', '#2e2c6c', '#5d4a94', '#c9c2f2', '#5f55a4', '#8f86e8', '#e58fc0', '#f5dc96']
+}
+for (const k in TONES) TONES[k] = TONES[k].map(rgb)
+// ---- Una hoja de ocho calcomanías: cuatro nubes, conejo, conejo que parpadea, corazón y estrella.
+const CELL = 640, sheet = gl.createTexture(), frame = gl.createFramebuffer()
+gl.bindTexture(gl.TEXTURE_2D, sheet); gl.texStorage2D(gl.TEXTURE_2D, 7, gl.RGBA8, CELL * 4, CELL * 2)
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+for (const k of 'ST') gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_WRAP_' + k], gl.CLAMP_TO_EDGE)
+const FIGURES = [[0, 0, 5], [0, 0, 16], [0, 0, 23], [0, 0, 42], [1, 0], [1, 1], [2, 0], [3, 0]]
+// Bolas de una nube: grandes al medio, chicas a los costados y unas pocas adelante.
+function puffs(seed) {
+  const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, out = []
+  for (let i = 0; i < 20; i++) r()
+  for (let i = 0; i < 13; i++) { const x = (i / 12 - .5) * 1.62, mid = 1 - Math.pow(Math.abs(x) / .9, 1.7); out.push(x + (r() - .5) * .12, -.2 + mid * (.06 + (r() > .35 ? .34 * r() : 0)), (r() - .5) * .42, .09 + mid * (.14 + .1 * r())) }
+  for (let i = 0; i < 5; i++) out.push((r() - .5) * .95, -.02 + .2 * r(), .14 + .12 * r(), .1 + .1 * r())
+  return out
+}
+let made = ''
+function model() {
+  if (made === o.color) return
+  made = o.color
+  const [, , , lit, dim, rim, blush, gold] = TONES[o.color]
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sheet, 0)
+  gl.viewport(0, 0, CELL * 4, CELL * 2); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+  // Cuatro pasadas corridas medio punto, sumadas: bordes lisos.
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE)
+  FIGURES.forEach(([kind, wink, seed], i) => {
+    const x = i % 4 * CELL, y = (i >> 2) * CELL, { p, u } = clay[kind]
+    gl.viewport(x, y, CELL, CELL); gl.useProgram(p); gl.uniform1f(u.cell, CELL); gl.uniform2f(u.corner, x, y); gl.uniform1f(u.wink, wink)
+    gl.uniform3fv(u.lit, lit); gl.uniform3fv(u.dim, dim); gl.uniform3fv(u.rim, rim); gl.uniform3fv(u.blush, blush); gl.uniform3fv(u.gold, gold)
+    if (!kind) { gl.uniform4fv(u['ball[0]'], puffs(seed)); gl.uniform1i(u.balls, 18) }
+    for (const [a, b] of [[-.25, -.25], [.25, -.25], [-.25, .25], [.25, .25]]) { gl.uniform2f(u.shake, a, b); gl.drawArrays(gl.TRIANGLES, 0, 3) }
+  })
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, sheet); gl.generateMipmap(gl.TEXTURE_2D)
+}
+// ---- Reparto: x, y, tamaño, figura, distancia (0 lejos, 1 cerca), espejo, quién la acompaña.
+const CAST = [
+  [.1, .5, .1, 1, .1], [.36, .58, .08, 2, .08], [.58, .5, .11, 3, .12], [.9, .63, .095, 0, .1], [1.1, .49, .09, 2, .1],
+  [.22, .36, .19, 2, .34], [.5, .34, .18, 0, .32], [1.0, .4, .21, 1, .36],
+  [.75, .37, .32, 3, .62, 1, 'a'], [.02, .2, .26, 0, .6], [.37, .19, .27, 1, .62, -1, 'b'], [1.2, .22, .28, 2, .6],
+  [.0, .0, .33, 2, .85], [.2, .05, .35, 3, .85], [.44, -.01, .34, 2, .86], [.64, .03, .33, 1, .86], [.88, .05, .38, 0, .88, 1, 'c'], [1.1, .0, .35, 1, .84]
+]
+const buffer = gl.createBuffer(), data = new Float32Array(64 * 8)
+gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW)
+for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1) }
+let time = 30, last = 0, queued = false, wide = 1.78
+const lean = [0, 0], goal = [0, 0]
+addEventListener('pointermove', e => { goal[0] = e.clientX / innerWidth - .5; goal[1] = .5 - e.clientY / innerHeight })
+function layout() {
+  let n = 0
+  const put = (x, y, w, h, cell, blur, fog, tilt = 0, alpha = 1) => { if (n < 64) data.set([x, y, w, h, cell + Math.min(.499, alpha * .4999), blur, fog, tilt], n++ * 8) }
+  // En pantallas anchas se repite el reparto; en las verticales se achica.
+  const tile = Math.max(1.78, wide * .9) * 1.24, k = Math.min(1, .55 + wide * .3), t = time
+  const who = o.compania
+  for (const [i, [x0, y0, size, cell, near, flip = 1, guest]] of CAST.entries()) for (const lap of wide > 2.3 ? [0, .5] : [0]) {
+    const drift = t * (.0016 + near * near * .0052), shift = lean[0] * near * near * -.05
+    let x = ((x0 / 1.24 + lap + drift / tile * 1.78) % 1 + 1) % 1
+    x = x * (tile + size * 2) - size - (tile - wide) / 2 * (wide < 1.78 ? 1 : 1) + shift
+    const bob = Math.sin(t * .32 + i * 1.9) * .006 * (1 + near), y = y0 * (wide < 1 ? .72 : 1) + bob - lean[1] * near * near * .03, s = size * k
+    const fog = Math.max(0, .62 - near * 1.05), blur = near > .8 ? 1.1 : near < .2 ? .4 : 0
+    if (guest && who !== 'nadie') {
+      const breath = 1 + .012 * Math.sin(t * 1.3 + i), g = s * (guest === 'c' ? .5 : guest === 'a' ? .52 : .46), gx = x + s * (guest === 'a' ? .1 : guest === 'b' ? -.14 : -.2), sway = Math.sin(t * .5 + i * 2.) * .035
+      if (who === 'conejos') { const shut = (t * .8 + i * 1.7) % 5.2 < .16; put(gx, y + s * (guest === 'b' ? .4 : .34) + g * .42, g * -flip, g * breath, shut ? 5 : 4, blur, fog, sway) }
+      else { const up = .05 * Math.sin(t * .6 + i); put(gx, y + s * .62 + up * s + g * .3, g * .62, g * .62, who === 'corazones' ? 6 : 7, blur, fog, sway * 4) }
+      put(x, y, s, s, cell, blur, fog)
+    } else put(x, y, s * flip, s, cell, blur, fog)
+  }
+  if (who === 'corazones' || who === 'estrellas') for (let i = 0; i < 9; i++) {
+    // Los chicos suben despacio y se desvanecen arriba.
+    const life = (t * .012 * (1 + i % 3 * .3) + i * .371) % 1, x = wide * ((i * .618 + .12) % 1) + Math.sin(t * .3 + i * 2) * .03, s = .014 + .012 * (i % 3)
+    put(x, .25 + life * .75, s, s, who === 'corazones' ? 6 : 7, 0, .15, Math.sin(t * .5 + i) * .3, Math.sin(life * 3.14) * .85)
+  }
+  return n
+}
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(2.1e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) time += dt * o.ritmo / 40
+  for (const i of [0, 1]) lean[i] += (goal[i] - lean[i]) * (1 - Math.exp(-dt * 1.8))
+  model()
+  wide = canvas.width / canvas.height
+  const [top, mid, low, , , rim] = TONES[o.color]
+  gl.viewport(0, 0, canvas.width, canvas.height); gl.disable(gl.BLEND); gl.useProgram(sky.p)
+  gl.uniform3fv(sky.u.top, top); gl.uniform3fv(sky.u.mid, mid); gl.uniform3fv(sky.u.low, low); gl.uniform3fv(sky.u.rim, rim); gl.uniform2fv(sky.u.lean, lean)
+  gl.uniform1f(sky.u.wide, wide); gl.uniform1f(sky.u.time, time); gl.uniform1f(sky.u.sparks, o.brillos / 100)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  const n = layout()
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 8)
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(stamp.p)
+  gl.uniform1f(stamp.u.wide, wide); gl.uniform3fv(stamp.u.mid, mid); gl.uniform3fv(stamp.u.low, low)
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+addEventListener('resize', size); size()
+</script></html>

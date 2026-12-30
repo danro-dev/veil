@@ -1,0 +1,51 @@
+format = 1
+id = "vidrio"
+name = "Vidrio líquido"
+author = "VEIL"
+version = "1.0"
+permissions = ["mouse", "theme"]
+fps = 30
+
+[[option]]
+id = "color"
+label = "Color"
+kind = "choice"
+value = "orquidea"
+items = [
+    { value = "tema", label = "Tema" },
+    { value = "orquidea", label = "Orquídea" },
+    { value = "oceano", label = "Océano" },
+    { value = "brasa", label = "Brasa" },
+    { value = "menta", label = "Menta" },
+    { value = "grafito", label = "Grafito" },
+]
+
+[[option]]
+id = "gotas"
+label = "Gotas"
+kind = "range"
+min = 3
+max = 12
+value = 8
+
+[[option]]
+id = "ritmo"
+label = "Ritmo"
+kind = "range"
+max = 100
+step = 5
+value = 40
+
+[[option]]
+id = "esmerilado"
+label = "Esmerilado"
+kind = "range"
+max = 100
+step = 5
+value = 0
+
+[[option]]
+id = "puntero"
+label = "Una gota sigue al puntero"
+kind = "toggle"
+value = true

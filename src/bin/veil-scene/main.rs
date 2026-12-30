@@ -7,16 +7,21 @@
 #[allow(dead_code)]
 #[path = "../../lang.rs"]
 mod lang;
+mod blur;
 mod desk;
 mod ears;
+#[path = "../../films.rs"]
+mod films;
 #[allow(dead_code)]
 #[path = "../../job.rs"]
 mod job;
+mod playlist;
 #[allow(dead_code)]
 #[path = "../../scene.rs"]
 mod scene;
 mod serve;
 mod still;
+mod video;
 
 use desk::Place;
 use scene::{Grant, Scene};
@@ -64,7 +69,13 @@ pub mod exit {
     pub const NO_BROWSER: i32 = 5;
     pub const NO_DESK: i32 = 6;
     pub const MEMORY: i32 = 7;
+    /// Ningún video de la tanda se puede ver.
+    pub const NOTHING: i32 = 8;
+    /// Windows está sin componentes multimedia.
+    pub const NO_PLAYER: i32 = 9;
 }
+/// La escena de fábrica que no es una página.
+const VIDEO: &str = "video";
 type Answer<T> = std::result::Result<T, webview2_com::Error>;
 
 struct Args {
@@ -493,15 +504,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
             }
         }),
         // Ninguna ventana la levanta: vive al fondo.
-        WM_WINDOWPOSCHANGING => stage(&mut |s| {
-            let after = match s.args.place {
-                Place::Bottom => HWND_BOTTOM,
-                Place::Under(above) => HWND(above as *mut _),
-                _ => return,
-            };
-            let p = &mut *(l.0 as *mut WINDOWPOS);
-            p.hwndInsertAfter = after
-        }),
+        WM_WINDOWPOSCHANGING => stage(&mut |s| desk::pin(s.args.place, l)),
         WM_CLOSE => {
             say(json!({"kind": "cerrada"}));
             leave(0)
@@ -519,11 +522,17 @@ unsafe extern "system" fn window(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
     DefWindowProcW(h, m, wp, l)
 }
 /// Crea la ventana de una zona, invisible hasta que se la coloca.
-unsafe fn create(place: Place, area: [i32; 4], glassy: bool, title: &str) -> Option<HWND> {
+unsafe fn create(
+    answers: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
+    place: Place,
+    area: [i32; 4],
+    glassy: bool,
+    title: &str,
+) -> Option<HWND> {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     let own = HINSTANCE(GetModuleHandleW(std::ptr::null()));
     let class = WNDCLASSW {
-        lpfnWndProc: Some(window),
+        lpfnWndProc: Some(answers),
         hInstance: own,
         hCursor: LoadCursorW(None, IDC_ARROW).ok()?,
         lpszClassName: w!("VeilScene"),
@@ -769,7 +778,7 @@ fn open(
 ) -> Answer<Zone> {
     unsafe {
         let title = format!("VEIL · Escena · {}", scene.name);
-        let hwnd = create(args.place, area, true, &title).ok_or_else(|| {
+        let hwnd = create(window, args.place, area, true, &title).ok_or_else(|| {
             webview2_com::Error::WindowsError(windows::core::Error::from_thread())
         })?;
         let target = compositor
@@ -1005,9 +1014,16 @@ fn main() {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
-    if args.quiet {
-        still::show(&args)
-    } else if let Err(e) = run(args, scene) {
+    // El video no necesita navegador: lo reproduce Windows.
+    let shown = if scene.id == VIDEO {
+        video::run(args).map_err(webview2_com::Error::WindowsError)
+    } else if args.quiet {
+        still::show(&args);
+        Ok(())
+    } else {
+        run(args, scene)
+    };
+    if let Err(e) = shown {
         say(json!({"kind": "error", "texto": format!("{e:?}")}));
         std::process::exit(exit::CRASHED)
     }

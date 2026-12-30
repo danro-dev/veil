@@ -47,6 +47,16 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `overview.rs` | Medidas y dibujo de la vista general, el lanzador, lo copiado y el cambiador, con miniaturas DWM |
 | `view.rs` | Entrada, fuentes y acciones de esa ventana |
 | `check.rs`, `check/walls.rs`, `check/desk.rs`, `check/control.rs`, `check/last.rs`, `check/long.rs`, `check/mono.rs` | Pruebas interactivas en compilaciones de desarrollo, con puntero ficticio. La última hace clics y teclas al azar |
+| `net.rs`, `vault.rs` | Pedidos por internet con WinHTTP y claves en el Administrador de credenciales. Los usan solo las funciones que la persona enciende |
+| `weather.rs`, `weather/` | Clima: buscar el lugar, pedir, guardar lo último y dibujar el cielo |
+| `agenda.rs`, `agenda/` | Calendario: eventos, repeticiones, zonas horarias, `.ics`, suscripciones, recordatorios y frases |
+| `panel/agenda.rs`, `panel/calendar.rs` | Página Calendario y el mes chico del reloj |
+| `mind.rs`, `mind/` | Asistente: servicios, respuesta en vivo, lista cerrada de acciones y texto con formato |
+| `hooks.rs`, `hooks/` | Automatizaciones, flujos de n8n, temas de ntfy y buzón local |
+| `island.rs`, `island/` | La isla: qué se sabe, dibujo, resortes, ventana, privacidad y archivos soltados |
+| `plates.rs`, `signs.rs`, `charm.rs`, `tone.rs`, `draw/ink.rs` | Estilos y dibujos de los iconos, adornos, colores perceptuales y trazos |
+| `desk/craft.rs`, `desk/art.rs`, `desk/kept.rs`, `draw/letters.rs` | Materiales, capas guardadas y letras de los widgets |
+| `panel/home.rs` | Inicio de Personalización: cómo está hoy cada cosa y a dónde ir |
 | `library.rs` | Imágenes de la persona: recorrido, miniaturas, colores y copias desenfocadas, en dos hilos |
 | `wallpaper.rs` | Fondo de Windows con `IDesktopWallpaper`, en su hilo: leer, cambiar, guardar el original y volver |
 | `scene.rs` | Ficha de una escena: validación, permisos, opciones e importación. La comparten los dos ejecutables |
@@ -55,7 +65,7 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `backdrop.rs` | Une la página Fondos con lo anterior: prueba de colores, momentos del día y prueba de 15 s |
 | `panel/backgrounds.rs` | Página Fondos, con las filas de Personalización |
 | `bin/veil-scene/` | Segundo ejecutable, el único que carga WebView2: ventanas, encierro de la página, ratón y ritmo |
-| `desk.rs` | Contrato de un widget, los once de fábrica, sus opciones y su lugar guardado |
+| `desk.rs` | Contrato de un widget, los de fábrica, sus opciones y su lugar guardado |
 | `desk/grid.rs` | Celdas, choques y pantallas ausentes. Sin ventanas |
 | `desk/live.rs` | Una ventana por widget: orden, qué se ve, un solo reloj, ratón, teclado y escenas en recuadros |
 | `desk/edit.rs`, `desk/orders.rs` | Modo edición, y lo que se pide desde menús y Personalización |
@@ -99,6 +109,46 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
 | `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
 
+## Decisión 023 · Videos sin navegador
+
+Un video de fondo pasaba por una página HTML dentro de WebView2: dependía de los códecs del navegador, mostraba negro mientras cargaba y gastaba memoria de navegador para algo que Windows ya sabe hacer.
+
+- **Lo reproduce Windows.** `bin/veil-scene/video.rs` usa el reproductor de Windows y lo muestra con su composición. La placa decodifica, y un solo decodificador sirve a todas las pantallas. Sigue en `veil-scene.exe`, así un controlador que falla no se lleva a VEIL.
+- **Nunca queda negro.** El fondo de siempre se ve hasta que el primer cuadro está listo, y vuelve si ninguno se pudo abrir. Cada video que no anda dice por qué: falta el códec, está dañado o no hay permiso.
+- **Las páginas siguen aparte.** WebView2 se carga solo para las escenas HTML.
+
+## Decisión 022 · Conectarse solo si se pide
+
+Hasta la 1.1, VEIL no se conectaba nunca. El clima, los calendarios suscritos, la IA y las automatizaciones necesitan hacerlo. La regla nueva: apagado de fábrica, un interruptor por función y a la vista qué sale y hacia dónde.
+
+- **Una sola puerta.** Todo pasa por `net.rs`: WinHTTP, que valida certificados y respeta el proxy del equipo, salvo para la red propia. No sigue redirecciones, no acepta `http` fuera de la red propia y corta por tiempo y por tamaño. En las pruebas y con `--aislado` solo habla con el propio equipo.
+- **Las claves, en Windows.** `vault.rs` las guarda en el Administrador de credenciales. No aparecen en `config.toml`, en un perfil, en una copia ni en un registro, y la pantalla muestra apenas las últimas cuatro letras. Borrar todo y desinstalar las quitan.
+- **La IA elige de una lista cerrada.** `mind/tools.rs` ofrece temporizador, no molestar, aspecto, abrir una aplicación, buscar, crear un evento y correr una automatización propia. No hay herramienta que borre, escriba en otros programas ni corra comandos. Lo que pide se revisa como cualquier dato ajeno, y crear un evento o correr algo muestra antes una tarjeta para aceptar.
+- **El buzón escucha en el propio equipo.** `hooks/serve.rs` atiende en `127.0.0.1`, pide una clave, revisa de dónde viene cada pedido y limita tamaño y frecuencia. Lo que llega es texto para mostrar: nunca se ejecuta.
+
+## Decisión 021 · Una isla, muchas fuentes
+
+- **Una ventana y un resorte por medida.** `island/motion.rs` mueve ancho, alto y curva con resortes que conservan la velocidad: cambiar de destino a mitad de camino dobla el movimiento en vez de cortarlo. Con las animaciones de Windows apagadas, cada estado aparece en su lugar.
+- **El dibujo no pregunta.** `island/facts.rs` junta lo que hay (música, temporizador, agenda, avisos, clima, asistente y automatizaciones) y `paint.rs` dibuja solo con eso. Por eso la vista previa y las pruebas arman cualquier situación sin ventanas.
+- **Los demás módulos avisan, no dibujan.** `Ui::news` muestra un aviso y `Ui::live` una actividad en curso. `island/joint.rs` es el único punto que conoce otros módulos.
+- **En reposo no hay reloj propio.** Se redibuja si cambió un dato.
+
+## Decisión 020 · Un calendario que se puede mover
+
+- **Un formato que cualquiera lee.** Cada calendario propio es un archivo `.ics` en la carpeta de datos. Importar, exportar y suscribirse usan el mismo lector.
+- **La hora es del lugar.** `agenda/zone.rs` usa las zonas de Windows, con sus cambios de horario. Una reunión semanal sigue a las 9 aunque cambie el horario de verano.
+- **Repeticiones sin copiar.** `agenda/rule.rs` calcula las ocurrencias de lo que se mira. Cambiar una sola, esa y las siguientes, o todas, son tres pedidos distintos sobre la misma regla.
+- **Los recordatorios sobreviven.** `agenda/remind.rs` recuerda lo avisado: reiniciar no repite un aviso ni lo pierde.
+
+## Decisión 019 · Materia dibujada por código
+
+Los widgets nuevos son objetos: un tocadiscos, una libreta, un termómetro. No hay imágenes adentro del programa.
+
+- **Una distancia y una luz.** En `desk/craft.rs`, cada figura se mide por su distancia al borde. De ahí salen el filo suave, el bisel, la sombra y el hueco. La luz viene siempre de arriba. Así se ven nítidos a cualquier escala.
+- **Se pintan una vez.** Las capas quietas se hacen en otro hilo y quedan guardadas (`desk/kept.rs`). Un segundero mueve una capa; no repinta el reloj.
+- **Los iconos, igual.** `plates.rs` viste cada icono con uno de nueve estilos y `signs.rs` trae dibujos propios para las aplicaciones conocidas. Se calcula una vez por icono, en el hilo que los lee.
+- **Los colores se corrigen.** `tone.rs` trabaja en un espacio perceptual y ajusta los tonos de un tema propio hasta que el texto se lea.
+
 ## Decisión 018 · Un instalador con ventana propia y versiones compiladas en GitHub
 
 El instalador dibuja su ventana con GDI+, sin sumar bibliotecas. Hay dos escenas ya hechas, el sol y el mismo sol detrás del vidrio, y el programa pone la segunda recortada por el filo del velo. Cada botón y cada texto es un control de Windows que muestra su pedazo del dibujo: así funcionan Tab, Espacio y el lector de pantalla. `stage.rs` no conoce la ventana, y por eso `--fotos` puede dibujar cada pantalla y comprobar que nada se pise.
@@ -135,12 +185,12 @@ La 1.1 cambia una decisión del plan: lo que no tenía vía pública abría Wind
 ## Decisión 015 · Una versión que se puede dejar sola
 
 - **Comprobar sin tocar.** `compat.rs` separa mirar (`Seen`) de juzgar (`judge`), que se prueba con respuestas inventadas: sin la ventana, con el árbol vacío o con el formato dañado. Ocultar la barra exige una comprobación de esta compilación de Windows; lo demás sigue hasta que falle. Insiste seis veces, porque Explorer tarda en armarse, y no más.
-- **Dos procesos que se cuidan.** El auxiliar espera a VEIL y un hilo de VEIL espera al auxiliar. Antes se miraba cada 2 s. `tests/aguante.rs` mata VEIL diez veces, al auxiliar cinco y a los dos juntos, y repite veinte reinicios de Explorer, con una barra ficticia (`VEIL_BARRA_DE_PRUEBA`, solo en desarrollo y con `--aislado`). La barra volvió en 256 ms como mucho al matar VEIL, incluidos 200 de margen, y en 49 ms al matar el auxiliar.
+- **Dos procesos que se cuidan.** El auxiliar espera a VEIL y un hilo de VEIL espera al auxiliar. Antes se miraba cada 2 s. `tests/aguante.rs` mata VEIL diez veces, al auxiliar cinco y a los dos juntos, y repite veinte reinicios de Explorer, con una barra ficticia (`VEIL_BARRA_DE_PRUEBA`, solo en desarrollo y con `--aislado`). La barra volvió en 256 ms como mucho al matar VEIL, incluidos 200 de margen, y en 49 ms al matar el auxiliar. El auxiliar se rinde si ve la barra unas sesenta vueltas seguidas, porque Windows no deja ocultarla; desde la 1.2 la cuenta empieza de nuevo con cada barra que trae Explorer. En el escritorio oculto, la barra ficticia desactiva el servicio de escritura (`ImmDisableIME`): sin eso cada ventana en un hilo nuevo lo esperaba dos segundos y la prueba fallaba sola.
 - **Un lector pregunta desde otro hilo.** El proveedor de UI Automation contesta con una copia de lo último dibujado y nunca espera al hilo de ventanas. Sus pedidos vuelven por la cola y usan las mismas funciones que un clic. Sin lector no se arma nada.
 - **Icono y manifiesto sin herramientas.** `build.rs` escribe el `.res` y se lo pasa al enlazador. El manifiesto declara escala por monitor, sin elevación y Windows 10 y 11. Las vistas previas quedaron iguales, píxel por píxel, a las de la 0.15.
 - **Instalar sin quedar a medias.** Los archivos nuevos se escriben al lado y después se cambian los nombres. Si se corta en el medio, el instalador deja la versión que había la próxima vez que se abre. `--simular` hace todo dentro de una carpeta, sin accesos ni registro.
 - **Lista cerrada para borrar.** En modo portable la carpeta de datos es también la del programa. «Borrar datos» y «Quitar» nombran lo que es de VEIL y no siguen enlaces.
-- **Uso largo comprimido.** `--check-aguante` abre y cierra 448 superficies, cambia tema, medidas, forma y borde, simula 50 suspensiones y 20 avisos de Explorer y de pantalla, y compara memoria, objetos, hilos y ventanas con un 5 % de tolerancia. En desarrollo, 5600 superficies en diez minutos pasaron de 52,7 a 55,1 MB, con los objetos y las 29 ventanas estables. El primer aviso de Explorer suma 1 a 2 MB por las piezas de accesibilidad de Windows, que quedan cargadas; 300 seguidos no suman más.
+- **Uso largo comprimido.** `--check-aguante` abre y cierra 448 superficies, cambia tema, medidas, forma y borde, simula 50 suspensiones y 20 avisos de Explorer y de pantalla, y compara memoria, objetos, hilos y ventanas con un 5 % de tolerancia. En desarrollo, 5600 superficies en diez minutos pasaron de 52,7 a 55,1 MB, con los objetos y las 29 ventanas estables. El primer aviso de Explorer suma 1 a 2 MB por las piezas de accesibilidad de Windows, que quedan cargadas; 300 seguidos no suman más. En la 1.2 abre también las seis solapas de la isla y espera a que la galería de temas termine: unas 1300 superficies, y compara desde el segundo ciclo, porque el primero ya no alcanza para llenar lo que se guarda. En una compilación optimizada, 128 vueltas (unas 2500 superficies) quedaron entre 74,3 y 76,5 MB desde la 32, con 188 objetos y 51 ventanas fijas.
 - **Lo que encontró.** Un clic en la vista general, sin letras a la vista, cerraba VEIL: se buscaba la letra bajo el puntero en una lista vacía. Corregido y cubierto por una prueba unitaria. El recorrido largo no se repitió entero después de esa corrección.
 
 ## Decisión 014 · Controles que dicen la verdad
@@ -254,7 +304,7 @@ El estado de ventana conserva HWND, proceso e hilo. El monitor y el título pued
 
 ## Reproducción y pruebas aisladas
 
-El módulo media mantiene los objetos de Windows en un hilo COM multihilo. Los avisos despiertan el canal que también recibe órdenes por aplicación y ordinal. Una instantánea y WM_APP + 2 comunican los cambios a las ventanas. El sondeo de respaldo se realiza cada 5 segundos con sesiones y cada minuto sin ellas. Las portadas se limitan a 4 MiB y 4096 píxeles por lado. Solo cruzan el hilo los píxeles premultiplicados de 256 × 256. El módulo draw mantiene texturas por tamaño y resumen para las sesiones vivas. El mezclador agrupa sesiones de audio por paquete o ruta y evita actuar si el nombre es ambiguo.
+El módulo media mantiene los objetos de Windows en un hilo COM multihilo. Los avisos despiertan el canal que también recibe órdenes por aplicación y ordinal. Una instantánea y WM_APP + 2 comunican los cambios a las ventanas. El sondeo de respaldo se realiza cada 5 segundos con sesiones y cada minuto sin ellas. La lista de sesiones se pide al empezar, cuando Windows avisa que cambió y, sin avisos, una vez por minuto; mientras tanto se releen los mismos objetos. Hasta la 1.1.4 se pedía en cada aviso, y una copia instalada se cerró ahí con el montón dañado por una doble liberación. El volcado no alcanza para saber quién liberó de más, así que el cambio reduce la exposición pero no prueba la causa. Las portadas se limitan a 4 MiB y 4096 píxeles por lado. Solo cruzan el hilo los píxeles premultiplicados de 256 × 256. El módulo draw mantiene texturas por tamaño y resumen para las sesiones vivas. El mezclador agrupa sesiones de audio por paquete o ruta y evita actuar si el nombre es ambiguo.
 
 El módulo paths activa el aislamiento antes de leer la configuración. El modo de prueba utiliza otro mutex y bloquea el acceso al auxiliar de la barra nativa incluso en la restauración.
 

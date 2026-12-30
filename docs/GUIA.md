@@ -2,7 +2,7 @@
 
 Todo lo que podés hacer, con sus gestos y atajos. Si algo falla, empezá por la [Ayuda](AYUDA.md).
 
-[Uso](#uso) · [Lanzador y buscador](#lanzador-y-buscador) · [Personalización](#personalización) · [Fondos y escenas](#fondos-y-escenas) · [Widgets y vista de reposo](#widgets-y-vista-de-reposo) · [Controles, espacios y reglas](#controles-espacios-y-reglas) · [Barra superior y recuperación de Windows](#barra-superior-y-recuperación-de-windows)
+[Uso](#uso) · [Lanzador y buscador](#lanzador-y-buscador) · [Personalización](#personalización) · [Calendario](#calendario) · [Isla](#isla) · [Clima, asistente y conexiones](#clima-asistente-y-conexiones) · [Fondos y escenas](#fondos-y-escenas) · [Widgets y vista de reposo](#widgets-y-vista-de-reposo) · [Controles, espacios y reglas](#controles-espacios-y-reglas) · [Barra superior y recuperación de Windows](#barra-superior-y-recuperación-de-windows)
 
 ## Uso
 
@@ -62,40 +62,109 @@ Para medir durante un minuto usá el argumento --medir 60 --aislado target/prueb
 
 ## Personalización
 
-**Logo → clic derecho → Personalización**, o el engranaje de la barra, abre trece secciones y un buscador. Escribí «cristal», «bordes» o «reloj» y Enter te lleva al ajuste. Los deslizadores muestran el cambio mientras los arrastrás y guardan al soltar; **Esc** cancela. Los botones − y + dan pasos exactos y la rueda también funciona sobre cada deslizador.
+**Logo → clic derecho → Personalización**, o el engranaje de la barra, abre dieciséis secciones y un buscador. Escribí «cristal», «bordes» o «reloj» y Enter te lleva al ajuste. Los deslizadores muestran el cambio mientras los arrastrás y guardan al soltar; **Esc** cancela. Los botones − y + dan pasos exactos y la rueda también funciona sobre cada deslizador.
 
 Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctrl+Z** deshace y **Ctrl+Y** rehace los últimos 20 cambios.
 
-- **Inicio**: idioma, perfiles y lo que está en uso. VEIL viene en inglés y cambia a español sin reiniciar. **Impulso**, **Cristal**, **Concentración** y **Táctil** cambian todo de una vez sin tocar anclados ni atajos. Podés guardar el tuyo con nombre y cambiarlo desde el clic derecho del logo.
-- **Apariencia**: ocho temas para mirar con el puntero y elegir con un clic, claro u oscuro a mano, como Windows o por horario, colores sacados del fondo, bordes, sombra, letra y tamaño del texto. **Exportar tema** crea un archivo `.veiltema` para compartir; al importar uno ves el antes y el después.
+- **Inicio**: una vista de tu escritorio como está ahora, accesos a lo que más se cambia, idioma y perfiles. VEIL viene en inglés y cambia a español sin reiniciar. **Impulso**, **Cristal**, **Concentración** y **Táctil** cambian todo de una vez sin tocar anclados ni atajos. Podés guardar el tuyo con nombre y cambiarlo desde el clic derecho del logo.
+- **Apariencia**: veintiséis temas, de vidrio, suaves, claros y oscuros. Pasá el puntero para probar uno y hacé clic para elegirlo; **Sorprendeme** arma una combinación y se puede deshacer. **Duplicar y editar** copia el tema y te deja cambiar sus colores viéndolos en el acto. En **Material** elegís el cristal, su brillo y cuánto se avivan los colores de atrás; en **Iconos**, el estilo, la forma y el color de las placas, y en **Icono y nombre** lo cambiás para una sola aplicación. Un tema puede traer un adorno: moños, corazones, pétalos, estrellas o destellos. Hay ajustes de modo claro u oscuro, a mano, como Windows o por horario, de bordes, sombra y letra. **Exportar tema** crea un archivo `.veiltema` para compartir; al importar uno ves el antes y el después.
 - **Dock**: tamaños rápidos, medidas que se mueven juntas, borde de la pantalla, alineación, reserva de lugar y el icono y nombre de cada aplicación. Pulsá el número de una medida para escribirlo. Con distancia 0 el dock toca el borde.
 - **Barra**: forma **Curva**, **Flotante** o **Recta**, alto, tamaño de iconos, curva y módulos. La curva abraza las esquinas de la pantalla y deja pasar los clics a la ventana que tiene debajo.
-- **Menús**: densidad, iconos, atajos, espera del submenú y el contenido de cada uno. Pulsá una fila para ocultarla, arrastrala para moverla o agregá un programa propio.
+- **Menús**: densidad, encabezado, botones rápidos, realce de la fila señalada, color de los iconos, atajos, espera del submenú y el contenido de cada uno. Pulsá una fila para ocultarla, arrastrala para moverla o agregá un programa propio.
 - **Widgets**: agregarlos, moverlos, sus opciones y la vista de reposo.
+- **Isla**, **Calendario y clima** y **Conexiones** tienen su propia explicación más abajo.
 - **Controles**: mosaicos, indicador de volumen y brillo, espacios de trabajo, avisos, esquinas activas, juegos y reglas.
-- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta y nada sale del equipo.
+- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta. Solo usan internet el clima, los calendarios suscritos, el asistente y las conexiones, si los encendés.
 - **Música**, **Buscador**, **Atajos** y **Pantallas** reúnen el resto. En **Avanzado** están abrir VEIL con Windows, la bienvenida, el diagnóstico y **Acerca de VEIL**.
 
 **Editar barra** permite arrastrar los módulos entre izquierda, centro y derecha. Los que sueltes afuera quedan disponibles, junto a segunda hora, CPU y memoria, separador, espacio y texto fijo. Con teclado: flechas para elegir, Alt y flechas para mover, Supr para quitar y Enter para guardar.
 
+- **Expulsar USB** abre «Quitar hardware de forma segura». Seleccioná el dispositivo y esperá la confirmación de Windows antes de desconectarlo. Clic derecho abre la configuración USB.
+- **Procesos** abre los iconos ocultos de Windows. Hacé clic o doble clic en un icono para abrir la aplicación, según cómo funcione. Con clic derecho sobre el icono podés elegir **Mostrar** o **Salir** si la aplicación lo ofrece. El clic derecho sobre **Procesos** abre la lista de procesos sin ventana principal visible, con PID, memoria residente, **Actualizar** y acceso al Administrador de tareas.
+
+Personalización y Fondos se mantienen centrados al pasar de uno a otro en el monitor elegido.
+
 **Desenfocar el fondo** difumina en vivo lo que hay detrás del dock, la barra y los paneles. **Tinte del cristal** decide cuánto color lleva encima: menos tinte deja ver más y resta contraste al texto. Si Windows tiene apagados los **Efectos de transparencia**, ahorra batería o usa contraste alto, los fondos son opacos y en Dock aparece **Opacidad** en su lugar.
 
 **Medidas originales** restablece los tamaños sin tocar colores ni anclados. Las animaciones se apagan desde Apariencia y también cuando Windows tiene desactivados los efectos de animación.
+
+## Calendario
+
+Tocá la hora de la barra para ver el mes. Tocá un día para ver sus eventos y **Agrandar** para abrir la página completa, con mes, semana y agenda.
+
+**Escribir un evento.** Arriba a la derecha escribí como hablás: «Dentista mañana 15:30 una hora en Pocitos», «Gym lunes y miércoles 7am», «Cumple de Ana 12 de marzo». Mientras escribís se ve lo que VEIL entendió; con Enter queda guardado. También podés hacer doble clic en un día, o arrastrar en la semana. Lo mismo funciona desde el buscador.
+
+**Teclado:** flechas para cambiar de día, `T` hoy, `N` nuevo, `Q` frase rápida, `M`, `S` y `A` para Mes, Semana y Agenda, `Supr` para borrar y `Ctrl + Z` para deshacer.
+
+**Ver tu calendario de Google, Outlook o iCloud.** En **Personalización → Calendario y clima → Suscribirse a uno**, pegá la dirección secreta en formato iCal. En Google está en la configuración del calendario, en «Integrar el calendario». Se mira, no se cambia, y se actualiza cada 15 minutos.
+
+**Tus eventos son tuyos.** Quedan en tu equipo, en la carpeta de datos, en archivos `.ics` que abre cualquier calendario.
+
+## Isla
+
+La pieza negra de arriba, en el centro, muestra lo que está pasando: la canción, el temporizador, tu próxima reunión o una tarea que otro programa tiene en marcha. Cuando llega algo, crece, lo dice y se vuelve a achicar.
+
+Pasá el puntero para asomarla y hacé clic, o `Ctrl + Alt + I`, para abrirla. **Esc** la cierra. Adentro hay seis solapas:
+
+- **Ahora**: música, temporizador, próximo evento, clima y botones rápidos.
+- **Avisos**: lo que llegó, agrupado, con **No molestar** por un rato o con horario.
+- **Agenda**: lo que viene, con el botón para unirte a la reunión.
+- **Asistente**: preguntá sin cambiar de ventana.
+- **Conexiones**: corré tus automatizaciones y mirá cómo les fue.
+- **Estante**: soltá archivos ahí para tenerlos a mano y arrastralos después a donde los necesites. No se copian ni se mueven.
+
+En **Personalización → Isla** elegís si va pegada al borde, separada o de cristal, el tamaño, qué muestra, qué avisa y si se esconde cuando no hay nada. Ahí mismo se apaga.
+
+## Clima, asistente y conexiones
+
+Las tres cosas vienen apagadas, porque usan internet. Cada una dice qué manda antes de encenderla.
+
+### Clima
+
+En **Personalización → Calendario y clima** escribí tu ciudad y elegila. El clima aparece en la barra, en la isla y en su widget; con un clic se abre la página con las próximas horas y la semana. Podés pedir que avise antes de que llueva. VEIL no averigua dónde estás: usa solo la ciudad que elegiste.
+
+### Asistente
+
+Usa tu propia clave de Claude o de OpenAI, cualquier servicio compatible, o un modelo en tu equipo con Ollama, sin internet. Se configura en **Personalización → Conexiones**. La clave queda en el Administrador de credenciales de Windows y nunca en los archivos de VEIL.
+
+Preguntale lo que quieras o pedile cosas: «poné 25 minutos», «no molestar hasta las 5», «agendá una reunión mañana a las 10», «poné un tema rosa». Antes de agregar un evento o correr una automatización te muestra qué va a hacer y espera tu sí. No borra nada, no manda mensajes y no corre comandos.
+
+### Conexiones
+
+- **Que otros programas te avisen.** Encendé el buzón y copiá la receta de **Claude Code**, **Codex**, **n8n**, **PowerShell** o **curl**. El aviso llega a la isla. Solo escucha a programas de este equipo que tengan tu ficha.
+- **Correr tus automatizaciones.** Pegá la dirección de un webhook de n8n, Make, Zapier o el que uses. Después lo corrés desde la isla, el buscador, un atajo, un menú, el dock o una regla.
+- **Mirar tus flujos de n8n.** Con la dirección y una clave de tu n8n ves cuáles terminaron y cuáles fallaron. [n8n paso a paso y lo que entiende el buzón](CONEXIONES.md).
+- **Avisos en el equipo desde cualquier lado.** Suscribite a un tema de ntfy. Elegí un nombre difícil de adivinar: cualquiera que lo sepa puede leerlo.
 
 ## Fondos y escenas
 
 **Personalización → Apariencia → Fondos**, el icono de imagen de los paneles, o «fondos» en el buscador.
 
 - **Imágenes.** Agregá tus carpetas: VEIL solo las lee. Al tocar una imagen, el dock y los paneles toman sus colores para que veas cómo queda; el escritorio cambia recién con **Aplicar**. Podés elegir la pantalla, el ajuste, desenfocarla u oscurecerla.
-- **Presentación.** Una carpeta que rota cada tantos minutos, o hasta cuatro imágenes según la hora.
+- **Videos.** Agregá una carpeta o un archivo MP4, M4V, MOV, MKV o WebM. Tocá uno para dejarlo puesto o pulsá **Pasar todos** y elegí cada cuánto cambia. Podés ajustarlo, oscurecerlo, desenfocarlo y darle volumen. Si alguno no se puede ver, VEIL lo salta y te dice por qué. Necesitan a VEIL abierto.
+- **Presentación.** Elegí una carpeta de fotos, los minutos y el orden, y pulsá **Empezar**. Windows las alterna incluso al cerrar VEIL. También podés programar hasta cuatro imágenes según la hora.
 - **Volver al que tenía** recupera el fondo anterior al primer cambio.
-- **Escenas.** Fondos animados que reaccionan al puntero, a la música o al tema: Aurora, Constelación, Lluvia en la ventana, Reloj, Vinilo, Ondas, Profundidad y Video. Cada una muestra qué recibe y cuánto consume. **En una ventana** la muestra sin tocar el escritorio. La primera vez que encendés una, se prueba 15 segundos detrás de los iconos y se quita sola si no confirmás.
+- **Escenas.** Veinte fondos animados que reaccionan al puntero, a la música, a la hora o al tema. Cada uno muestra qué recibe y cuánto consume, y tiene sus opciones. **En una ventana** lo muestra sin tocar el escritorio. Los de VEIL quedan encendidos al elegirlos. Los que importás se prueban 15 segundos la primera vez y se quitan solos si no confirmás.
+  - **Con tu hora:** Cerezo en flor, Cielo vivo, Mar abierto y Refugio en la nieve cambian durante el día. En «Momento» o «Cielo» podés dejar fijo el que más te guste.
+  - **Con tu música:** Neón y Velo de letras.
+  - **Con el puntero:** Galaxia, Luciérnagas, Seda y Vidrio líquido.
 
 Las escenas se detienen cuando una ventana las tapa y se cierran con juegos, la sesión bloqueada o al ahorrar energía. No tienen red ni reciben el teclado. Si ya usás LiveWall u otro programa de fondos animados, cerralo antes. [Cómo hacer la tuya](ESCENAS.md).
 
 ## Widgets y vista de reposo
 
-**Personalización → Widgets**, o clic derecho en el logo → **Widgets**. Tocá el que quieras y aparece en el escritorio: reloj, calendario, música, sistema, batería, notas, tareas, accesos, fotos, cuenta atrás o una escena. Con **Mover y ordenar** los acomodás: movelos con el ratón o las flechas y cambiá el tamaño desde la esquina. Clic derecho en uno para sus opciones.
+El calendario de la barra toma las preferencias del primer widget Calendario. El engranaje abre sus opciones o, si todavía no tenés uno, la galería de widgets.
+
+Cada icono muestra una descripción al pasar el puntero. En las opciones de Calendario podés elegir el primer día de la semana, mostrar el año, los nombres y los días de meses vecinos, destacar fines de semana, cambiar la marca de hoy y ajustar el tamaño de los números.
+
+**Personalización → Widgets**, o clic derecho en el logo → **Widgets**. Tocá el que quieras y aparece en el escritorio. Hay veintitrés, en cuatro estantes:
+
+- **Tiempo**: reloj, calendario, cuenta atrás, relojes del mundo, luna y pomodoro.
+- **El día**: notas, tareas, clima, agenda y hábito.
+- **El equipo**: sistema, batería, accesos, botones, volumen y papelera.
+- **Por gusto**: música, fotos, escena, frase del día, mascota y adornos.
+
+Muchos tienen forma de objeto: un tocadiscos, un reloj de pared, un papel adhesivo, un temporizador de cocina. En sus opciones elegís el diseño, el material y el color, con una vista previa; **Plano** vuelve al recuadro simple. Con **Mover y ordenar** los acomodás: movelos con el ratón o las flechas y cambiá el tamaño desde la esquina. Clic derecho en uno para sus opciones.
 
 Los widgets quedan debajo de tus ventanas y siguen a la vista con `Win + D`. Las notas y las tareas son archivos de texto en la carpeta `notas`: quitar el widget no las borra.
 

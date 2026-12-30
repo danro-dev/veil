@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Velo de letras</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#07080b}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="bust" type="x">
+// Un busto cubierto por un velo, a un punto por letra: barato aunque se calcule en tres dimensiones.
+in vec2 uv; out vec4 color; uniform float wide, focus, time, beat, bands[16]; uniform vec2 turn;
+float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * h * k / 6.; }
+float egg(vec3 p, vec3 r){ float k = length(p / r); return k * (k - 1.) / length(p / (r * r)); }
+float pill(vec3 p, vec3 a, vec3 b, float r){ vec3 v = p - a, w = b - a; return length(v - w * clamp(dot(v, w) / dot(w, w), 0., 1.)) - r; }
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+mat2 rot(float a){ return mat2(cos(a), sin(a), -sin(a), cos(a)); }
+float map(vec3 p){
+  vec3 h = p - vec3(0, .08, 0); h.xz = rot(turn.x) * h.xz; h.yz = rot(turn.y) * h.yz; h += vec3(0, .08, 0);
+  vec3 q = vec3(abs(h.x), h.yz);
+  // La cara: frente, pómulos, nariz, párpados cerrados y boca.
+  float d = egg(h - vec3(0, .37, -.01), vec3(.182, .21, .2)); d = smin(d, egg(h - vec3(0, .215, .062), vec3(.112, .155, .135)), .11);
+  d = smin(d, egg(q - vec3(.083, .262, .108), vec3(.048, .045, .05)), .06);
+  d = smin(d, pill(h, vec3(0, .37, .178), vec3(0, .262, .232), .0125), .04); d = smin(d, egg(q - vec3(.014, .253, .21), vec3(.017, .012, .02)), .022);
+  d = -smin(-d, length((q - vec3(.066, .343, .222)) * vec3(.75, 1.35, 1.)) - .032, .045); d = smin(d, egg(q - vec3(.065, .334, .156), vec3(.034, .021, .03)), .012);
+  d = -smin(-d, pill(q, vec3(.036, .323, .196), vec3(.092, .327, .172), .0035), .01);
+  d = smin(d, egg(h - vec3(0, .198, .192), vec3(.036, .0105, .022)), .018); d = smin(d, egg(h - vec3(0, .176, .19), vec3(.029, .0125, .022)), .016); d = smin(d, egg(h - vec3(0, .1, .148), vec3(.036, .032, .036)), .045);
+  d = smin(d, pill(p, vec3(0, .1, -.02), vec3(0, -.16, -.03), .07), .05); d = smin(d, egg(p - vec3(0, -.42, -.05), vec3(.36, .27, .18)), .1);
+  // El velo: apoya en la coronilla, enmarca la cara y cae abierto sobre los hombros.
+  float a = atan(p.x, p.z + .12), drop = clamp((.34 - p.y) / .95, 0., 1.), low = smoothstep(.5, -.2, p.y);
+  float fold = sin(a * 9. + 1.5 * sin(p.y * 3.4 + a * 1.6 + time * .2) + time * .11) * .62 + sin(a * 19. - p.y * 4. + 1.2 * sin(p.y * 6. - time * .17)) * .3;
+  int k = int(clamp(abs(a) * 5., 0., 15.));
+  float wave = fold * (.004 + .026 * low) * (1. + 1.5 * bands[k]) + .008 * sin(p.y * 24. + a * 5. - time * .6) * beat;
+  float crown = egg(h - vec3(0, .345, -.05), vec3(.238, .272, .262)), fall_ = (length(p.xz * vec2(1., 1.28) + vec2(0, .06)) - mix(.215, .56, drop * (.45 + .55 * drop))) * .8;
+  fall_ = max(fall_, p.y - .36); float hood = smin(crown, fall_, .14) - wave;
+  float face = egg(h - vec3(0, .215, .27), vec3(.137, .262, .3)), neck = pill(p, vec3(.0, .06, .3), vec3(.02, -.42, .42), .1);
+  hood = -smin(-hood, smin(face, neck, .1), .035);
+  return min(d, hood) * .7;
+}
+void main(){
+  vec2 p = vec2((uv.x - .5) * wide - focus, uv.y - .5) * 1.18; p.y += .11;
+  vec3 eye = vec3(p * .9, 2.2), ray = normalize(vec3(p * .12, -1.)); float t = 1.4, l = 0., tone = 0., near = 9.; bool hit = false;
+  for (int i = 0; i < 80; i++) { float d = map(eye + ray * t); near = min(near, d); if (d < .0014) { hit = true; break; } t += d; if (t > 3.2) break; }
+  if (hit) {
+    vec3 q = eye + ray * t, n = vec3(0);
+    for (int i = 0; i < 4; i++) { vec3 e = vec3(i == 0 || i == 3 ? 1. : -1., i == 1 || i == 3 ? 1. : -1., i == 2 || i == 3 ? 1. : -1.); n += e * map(q + e * .004); }
+    n = normalize(n);
+    float key = max(dot(n, normalize(vec3(-.62, .48, .66))), 0.), fill = max(dot(n, normalize(vec3(.85, .15, .35))), 0.), rim = pow(1. - max(n.z, 0.), 2.2), open = 0.;
+    for (int i = 1; i < 5; i++) { float h = .03 * float(i); open += max(h - map(q + n * h), 0.) * 2.2; }
+    l = (pow(key, 1.25) * .95 + fill * .13 + rim * .42 * (.35 + max(n.x, 0.)) + pow(key, 24.) * .3 + .035) * clamp(1. - open, .2, 1.);
+    l *= smoothstep(-.6, -.3, q.y + .1 * noise(q.xy * 9. + time * .1)) * (1. + .22 * beat); tone = clamp(.55 - n.x * .5, 0., 1.);
+  } else {
+    // Polvo de letras alrededor, más denso cerca de la tela.
+    float dust = noise(p * 5. + vec2(time * .05, -time * .03)) * noise(p * 13. - vec2(0, time * .06)); l = smoothstep(.3, .75, dust) * (.05 + .2 * exp(-near * 9.)) * (1. + beat); tone = .25;
+  }
+  color = vec4(clamp(l, 0., 1.), tone, 0, 1);
+}
+</script>
+<script id="type" type="x">
+out vec4 color; uniform sampler2D bust, glyphs; uniform vec2 cell, cells; uniform vec3 paper, ink, warm; uniform float count, time, mode;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main(){
+  vec2 at = floor(gl_FragCoord.xy / cell), in_ = gl_FragCoord.xy - at * cell; vec2 s = texelFetch(bust, ivec2(min(at, cells - 1.)), 0).rg;
+  float l = pow(s.x, .8), h = hash(at), g;
+  // Ordenadas por cuánta tinta llevan; o al azar, si las letras no miden brillo.
+  if (mode < .5) g = clamp(floor(l * count + (h - .5) * .7), 0., count - 1.); else g = floor(hash(at + floor(time * (.12 + .3 * h) + h * 9.) * 7.) * count);
+  if (mode > 1.5) g = mod(at.x + floor(at.y) * 3., count);
+  float mark = texelFetch(glyphs, ivec2(g * cell.x + in_.x, in_.y), 0).r;
+  vec3 c = mix(mix(paper, ink, .28), mix(ink, vec3(1), .22), smoothstep(.05, .85, l)); c = mix(c, c * warm * 1.5, (1. - s.y) * .75);
+  float power = mode < .5 ? .3 + .8 * l : l * 1.1;
+  // Un velo de luz muy tenue detrás de las letras une el dibujo.
+  color = vec4(paper + (c - paper) * (mark * power * step(.012, l) + .085 * l), 1);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+const text = id => '#version 300 es\nprecision highp float; precision highp int;\n' + document.getElementById(id).text
+const TRI = '#version 300 es\nout vec2 uv; void main(){ uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }'
+function build(fragment) {
+  const p = gl.createProgram(), u = {}
+  for (const [kind, code] of [[gl.VERTEX_SHADER, TRI], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(kind)
+    gl.shaderSource(s, code); gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+    gl.attachShader(p, s)
+  }
+  gl.linkProgram(p)
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n) }
+  return { p, u }
+}
+const bust = build(text('bust')), type = build(text('type')), frame = gl.createFramebuffer()
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { color: 'marfil', letras: 'clasico', detalle: 70, ritmo: true }
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// papel, tinta, tinte de la sombra
+const TONES = {
+  marfil: ['#090a0e', '#f0e4d0', '#6f7fb0'], fosforo: ['#030a07', '#6dffa8', '#3f9fb0'], ambar: ['#0c0704', '#ffb454', '#c0504a'],
+  hielo: ['#04080f', '#a8dcff', '#6a6fe0'], rosa: ['#0d060b', '#ffa9c6', '#8a6ae0']
+}
+for (const k in TONES) TONES[k] = TONES[k].map(rgb)
+const SETS = { clasico: ' .·:;~+=*oxa#%&8W@', puntos: ' .·•●', binario: '01', veil: 'VEIL' }
+let theme = TONES.marfil, small = null, atlas = null, cell = [7, 13], cells = [1, 1], count = 1, made = ''
+function layout() {
+  // Celdas de un número entero de puntos: las letras salen nítidas.
+  const rows = 54 + o.detalle * .62, h = Math.max(8, Math.round(canvas.height / rows * (canvas.height > canvas.width ? .72 : 1))), w = Math.max(4, Math.round(h * (o.letras === 'puntos' ? .62 : .54))), set = [...SETS[o.letras]]
+  cell = [w, h]; cells = [Math.ceil(canvas.width / w), Math.ceil(canvas.height / h)]; count = set.length
+  const c = document.createElement('canvas'); c.width = w * count; c.height = h
+  const g = c.getContext('2d', { willReadFrequently: true }); g.textAlign = 'center'; g.textBaseline = 'middle'
+  const paint = list => { g.fillStyle = '#000'; g.fillRect(0, 0, c.width, h); g.fillStyle = '#fff'; g.font = `600 ${Math.round(h * .92)}px "Cascadia Mono", Consolas, monospace`; list.forEach((s, i) => { g.save(); g.beginPath(); g.rect(i * w, 0, w, h); g.clip(); g.fillText(s, (i + .5) * w, h * .53); g.restore() }) }
+  paint(set)
+  if (o.letras === 'clasico') {
+    // Cada tipografía pesa distinto: se ordenan por la tinta que llevan de verdad.
+    const px = g.getImageData(0, 0, c.width, h).data, load = set.map((s, i) => { let n = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) n += px[(y * c.width + i * w + x) * 4]; return [n, s] })
+    paint(load.sort((a, b) => a[0] - b[0]).map(v => v[1]))
+  }
+  if (atlas) gl.deleteTexture(atlas); if (small) gl.deleteTexture(small)
+  atlas = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); plain()
+  small = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ...cells); plain()
+}
+const plain = () => { for (const n of ['MIN_FILTER', 'MAG_FILTER']) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + n], gl.NEAREST); for (const n of 'ST') gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_WRAP_' + n], gl.CLAMP_TO_EDGE) }
+let time = 20, last = 0, queued = false, beat = 0, heard = -1e4
+const turn = [0, 0], goal = [0, 0], bands = new Float32Array(16), want = new Float32Array(16)
+addEventListener('pointermove', e => { goal[0] = e.clientX / innerWidth - .5; goal[1] = .5 - e.clientY / innerHeight })
+function size() {
+  const k = Math.min(devicePixelRatio, Math.sqrt(3.7e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; made = ''; wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  const dt = Math.min(now - last, 100) / 1000; last = now
+  if (!still) time += dt
+  const key = o.letras + o.detalle; if (made !== key) { made = key; layout() }
+  if (performance.now() - heard > 500 || !o.ritmo) want.fill(0)
+  for (let i = 0; i < 16; i++) bands[i] += (want[i] - bands[i]) * (1 - Math.exp(-dt * (want[i] > bands[i] ? 13 : 3)))
+  beat += ((bands[0] + bands[1] + bands[2]) / 3 - beat) * (1 - Math.exp(-dt * 8))
+  const wide = canvas.width / canvas.height, k = 1 - Math.exp(-dt * 1.3)
+  // La cabeza gira apenas, sola, y otro poco hacia el puntero.
+  turn[0] += (-.36 + .14 * Math.sin(time * .17) + goal[0] * .45 - turn[0]) * (still || !turn[0] ? 1 : k); turn[1] += (.05 + .035 * Math.sin(time * .23 + 1) - goal[1] * .2 - turn[1]) * (still ? 1 : k)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small, 0); gl.viewport(0, 0, ...cells); gl.useProgram(bust.p)
+  gl.uniform1f(bust.u.wide, wide); gl.uniform1f(bust.u.focus, Math.max(0, Math.min(.42, (wide - .9) * .38))); gl.uniform1f(bust.u.time, time); gl.uniform1f(bust.u.beat, beat); gl.uniform1fv(bust.u['bands[0]'], bands); gl.uniform2fv(bust.u.turn, turn)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(type.p)
+  const [paper, ink, warm] = o.color === 'tema' ? theme : TONES[o.color]
+  gl.uniform1i(type.u.bust, 0); gl.uniform1i(type.u.glyphs, 1); gl.uniform2f(type.u.cell, ...cell); gl.uniform2f(type.u.cells, ...cells); gl.uniform3fv(type.u.paper, paper); gl.uniform3fv(type.u.ink, ink); gl.uniform3fv(type.u.warm, warm)
+  gl.uniform1f(type.u.count, count); gl.uniform1f(type.u.time, time); gl.uniform1f(type.u.mode, o.letras === 'veil' ? 2 : o.letras === 'binario' ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('ritmo', m => { heard = performance.now(); for (let i = 0; i < 16; i++) want[i] = (m.bandas[i * 2] + m.bandas[i * 2 + 1]) / 2 || 0 })
+veil.on('tema', m => { const a = rgb(m.acento); theme = [m.oscuro === false ? a.map(v => v * .1) : rgb(m.fondo).map(v => v * .7), a.map(v => v + (1 - v) * .35), a]; wake() })
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+addEventListener('resize', size); size()
+</script></html>

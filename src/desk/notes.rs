@@ -1,5 +1,7 @@
 //! Notas: texto simple en un archivo tuyo dentro de `notas`. Quitar el widget no borra la nota.
 use super::{
+    art::office,
+    kept::{printed, Kept},
     text::{line_of, Go, Text},
     *,
 };
@@ -40,8 +42,29 @@ pub fn list() -> Vec<String> {
     out
 }
 pub fn options() -> Vec<Opt> {
-    vec![option("file", tr!("Nota"), "note", "".into())]
+    vec![
+        choice(
+            "design",
+            tr!("Diseño"),
+            &[
+                ("flat", tr!("Plano")),
+                ("sticky", tr!("Adhesiva")),
+                ("book", tr!("Cuaderno")),
+            ],
+        ),
+        paper(),
+        toggle("hand", tr!("Letra de a mano"), true),
+        option("file", tr!("Nota"), "note", "".into()),
+    ]
 }
+/// El color del papel.
+pub fn paper() -> Opt {
+    let all = office::NOTES.map(|n| (n.0, tr!(n.1)));
+    choice("color", tr!("Color"), &all)
+}
+/// Márgenes del texto: izquierda, arriba, derecha y abajo.
+type Edges = [i32; 4];
+const FLAT: Edges = [EDGE, 10, EDGE, 10];
 
 /// Un archivo de texto que se guarda solo.
 #[derive(Default)]
@@ -142,6 +165,10 @@ pub struct Notes {
     column: Option<f32>,
     /// El próximo dibujo muestra el cursor.
     follow: bool,
+    edges: Edges,
+    /// Con qué letra se partieron los renglones.
+    hand: &'static str,
+    sheet: Kept,
 }
 impl Notes {
     pub fn open(path: PathBuf) -> Self {
@@ -156,6 +183,9 @@ impl Notes {
             height: 0,
             column: None,
             follow: false,
+            edges: FLAT,
+            hand: "",
+            sheet: Kept::default(),
         }
     }
     fn fit(&mut self, wide: i32, scale: f32) {
@@ -164,6 +194,7 @@ impl Notes {
         }
         let ruler = Canvas::new(1, 1);
         ruler.clear();
+        ruler.hand(self.hand);
         ruler.scale(scale);
         let mut known = std::collections::HashMap::<String, f32>::new();
         self.lines = self.text.wrap(wide as f32, |s| match known.get(s) {
@@ -188,8 +219,8 @@ impl Notes {
     /// Letra bajo un punto del widget.
     fn at(&self, [x, y]: [i32; 2]) -> usize {
         let last = self.lines.len() as i32 - 1;
-        let line = ((y - 10 + self.top) / LINE).clamp(0, last.max(0));
-        self.on_line(line as usize, (x - EDGE) as f32)
+        let line = ((y - self.edges[1] + self.top) / LINE).clamp(0, last.max(0));
+        self.on_line(line as usize, (x - self.edges[0]) as f32)
     }
     fn on_line(&self, line: usize, x: f32) -> usize {
         let Some(r) = self.lines.get(line).cloned() else {
@@ -232,15 +263,16 @@ impl Notes {
     fn most(&self) -> i32 {
         (self.lines.len() as i32 * LINE - self.height).max(0)
     }
-}
-impl Widget for Notes {
-    fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
-        if let Some(e) = &self.file.error {
-            return Err(e.clone());
-        }
+    /// El texto, el cursor y lo elegido, dentro de sus márgenes.
+    fn write(&mut self, p: &mut Paper, d: &Data, ruled: bool) -> Result<(), String> {
         let (b, t) = (p.b, p.t);
-        self.height = p.h - 20;
-        self.fit(p.w - 2 * EDGE, b.zoom());
+        let [left, y0, right, foot] = self.edges;
+        self.height = p.h - y0 - foot;
+        if ruled {
+            // Renglones enteros: el texto cae siempre sobre las rayas.
+            self.height = self.height / LINE * LINE
+        }
+        self.fit(p.w - left - right, b.zoom());
         if self.text.get().is_empty() && !d.typing {
             p.note(tr!("Escribí algo acá"), "\u{e70b}");
             return Ok(());
@@ -250,12 +282,15 @@ impl Widget for Notes {
             self.top = self.top.clamp((y + LINE - self.height).max(0), y)
         }
         self.top = self.top.clamp(0, self.most());
-        b.clip([0, 10, p.w, self.height]);
+        if ruled {
+            self.top = (self.top + LINE - 1) / LINE * LINE
+        }
+        b.clip([0, y0, p.w, self.height]);
         let chosen = self.text.selection();
         let caret = line_of(&self.lines, self.text.caret());
         for (i, r) in self.lines.iter().enumerate() {
-            let y = 10 + i as i32 * LINE - self.top;
-            if y + LINE < 10 || y > 10 + self.height {
+            let y = y0 + i as i32 * LINE - self.top;
+            if y + LINE < y0 || y > y0 + self.height {
                 continue;
             }
             let part = &self.text.get()[r.clone()];
@@ -265,11 +300,11 @@ impl Widget for Notes {
                 let till = to(chosen.end.min(r.end));
                 let tone = crate::theme::alpha(t.accent, 0.35);
                 let wide = (till - from).ceil() as i32;
-                b.rect(EDGE + from as i32, y, wide, LINE, 2, tone)
+                b.rect(left + from as i32, y, wide, LINE, 2, tone)
             }
-            b.write(part, [EDGE as f32, y as f32 + 1.], SIZE, t.fg);
+            b.write(part, [left as f32, y as f32 + 1.], SIZE, t.fg);
             if d.typing && caret == i {
-                let x = EDGE + to(self.text.caret().min(r.end)) as i32;
+                let x = left + to(self.text.caret().min(r.end)) as i32;
                 b.rect(x, y + 1, 2, LINE - 2, 0, t.accent)
             }
         }
@@ -277,10 +312,64 @@ impl Widget for Notes {
         if self.most() > 0 {
             let (all, h) = (self.height + self.most(), self.height);
             let long = (h * h / all).max(16);
-            let y = 10 + (h - long) * self.top / self.most();
-            b.rect(p.w - 6, y, 3, long, 1, t.soft(0.3))
+            let y = y0 + (h - long) * self.top / self.most();
+            b.rect(p.w - right + 8, y, 3, long, 1, t.soft(0.3))
         }
         Ok(())
+    }
+}
+impl Widget for Notes {
+    fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
+        if let Some(e) = &self.file.error {
+            return Err(e.clone());
+        }
+        let design = p.design(d);
+        let hand = match design {
+            "sticky" | "book" if d.on("hand") => "Segoe Print",
+            _ => "",
+        };
+        let edges = match design {
+            "sticky" => [24, 22, 24, 32],
+            "book" => [40, 30, 20, 20],
+            _ => FLAT,
+        };
+        if (self.edges, self.hand) != (edges, hand) {
+            (self.edges, self.hand, self.fitted) = (edges, hand, None)
+        }
+        if edges == FLAT {
+            return self.write(p, d, false);
+        }
+        let color = d.text("color").to_owned();
+        let book = design == "book";
+        let key = (book, color.clone());
+        let ready = self.sheet.ready(p, key, move |b| {
+            let [w, h] = b.size.map(|v| v as f32);
+            vec![b.film(|s| {
+                if book {
+                    let step = LINE as f32;
+                    // La raya queda justo debajo del renglón que se escribe.
+                    let first = 30. - 7. + step - 1.;
+                    let area = [8., 7., w - 16., h - 15.];
+                    office::notebook(s, area, first, step, office::cover(&color))
+                } else {
+                    office::sticky(s, [10., 7., w - 20., h - 20.], office::note(&color))
+                }
+            })]
+        });
+        if ready {
+            p.put(&self.sheet.films[0])
+        }
+        let paper = if book {
+            super::craft::rgb(0xfdfbf4)
+        } else {
+            office::note(d.text("color"))
+        };
+        let own = printed(p.t, paper);
+        p.b.hand(hand);
+        let mut done = Ok(());
+        p.on(&own, |p| done = self.write(p, d, book));
+        p.b.hand("");
+        done
     }
     fn touch(&mut self, what: Touch, at: [i32; 2]) -> Reply {
         if self.file.error.is_some() {
@@ -301,6 +390,14 @@ impl Widget for Notes {
             }
             _ => Reply::Redraw,
         }
+    }
+    fn settle(&mut self) -> bool {
+        self.sheet.settle()
+    }
+    fn dress(&mut self) {
+        let text = tr!("Ideas para el finde: probar la receta de pan y ordenar las fotos.");
+        self.text = Text::new(text);
+        self.refit()
     }
     fn reread(&mut self) {
         if self.file.holds(self.text.get()) {

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Mar abierto</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#3a2f55}canvas{width:100%;height:100%;display:block}</style>
+<canvas id="c"></canvas>
+<script id="sea" type="x">#version 300 es
+precision highp float;
+uniform sampler2D grain; uniform vec2 size, sun; uniform vec3 top, mid, low, fire, deep, shoal; uniform float time, swell, dark, disc, boat, wide;
+out vec4 color;
+const float HORIZON = .5, EYE = 1.5;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(grain, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }
+float fbm(vec2 p){ return noise(p) * .5 + noise(p * 2.07 + 5.) * .27 + noise(p * 4.3 + 9.) * .15 + noise(p * 8.9 + 2.) * .08; }
+// Suma de olas con cresta filosa. Cada una empuja a la siguiente, como el viento sobre el agua. Altura y pendiente.
+vec3 waves(vec2 p, float n){
+  float f = .55, a = 1., sum = 0., turn = 0.; vec3 r = vec3(0);
+  for (int i = 0; float(i) < n; i++) {
+    vec2 d = vec2(sin(turn), cos(turn)); float x = dot(d, p) * f + time * (.55 + sqrt(f) * .75), w = exp(sin(x) - 1.), g = w * cos(x);
+    r += a * min(1., n - float(i)) * vec3(w, d * g * f); p -= d * g * a * .16; sum += a;
+    turn = (fract(float(i) * .618 + .3) * 2. - 1.) * 1.7; f *= 1.27; a *= .795;
+  }
+  return r / sum;
+}
+// El cielo se usa dos veces: arriba y en cada reflejo. Por eso es una función barata.
+vec3 sky(vec2 v){
+  vec3 c = mix(low, mid, smoothstep(0., .24, v.y)); c = mix(c, top, smoothstep(.1, .72, v.y));
+  vec2 s = v - sun; float glow = exp(-length(s * vec2(.55, 1.7)) * 2.6) * .8 + exp(-length(s) * 9.) * .5;
+  return 1. - (1. - c) * (1. - clamp(fire * glow, 0., .97));
+}
+vec2 sail(vec2 v){
+  // Casco, vela mayor y foque: tres formas chicas contra el horizonte.
+  float hull = max(abs(v.x) - .5 + v.y * -.35, abs(v.y - .02) - .085);
+  float main_ = max(max(-v.x + .04, v.y - 1.5), max(.17 - v.y, v.x - .05 - (1.5 - v.y) * .4));
+  float jib = max(max(v.x + .03, .2 - v.y), -(v.x + .03) - (1.3 - v.y) * .37);
+  return vec2(hull, min(main_, jib));
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / size, v = vec2((uv.x - .5) * wide, uv.y - HORIZON);
+  vec3 c;
+  if (v.y > 0.) {
+    c = sky(v);
+    // Cirros peinados por el viento, encendidos desde abajo.
+    vec2 q = vec2(v.x * 1.5 + time * .008, v.y) ; q = vec2(q.x / (.35 + v.y * 1.6), 1. / (.13 + v.y * .8));
+    float puff = fbm(q * vec2(1.3, 1.) + 3.), thin = fbm(q * vec2(2.7, .55) + vec2(0, 20.));
+    float cloud = smoothstep(.45, .8, puff * .65 + thin * .4) * smoothstep(.015, .12, v.y) * smoothstep(.66, .2, v.y);
+    float near = exp(-length((v - sun) * vec2(.7, 1.4)) * 2.2);
+    vec3 lit = mix(mix(mid, top, .35) * .92, 1. - (1. - low) * (1. - fire * .75), clamp(near * 1.25 + .12, 0., 1.));
+    c = mix(c, lit, cloud * .8);
+    if (dark > .01) {
+      vec2 g = v * 95., id = floor(g); float h = hash(id);
+      c += step(.9, h) * smoothstep(.16 * hash(id + 4.) + .06, 0., length(fract(g) - .2 - .6 * vec2(hash(id + 1.), hash(id + 2.)))) * (.25 + .75 * hash(id + 9.)) * (.8 + .2 * sin(time * (1. + h * 2.) + h * 300.)) * smoothstep(.02, .3, v.y) * dark * (1. - cloud);
+    }
+    float d = length(v - sun), edge = smoothstep(.047, .0455, d);
+    vec3 face = mix(mix(fire, vec3(1.), .78), vec3(.96, .95, .9) * (.82 + .3 * noise(v * 55. + 7.)), dark);
+    c = mix(c, face, edge * disc * (1. - cloud * .55));
+  } else {
+    vec3 ray = normalize(vec3(v.x, v.y, 1.));
+    float high = .16 + swell * .62;
+    // Del techo de las olas al piso: se avanza hasta tocar agua y se afina una vez.
+    float near = (EYE - high) / -ray.y, far = EYE / -ray.y, t = near, was = near, gap = (far - near) / 7.;
+    float over = 0., before = 0.; vec2 at;
+    for (int i = 0; i < 8; i++) {
+      at = ray.xz * t; over = EYE + ray.y * t - waves(at, 5.).x * high * 1.55 * exp(-t * .07);
+      if (over < 0.) break;
+      was = t; before = over; t += gap;
+    }
+    t = mix(was, t, clamp(before / (before - over + 1e-4), 0., 1.));
+    at = ray.xz * t;
+    vec3 w = waves(at, clamp(22. - 2.7 * log2(1. + t * .3), 7., 19.));
+    float calm = 1. / (1. + t * t * .0016), rise = w.x * 1.55;
+    vec3 n = normalize(vec3(-w.y * high * 2.2 * calm, 1., -w.z * high * 2.2 * calm));
+    float fresnel = .025 + .975 * pow(1. - max(dot(n, -ray), 0.), 5.); fresnel = min(fresnel, .86);
+    vec3 back = reflect(ray, n); back.y = abs(back.y);
+    vec2 up = back.xy / max(back.z, .25);
+    vec3 mirror = sky(vec2(up.x, min(up.y, .85) * .8));
+    // Cuerpo del agua: más claro donde la cresta deja pasar la luz.
+    vec3 light = normalize(vec3(sun.x, max(sun.y, .02), 1.));
+    float thru = pow(clamp(dot(ray, light) * .5 + .5, 0., 1.), 3.) * smoothstep(.35, 1., rise);
+    vec3 body = deep + shoal * (thru * .8 + rise * .16 + .05);
+    c = mix(body, mirror, fresnel);
+    // Camino de luz: chispas de cerca, seda a lo lejos.
+    float aim = max(dot(back, light), 0.);
+    c += mix(fire, vec3(1), .25) * pow(aim, mix(110., 420., calm)) * 1.5 * disc; c = 1. - (1. - min(c, 1.)) * (1. - fire * (pow(aim, 38.) * .4 + pow(aim, 7.) * .07) * disc);
+    // Espuma suelta en las crestas, solo con oleaje.
+    float foam = smoothstep(.62, .95, rise) * smoothstep(.42, .75, fbm(at * 3.4 + time * .12)) * smoothstep(.35, .9, swell) * calm;
+    c = mix(c, mix(low, vec3(1.), .35) * (1. - dark * .75), foam * .55);
+    c = mix(c, sky(vec2(v.x, .004)), 1. - exp(-t * .0085));
+  }
+  if (boat > 0.) {
+    vec2 b = vec2((v.x - (-.16 * wide)) , v.y) / (.041 * boat); float tilt = .035 * sin(time * .7); b.y += .03 * sin(time * .9) + .06;
+    b = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * b;
+    float e = 1.3 / (size.y * .041 * boat);
+    vec3 shade = mix(low, vec3(.06, .05, .09), .8) * (1. - dark * .4);
+    vec2 s = sail(b);
+    c = mix(c, mix(shade, 1. - (1. - low) * (1. - fire * .3), .3 + .12 * b.y), smoothstep(e, -e, s.y) * .95); c = mix(c, shade, smoothstep(e, -e, s.x) * .95);
+    if (v.y < 0.) c = mix(c, shade, smoothstep(.7, .0, abs(b.x + .12 * sin(b.y * 9. + time * 2.)) ) * smoothstep(-1.5, -.05, b.y) * .4);
+  }
+  vec2 k = uv - .5; c *= 1. - dot(k, k) * .3;
+  color = vec4(c + (hash(gl_FragCoord.xy + fract(time)) - .5) / 190., 1);
+}
+</script>
+<script>
+const canvas = document.getElementById('c')
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' })
+const program = gl.createProgram(), u = {}
+for (const [kind, text] of [[gl.VERTEX_SHADER, `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0, 1); }`], [gl.FRAGMENT_SHADER, document.getElementById('sea').text]]) {
+  const s = gl.createShader(kind)
+  gl.shaderSource(s, text); gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s))
+  gl.attachShader(program, s)
+}
+gl.linkProgram(program); gl.useProgram(program)
+for (let i = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(program, i).name; u[n] = gl.getUniformLocation(program, n) }
+const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
+const o = { momento: 'atardecer', oleaje: 45, ritmo: 45, velero: true }
+let seed = 11
+gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, Uint8Array.from({ length: 65536 }, () => (seed = seed * 16807 % 2147483647) >> 7 & 255))
+for (const k of ['MIN', 'MAG']) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${k}_FILTER`], gl.LINEAR)
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+// arriba, medio, horizonte, fuego, agua honda, agua con luz, noche, disco, altura del sol
+const LOOKS = {
+  noche: ['#050a1c', '#0f1b3c', '#27365f', '#7f95cc', '#030817', '#16345a', 1, 1, .3],
+  alba: ['#3c5490', '#b98aa8', '#ffc3a0', '#ff9a6a', '#1c2c4c', '#6d8a96', 0, 1, .06],
+  dia: ['#1f66b8', '#6aabde', '#cfe6f2', '#fff0cf', '#07304f', '#2f9a9c', 0, 1, .44],
+  atardecer: ['#2c2f6b', '#a0528a', '#ff9a62', '#ff8a3c', '#1a1d3e', '#b0607a', 0, 1, .052],
+  ocaso: ['#121a47', '#4c3a74', '#c8627a', '#e0603f', '#0c1130', '#4c3d6c', .45, 0, .0]
+}
+for (const k in LOOKS) LOOKS[k] = LOOKS[k].map(v => typeof v === 'string' ? rgb(v) : v)
+const DAY = [[0, 'noche'], [5, 'noche'], [6.4, 'alba'], [8.4, 'dia'], [16.6, 'dia'], [18.8, 'atardecer'], [20, 'ocaso'], [21.2, 'noche'], [24, 'noche']]
+function look() {
+  if (o.momento !== 'hora') return LOOKS[o.momento]
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60, i = DAY.findIndex(k => k[0] > h)
+  const a = LOOKS[DAY[i - 1][1]], b = LOOKS[DAY[i][1]], t = (h - DAY[i - 1][0]) / (DAY[i][0] - DAY[i - 1][0]), s = t * t * (3 - 2 * t)
+  return a.map((v, k) => Array.isArray(v) ? v.map((x, n) => x + (b[k][n] - x) * s) : v + (b[k] - v) * s)
+}
+let time = 40, last = 0, queued = false
+function size() {
+  // Las olas cuestan por punto: un millón alcanza en cualquier pantalla.
+  const k = Math.min(devicePixelRatio, Math.sqrt(.95e6 / Math.max(1, innerWidth * innerHeight)))
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k; gl.viewport(0, 0, canvas.width, canvas.height); wake()
+}
+const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw(now) {
+  queued = false
+  if (!still) time += Math.min(now - last, 100) / 1000 * o.ritmo / 45; last = now
+  const [top, mid, low, fire, deep, shoal, dark, disc, high] = look(), wide = canvas.width / canvas.height
+  gl.uniform2f(u.size, canvas.width, canvas.height); gl.uniform1f(u.wide, wide); gl.uniform1f(u.time, time)
+  gl.uniform2f(u.sun, .15 * wide, high); gl.uniform1f(u.swell, o.oleaje / 100); gl.uniform1f(u.dark, dark); gl.uniform1f(u.disc, disc)
+  gl.uniform1f(u.boat, o.velero ? 1 : 0)
+  for (const [n, v] of Object.entries({ top, mid, low, fire, deep, shoal })) gl.uniform3fv(u[n], v)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  if (!still) wake()
+}
+canvas.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 1500))
+veil.on('opcion', m => { o[m.id] = m.value; wake() })
+if (still) setInterval(wake, 60000)
+addEventListener('resize', size); size()
+</script></html>

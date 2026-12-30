@@ -1,6 +1,7 @@
 //! Personalización. Cada sección es una lista de filas; una fila sabe qué claves cambia.
+use super::desktop::{CARD, SHELF};
 use super::{
-    backgrounds::{cards_height, SHOT_HEIGHT},
+    backgrounds::{cards_height, films_height, SHOT_HEIGHT},
     *,
 };
 use crate::{
@@ -19,35 +20,60 @@ pub mod section {
     pub const LOOK: usize = 1;
     pub const DOCK: usize = 2;
     pub const BAR: usize = 3;
-    pub const DESK: usize = 4;
-    pub const MENUS: usize = 5;
-    pub const MEDIA: usize = 6;
-    pub const SEARCH: usize = 7;
-    pub const KEYS: usize = 8;
-    pub const SCREENS: usize = 9;
-    pub const CONTROL: usize = 10;
-    pub const PRIVACY: usize = 11;
-    pub const ADVANCED: usize = 12;
+    pub const ISLAND: usize = 4;
+    pub const DESK: usize = 5;
+    pub const AGENDA: usize = 6;
+    pub const MENUS: usize = 7;
+    pub const MEDIA: usize = 8;
+    pub const SEARCH: usize = 9;
+    pub const KEYS: usize = 10;
+    pub const SCREENS: usize = 11;
+    pub const CONTROL: usize = 12;
+    pub const LINKS: usize = 13;
+    pub const PRIVACY: usize = 14;
+    pub const ADVANCED: usize = 15;
     pub fn name(i: usize) -> &'static str {
         if i == HOME {
             return crate::lang::pick(NAMES[HOME].0, "Home");
         }
         tr!(NAMES[i].0)
     }
-    pub const NAMES: [(&str, &str); 13] = [
+    pub const NAMES: [(&str, &str); 16] = [
         ("Inicio", "\u{e80f}"),
         ("Apariencia", "\u{e790}"),
-        ("Dock", "\u{e8b7}"),
+        ("Dock", "\u{e90e}"),
         ("Barra", "\u{e7f4}"),
+        ("Isla", "\u{ec92}"),
         ("Widgets", "\u{e80a}"),
+        ("Calendario y clima", "\u{e787}"),
         ("Menús", "\u{e700}"),
         ("Música", "\u{e8d6}"),
         ("Buscador", "\u{e721}"),
         ("Atajos", "\u{e765}"),
         ("Pantallas", "\u{e7f8}"),
         ("Controles", "\u{e9e9}"),
+        ("Conexiones", "\u{e71b}"),
         ("Privacidad", "\u{e72e}"),
         ("Avanzado", "\u{e90f}"),
+    ];
+    /// Para qué sirve cada una, debajo de su nombre.
+    pub const ABOUT: [&str; 16] = [
+        "Tu escritorio de un vistazo y los caminos más usados",
+        "Temas, colores, cristal, iconos y letra",
+        "Tamaño, lugar y comportamiento del dock",
+        "Forma, módulos y clics de la barra de arriba",
+        "Avisos, música, temporizador y tareas en un solo lugar",
+        "Lo que vive en el escritorio y la vista de reposo",
+        "Tus calendarios, los eventos y el tiempo en tu ciudad",
+        "Aspecto, contenido y acciones propias de cada menú",
+        "Reproductor, carátula y volumen de cada aplicación",
+        "Qué encuentra y dónde busca",
+        "Combinaciones de teclas para todo",
+        "Qué se muestra en cada monitor",
+        "Botones rápidos, silencio y esquinas",
+        "Asistente de IA, n8n, ntfy y tus automatizaciones",
+        "Qué guarda VEIL y qué sale del equipo",
+        "Archivo de configuración, diagnóstico y restablecer",
     ];
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -93,6 +119,8 @@ pub enum Pick {
     Corner(usize),
     /// Aplicación que calla a VEIL.
     Quiet,
+    /// Modelo del asistente.
+    Model,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum View {
@@ -107,7 +135,13 @@ pub enum View {
     /// Opciones de `Panel::widget`.
     Widget,
     Rule(usize),
+    /// Una automatización.
+    Flow(usize),
     About,
+    /// Editor de colores del tema en uso.
+    Palette,
+    /// Un calendario, según su lugar en la lista.
+    Calendar(usize),
 }
 /// Lo que se puede escribir a mano.
 #[derive(Clone, Debug, PartialEq)]
@@ -117,9 +151,18 @@ pub enum Field {
     Border,
     Light,
     Dark,
+    /// Horario de «No molestar» de la isla.
+    IslandFrom,
+    IslandTo,
     Profile,
     /// Nombre propio de una aplicación.
     Name(String),
+    /// Color de su placa, y el de todas.
+    Mark(String),
+    IconColor,
+    /// En el editor de colores: el nombre del tema y uno de sus colores.
+    Title,
+    Tint(themes::Role, bool),
     /// Programa cuyas copias no se guardan.
     Skip,
     Size(Knob),
@@ -135,11 +178,21 @@ pub enum Field {
     /// Nombre de un espacio de trabajo.
     Space(usize),
     Rule(usize, Part),
+    /// Nombre de un calendario.
+    Calendar(String),
+    /// Dirección de un calendario al que suscribirse. Nunca llega a config.toml.
+    Feed,
     /// Texto, fecha o color de un widget.
     Widget {
         widget: String,
         id: String,
     },
+    /// Ciudad de la que se muestra el clima.
+    Place,
+    /// Algo de Conexiones.
+    Link(Slot),
+    /// Una clave, por su nombre en el almacén de Windows. Nunca pasa por la configuración.
+    Key(String),
 }
 /// Un widget puesto y una de sus opciones.
 fn widget_option(c: &Config, widget: &str, id: &str) -> Option<(usize, Opt)> {
@@ -151,12 +204,20 @@ impl Field {
     pub fn read(&self, c: &Config) -> String {
         match self {
             Self::Bar => c.bar_text.clone(),
+            Self::Place => c.weather.place.clone(),
             Self::Accent => c.seed.clone(),
             Self::Border if themes::hex(&c.border_color).is_some() => c.border_color.clone(),
             Self::Border => "#".into(),
             Self::Light => c.light_from.clone(),
             Self::Dark => c.dark_from.clone(),
-            Self::Profile | Self::Skip => String::new(),
+            Self::IslandFrom => c.island.from.clone(),
+            Self::IslandTo => c.island.to.clone(),
+            Self::Profile | Self::Skip | Self::Feed | Self::Key(_) => String::new(),
+            Self::Calendar(id) => {
+                let own = c.agenda.calendars.iter().find(|d| d.id == *id);
+                own.map(|d| d.name.clone()).unwrap_or_default()
+            }
+            Self::Link(slot) => slot.read(c),
             Self::Rule(i, part) => c
                 .rules
                 .get(*i)
@@ -168,6 +229,16 @@ impl Field {
                 .unwrap_or_default(),
             Self::Space(i) => c.spaces.get(*i).map(|s| s.name.clone()).unwrap_or_default(),
             Self::Name(key) => c.names.get(key).cloned().unwrap_or_default(),
+            Self::Mark(key) => {
+                let mark = c.signs.get(key).and_then(|v| crate::plates::Mark::read(v));
+                mark.and_then(|m| m.color).map_or("#".into(), themes::text)
+            }
+            Self::IconColor if c.icon_color.starts_with('#') => c.icon_color.clone(),
+            Self::IconColor => "#".into(),
+            Self::Title => themes::title(&c.theme),
+            Self::Tint(role, dark) => themes::find(&c.theme)
+                .and_then(|f| f.role(*dark, *role))
+                .map_or("#".into(), themes::text),
             Self::Size(k) => k.text(c),
             Self::Hour(i) => c
                 .wallpapers
@@ -216,7 +287,23 @@ impl Field {
             Self::Border => c.border_color = color()?,
             Self::Light => c.light_from = hour()?,
             Self::Dark => c.dark_from = hour()?,
-            Self::Profile => {}
+            Self::IslandFrom => c.island.from = hour()?,
+            Self::IslandTo => c.island.to = hour()?,
+            Self::IconColor => c.icon_color = color()?,
+            Self::Mark(key) => {
+                let mark = c.signs.get(key).and_then(|v| crate::plates::Mark::read(v));
+                let color = themes::hex(&color()?);
+                let next = super::Wish::Color(color).apply(mark.unwrap_or_default());
+                c.signs.insert(key.clone(), next.text());
+            }
+            // Van al archivo del tema: los guarda el editor.
+            Self::Profile
+            | Self::Title
+            | Self::Tint(..)
+            | Self::Feed
+            | Self::Calendar(_)
+            | Self::Key(_) => {}
+            Self::Link(slot) => slot.write(text, c)?,
             Self::Rule(i, part) => {
                 if let Some(r) = c.rules.get_mut(*i) {
                     match part {
@@ -277,8 +364,18 @@ impl Field {
                     c.desk[i].put(&o, &text.into())
                 }
             }
+            // Se elige de una lista: ver `Ui::find_place`.
+            Self::Place => {}
         }
         Ok(())
+    }
+    /// Letras que entran.
+    fn most(&self) -> usize {
+        match self {
+            Self::Link(slot) => slot.most(),
+            Self::Key(_) | Self::Feed => 2000,
+            _ => 60,
+        }
     }
 }
 pub(super) type Options = Vec<(&'static str, Action, bool)>;
@@ -291,10 +388,16 @@ pub(super) enum Kind {
     Part(Action, bool, &'static str, bool),
     Choice(Options),
     Grid(Options),
+    /// Los widgets de un grupo, para agregar.
+    Widgets(crate::desk::Group),
+    /// El widget que se está mirando, dibujado.
+    Portrait,
     Colors,
     /// Muestras de color sin nombre, como las del fondo de pantalla.
     Shades(Vec<u32>),
     Gallery,
+    /// Una lista que se elige por su muestra.
+    Tiles(style::Tiles),
     Button(String, Action),
     /// Botón principal y otro más chico al lado.
     Pair(String, Action, String, Action),
@@ -305,14 +408,41 @@ pub(super) enum Kind {
     Input(Field),
     /// Como `Choice`, con nombres que no se conocen de antemano. Con más de cuatro, en varias filas.
     Names(Vec<(String, Action, bool)>),
+    /// Accesos con icono, nombre y detalle, de a tres.
+    Doors(Vec<Door>),
+    /// El escritorio en miniatura, como está ahora.
+    Hero,
     /// Galerías y vistas grandes de Fondos.
     Images(usize),
     Scenes,
     Shot,
     Poster,
+    /// Lo que se está viendo en Videos, y su galería.
+    Reel,
+    Films(usize),
     Moment(usize),
+    /// Un calendario: su color, si se ve, cómo está y si preocupa.
+    Calendar {
+        id: String,
+        color: u32,
+        on: bool,
+        now: String,
+        bad: bool,
+    },
+    /// Colores con nombre.
+    Paints(Vec<(u32, &'static str, Action, bool)>),
     /// Opción de una escena o de un widget: su lugar, cómo es y cuánto vale.
     Range(usize, Box<Opt>, f64),
+    /// Cómo anda una conexión.
+    State(crate::hooks::Mood),
+    /// Icono de una automatización.
+    Glyphs(usize),
+}
+pub(super) struct Door {
+    pub(super) icon: &'static str,
+    pub(super) title: &'static str,
+    pub(super) detail: String,
+    pub(super) action: Action,
 }
 pub(super) struct Row {
     pub(super) label: String,
@@ -321,6 +451,8 @@ pub(super) struct Row {
     kind: Kind,
     /// Por qué ahora no tiene efecto.
     why: Option<&'static str>,
+    /// Pestaña de su sección. Sin ninguna, va en todas.
+    tab: Option<usize>,
 }
 impl Row {
     pub(super) fn new(label: &str, key: &'static str, kind: Kind) -> Self {
@@ -330,7 +462,12 @@ impl Row {
             words: "",
             kind,
             why: None,
+            tab: None,
         }
+    }
+    pub(super) fn at(mut self, tab: usize) -> Self {
+        self.tab = Some(tab);
+        self
     }
     pub(super) fn title(label: &str) -> Self {
         Self::new(label, "", Kind::Title)
@@ -359,29 +496,46 @@ impl Row {
         self.words = tr!(words);
         self
     }
+    pub(super) fn with(mut self, key: &'static str) -> Self {
+        self.keys = vec![key];
+        self
+    }
     pub(super) fn unless(mut self, blocked: bool, why: &'static str) -> Self {
         if blocked && self.why.is_none() {
             self.why = Some(why)
         }
         self
     }
-    fn height(&self, unit: i32, menu: i32, themes: usize, scenes: usize) -> i32 {
+    fn height(&self, unit: i32, menu: i32, gallery: i32, scenes: usize) -> i32 {
         match &self.kind {
-            Kind::Title => 32,
+            // Tapadas por contraste alto alcanza con una línea que diga por qué.
+            Kind::Tiles(_) if self.why.is_some() => unit,
+            Kind::Tiles(kind) => kind.height(),
+            Kind::Title => 40,
+            Kind::Doors(items) => (items.len() as i32 + 2) / 3 * (DOOR + 8) + 2,
+            Kind::Hero => HERO[1] + 14,
+            Kind::Widgets(group) => 28 + group.kinds().len().div_ceil(SHELF) as i32 * CARD,
+            Kind::Portrait => 212,
             Kind::Note(lines) => 19 * lines + 9,
+            Kind::State(_) => match super::links::state_lines(&self.label) {
+                1 => unit.max(30),
+                n => 19 * n + 12,
+            },
+            Kind::Glyphs(_) => 82,
             Kind::Grid(items) => (items.len() as i32 + 3) / 4 * (unit + 4),
-            Kind::Colors | Kind::Shades(_) => unit.max(42),
-            Kind::Gallery => Painter::gallery_height(themes),
+            Kind::Colors | Kind::Shades(_) | Kind::Paints(_) => unit.max(42),
+            Kind::Gallery => gallery,
             Kind::Images(n) => cards_height(*n),
             Kind::Scenes => cards_height(scenes),
-            Kind::Shot | Kind::Poster => SHOT_HEIGHT,
+            Kind::Films(n) => films_height(*n),
+            Kind::Shot | Kind::Poster | Kind::Reel => SHOT_HEIGHT,
             Kind::Names(items) if items.len() > 4 => {
                 (items.len() as i32 + 2) / 3 * (unit.max(32) + 4) + 4
             }
             // Uno de más: van pegadas y la fila que sigue puede necesitarlo.
             Kind::Row(..) => menu.max(32) + 1,
             Kind::Wide(Action::DefaultSection) => unit + APART,
-            _ => unit,
+            _ => unit + if unit < 34 { 2 } else { 6 },
         }
     }
     fn actions(&self) -> Vec<Action> {
@@ -395,24 +549,51 @@ impl Row {
             _ => vec![],
         }
     }
+    /// Va dentro de una tarjeta con las filas vecinas. Las galerías y las listas van sueltas.
+    fn carded(&self) -> bool {
+        !matches!(
+            self.kind,
+            Kind::Title
+                | Kind::Note(_)
+                | Kind::Wide(_)
+                | Kind::Grid(_)
+                | Kind::Row(..)
+                | Kind::Widgets(_)
+                | Kind::Gallery
+                | Kind::Images(_)
+                | Kind::Scenes
+                | Kind::Shot
+                | Kind::Poster
+                | Kind::Doors(_)
+                | Kind::Hero
+                | Kind::Tiles(_)
+        )
+    }
     /// Se puede encontrar desde el buscador.
     fn listed(&self) -> bool {
         !matches!(
             self.kind,
-            Kind::Title | Kind::Note(_) | Kind::Row(..) | Kind::Wide(_)
+            Kind::Title
+                | Kind::Note(_)
+                | Kind::Row(..)
+                | Kind::Wide(_)
+                | Kind::Doors(_)
+                | Kind::Hero
+                | Kind::Calendar { .. }
+                | Kind::State(_)
         )
     }
 }
 /// Un interruptor. Con contraste alto, apagado es solo contorno: la perilla y el fondo comparten
 /// color.
-fn pill(b: &Canvas, t: &Theme, x: i32, y: i32, on: bool) {
+pub(super) fn pill(b: &Canvas, t: &Theme, x: i32, y: i32, on: bool) {
     if !on && t.contrast {
-        b.stroke([x, y, 34, 20], 10, 1.5, t.fg)
+        b.stroke([x, y, 38, 22], 11, 1.5, t.fg)
     } else {
-        b.rect(x, y, 34, 20, 10, if on { t.accent } else { t.edge })
+        b.rect(x, y, 38, 22, 11, if on { t.accent } else { t.edge })
     }
     let knob = if on { t.bg } else { t.fg };
-    b.rect(x + 3 + if on { 14 } else { 0 }, y + 3, 14, 14, 7, knob)
+    b.rect(x + 3 + if on { 16 } else { 0 }, y + 3, 16, 16, 8, knob)
 }
 /// Si este color es el acento elegido a mano.
 fn own_accent(c: &Config, color: &str) -> bool {
@@ -430,10 +611,17 @@ pub(super) const TOP: i32 = 54;
 pub(super) const SHORTEST: i32 = TOP + 96 + 32 * section::NAMES.len() as i32;
 /// Aire antes de restablecer, para no tocarlo de paso.
 const APART: i32 = 10;
-const LEFT: i32 = 208;
+/// Alto de un acceso de Inicio y medida de la vista previa.
+const DOOR: i32 = 62;
+pub(super) const HERO: [i32; 2] = [664, 236];
+/// Alto de un botón de atajo.
+const KEY: i32 = 34;
+/// Lo que el encabezado de la sección le quita a la lista.
+const BANNER: i32 = 58;
+pub(super) const LEFT: i32 = 208;
 pub(super) const TEXT: i32 = LEFT + 26;
-pub(super) const EDGE: i32 = 744;
-pub(super) const CONTROL: i32 = 424;
+pub(super) const EDGE: i32 = 864;
+pub(super) const CONTROL: i32 = 504;
 
 impl Panel {
     /// Alto de la parte que se desplaza.
@@ -523,29 +711,14 @@ impl Panel {
                         .unless(c.auto_hide, tr!("Se oculta solo: no hace falta")),
                 );
                 rows.push(Row::title(tr!("Iconos")));
-                rows.push(
-                    choice(
-                        tr!("Estilo de iconos"),
-                        "icon_style",
-                        set(
-                            "icon_style",
-                            &c.icon_style,
-                            &[
-                                ("Original", "original"),
-                                (tr!("Un color"), "mono"),
-                                (tr!("Con placa"), "plate"),
-                            ],
-                        ),
-                    )
-                    .words(tr!("monocromo fondo")),
-                );
+                let style = crate::plates::STYLES.iter().find(|s| s.0 == c.icon_style);
                 rows.push(
                     Row::button(
-                        tr!("Icono y nombre"),
-                        tr!("Elegir aplicación"),
-                        Action::Pick(Pick::App),
+                        tr!("Estilo, forma y color"),
+                        style.map_or(tr!("Elegir"), |s| tr!(s.1)),
+                        Action::Tab(style::tab::ICONS),
                     )
-                    .words(tr!("propio cambiar imagen")),
+                    .words(tr!("placa dibujos aspecto")),
                 );
                 rows.push(Row::title(tr!("Carpetas, Papelera y accesos")));
                 let new = crate::extras::NEW;
@@ -679,7 +852,25 @@ impl Panel {
                     )
                     .unless(c.touch, tr!("Manda el tamaño táctil"))
                     .words(tr!("filas alto espacio")),
+                    choice(
+                        tr!("Fila señalada"),
+                        "menus.mark",
+                        set(
+                            "menus.mark",
+                            &c.menus.mark,
+                            &[
+                                (tr!("Suave"), "soft"),
+                                (tr!("Con acento"), "accent"),
+                                (tr!("Con una línea"), "line"),
+                            ],
+                        ),
+                    )
+                    .words(tr!("realce resaltado color")),
+                    Row::toggle(Toggle::MenuHead, c),
+                    Row::toggle(Toggle::MenuQuick, c),
                     Row::toggle(Toggle::MenuIcons, c),
+                    Row::toggle(Toggle::MenuTint, c)
+                        .unless(!c.menus.icons, tr!("Encendé los iconos")),
                     Row::toggle(Toggle::MenuHints, c),
                     Row::knob(Knob::MenuDelay),
                     Row::knob(Knob::MenuRadius),
@@ -691,17 +882,7 @@ impl Panel {
                     "{name}: pulsá para ocultar, arrastrá para mover",
                     "{name}: press to hide, drag to move"
                 ));
-                title.keys = vec![
-                    [
-                        "menus.dock",
-                        "menus.dock_back",
-                        "menus.flower",
-                        "menus.bar_back",
-                        "menus.media",
-                        "menus.sound",
-                        "menus.clock",
-                    ][self.menu.min(6)],
-                ];
+                title.keys = vec![menus::KEYS[self.menu.min(menus::KEYS.len() - 1)]];
                 rows.push(title);
                 let mut items = menus::editable(kind, c);
                 if let Some((from, to)) = self.moving {
@@ -760,7 +941,14 @@ impl Panel {
                 rows
             }
             section::SEARCH => self.search_rows(c),
+            section::ISLAND => self.island_rows(c),
             section::DESK => self.desk_rows(c),
+            section::AGENDA => {
+                let mut rows = self.agenda_rows(c);
+                rows.extend(self.weather_rows(c));
+                rows
+            }
+            section::LINKS => self.link_rows(c),
             section::CONTROL => self.control_rows(c),
             section::PRIVACY => self.privacy_rows(c),
             section::KEYS => {
@@ -781,7 +969,10 @@ impl Panel {
                     catalog::all()
                         .into_iter()
                         .filter(|item| !help || self.active_keys.contains_key(item.id))
-                        .map(|item| Row::new(item.title, "", Kind::Key(item.id)).words(item.words)),
+                        .filter(|item| !item.vacant())
+                        .map(|item| {
+                            Row::new(&item.name(), "", Kind::Key(item.id)).words(item.words)
+                        }),
                 );
                 if help && self.active_keys.is_empty() {
                     rows.push(Row::note(tr!("Ningún atajo está activo ahora."), 1))
@@ -887,7 +1078,7 @@ impl Panel {
             Action::Privacy(Do::Nothing),
         ));
         rows.push(Row::note(
-            tr!("Nada sale de tu equipo: VEIL no tiene cuenta, no mide cómo lo usás y no se conecta a Internet. Lo que buscás en la web lo abre tu navegador."),
+            tr!("VEIL no tiene cuenta ni mide cómo lo usás. Solo se conecta a internet si encendés algo que lo necesita: el clima, un calendario suscrito o una de las Conexiones. Lo que buscás en la web lo abre tu navegador."),
             2,
         ));
         rows.push(Row::title(tr!("Lo que VEIL anotó")));
@@ -898,7 +1089,7 @@ impl Panel {
                 Action::Privacy(Do::Ask),
             ),
             Wipe::Ask => Row::new(
-                tr!("¿También tus notas?"),
+                tr!("¿También notas y claves?"),
                 "",
                 Kind::Pair(
                     tr!("Sí, borrar todo").into(),
@@ -916,9 +1107,10 @@ impl Panel {
         };
         rows.push(row.words(tr!("privacidad eliminar limpiar")));
         rows.push(Row::note(
-            tr!("Borra historial, notas, tareas, copias y registros. No se puede deshacer. Quedan tus ajustes, temas, perfiles, iconos y escenas."),
+            tr!("Borra historial, notas, tareas, copias, registros y las claves de las Conexiones. No se puede deshacer. Quedan tus ajustes, temas, perfiles, iconos y escenas."),
             2,
         ));
+        rows.extend(self.erase_rows());
         rows.push(
             Row::button(tr!("Carpeta de datos"), tr!("Mostrar"), Action::DataFolder)
                 .words(tr!("dónde archivos")),
@@ -1122,21 +1314,18 @@ impl Panel {
         let mut keys: Vec<_> = self
             .rows(self.section, c, t)
             .into_iter()
+            .filter(|r| self.here(r))
             .flat_map(|r| r.keys)
             .collect();
         if self.section == section::MENUS {
             keys.push("menus.custom");
-            keys.extend([
-                "menus.dock",
-                "menus.dock_back",
-                "menus.flower",
-                "menus.bar_back",
-                "menus.media",
-                "menus.sound",
-                "menus.clock",
-            ])
+            keys.extend(menus::KEYS)
         }
         keys
+    }
+    /// La fila es de la pestaña que se está viendo.
+    fn here(&self, row: &Row) -> bool {
+        row.tab.is_none_or(|tab| tab == self.tab)
     }
     /// Ajustes que coinciden con lo escrito: sección, fila y nombre.
     fn found(&self, c: &Config, t: &Theme) -> Vec<(usize, usize, String)> {
@@ -1186,6 +1375,7 @@ impl Panel {
             Pick::Widget => out.extend(self.widget_choices(c)),
             Pick::RestScene => out.extend(self.known_scenes()),
             Pick::Rule(i) => out.extend(self.rule_choices(i, c)),
+            Pick::Model => out.extend(self.model_choices()),
             Pick::Quiet => {
                 let free = self.apps.iter().filter(|a| !c.quiet.apps.contains(&a.0));
                 out.extend(free.map(|a| (a.0.clone(), a.1.clone(), "")))
@@ -1213,6 +1403,8 @@ impl Panel {
                                 isolated: false,
                                 music: true,
                                 spaces: 9,
+                                hooks: c.hooks.list.len(),
+                                mind: true,
                             }) == Ready::Yes
                                 && (!wheel || steps)
                         })
@@ -1220,7 +1412,7 @@ impl Panel {
                             let title = match item.action {
                                 Action::Step(k, _) if wheel => k.label(),
                                 Action::Volume(_) if wheel => tr!("Volumen"),
-                                _ => item.title,
+                                _ => &item.name(),
                             };
                             (item.id.into(), title.into(), tr!("Acción"))
                         }),
@@ -1260,19 +1452,33 @@ impl Painter<'_> {
     pub(super) fn shown(&self, y: i32, h: i32) -> bool {
         y + h > TOP && y < TOP + self.p.room()
     }
+    /// Un riel con todas las opciones y la elegida en relieve.
     fn segments(&mut self, [x, y, w, h]: Area, what: &str, items: Options) {
+        let (b, t) = (self.b, self.t);
         let any = items.iter().any(|i| i.2);
-        let mut flow = Flow::new(x, y, w, 6);
+        let r = t.inner.min(h / 2);
+        b.rect(x, y, w, h, r, self.surface);
+        let mut flow = Flow::new(x + 3, y, w - 6, 2);
         for (area, (label, action, on)) in
             flow.split(h, &vec![1.; items.len()]).into_iter().zip(items)
         {
-            self.named(area, label, &format!("{what}: {label}"), action, on);
+            let [l, _, wide, _] = area;
+            let face = [l, y + 3, wide, h - 6];
+            let r = (r - 3).max(3);
+            if on {
+                b.rect(l, y + 3, wide, h - 6, r, t.tile);
+                let edge = if t.contrast { t.accent } else { t.soft(0.12) };
+                b.stroke(face, r, t.border.max(1.), edge)
+            }
+            self.glow_on(area, face, r);
+            b.text(label, [l + 2, y, wide - 4, h], 13, t.fg, on, true);
+            self.push(area, &format!("{what}: {label}"), action);
             self.option(any, on)
         }
     }
-    fn switch(&self, y: i32, h: i32, on: bool) {
+    pub(super) fn switch(&self, y: i32, h: i32, on: bool) {
         let (b, t) = (self.b, self.t);
-        pill(b, t, EDGE - 38, y + (h - 20) / 2, on)
+        pill(b, t, EDGE - 38, y + (h - 22) / 2, on)
     }
     /// Nombre, deslizador y valor. Los botones dan el mismo ajuste con teclado y F6.
     fn knob(&mut self, y: i32, h: i32, k: Knob, c: &Config) {
@@ -1317,10 +1523,13 @@ impl Painter<'_> {
         let (x, w) = (CONTROL + 46, 172);
         let mid = y + h / 2;
         let at = (w as f32 * part).round() as i32;
-        b.rect(x, mid - 2, w, 4, 2, t.soft(0.2));
-        b.rect(x, mid - 2, at, 4, 2, t.accent);
-        let r = if self.p.held == Some(slider) { 9 } else { 7 };
+        b.rect(x, mid - 3, w, 6, 3, t.soft(0.16));
+        b.rect(x, mid - 3, at.max(6), 6, 3, t.accent);
+        // La perilla lleva el acento adentro; al agarrarla, crece.
+        let r = 9;
+        let dot = if self.p.held == Some(slider) { 6 } else { 4 };
         b.rect(x + at - r, mid - r, r * 2, r * 2, r, t.fg);
+        b.rect(x + at - dot, mid - dot, dot * 2, dot * 2, dot, t.accent);
         self.p.tracks.push(([x - 9, y, w + 18, h], slider));
         for (x, g, name, delta) in [
             (CONTROL, "\u{e738}", tr!("Reducir"), -1),
@@ -1337,7 +1546,7 @@ impl Painter<'_> {
         let visible = self.shown(y, h);
         let mark = self.p.mark.filter(|m| m.0 == i);
         if visible && mark.is_some_and(|m| m.1.elapsed().as_millis() < 1000) {
-            b.rect(LEFT, y, EDGE - LEFT + 4, h, t.inner, t.tile)
+            b.rect(LEFT + 2, y, EDGE - LEFT + 8, h, t.inner, t.tile)
         }
         let space = match row.kind {
             Kind::Title | Kind::Note(_) | Kind::Wide(_) | Kind::Grid(_) => EDGE - TEXT,
@@ -1347,7 +1556,8 @@ impl Painter<'_> {
         };
         let label = [TEXT, y, space, h];
         let dim = row.why.is_some();
-        if changed {
+        // En un título el punto taparía la primera letra.
+        if changed && !matches!(row.kind, Kind::Title) {
             let area = [LEFT, y, 24, h];
             self.glow(area, t.inner);
             if visible {
@@ -1385,13 +1595,22 @@ impl Painter<'_> {
             Kind::Note(_)
                 | Kind::Wide(_)
                 | Kind::Grid(_)
+                | Kind::Widgets(_)
+                | Kind::Portrait
                 | Kind::Row(..)
                 | Kind::Module(..)
+                | Kind::Doors(_)
+                | Kind::Hero
                 | Kind::Gallery
+                | Kind::Tiles(_)
                 | Kind::Images(_)
                 | Kind::Scenes
                 | Kind::Shot
+                | Kind::Reel
+                | Kind::Films(_)
                 | Kind::Poster
+                | Kind::Calendar { .. }
+                | Kind::State(_)
         );
         if let Kind::Switch(a, on) = &row.kind {
             let area = [LEFT + 24, y, EDGE - LEFT - 24, h];
@@ -1415,16 +1634,32 @@ impl Painter<'_> {
             self.switch(y, h, *on)
         }
         if visible && plain {
-            let (size, col) = if matches!(row.kind, Kind::Title) {
-                (12, t.muted)
+            if matches!(row.kind, Kind::Title) {
+                // Pegado a la tarjeta que encabeza.
+                let area = [LEFT + 6, y + h - 28, EDGE - LEFT, 24];
+                b.text(&row.label, area, 13, t.muted, true, false)
             } else {
-                (13, if dim { t.muted } else { t.fg })
-            };
-            b.text(&row.label, label, size, col, false, false)
+                let col = if dim { t.muted } else { t.fg };
+                b.text(&row.label, label, 13, col, false, false)
+            }
         }
-        let control = [CONTROL, y + 1, EDGE - CONTROL, h - 2];
+        // En una tarjeta el control deja aire arriba y abajo.
+        let (cy, ch) = if h > 36 {
+            (y + 4, h - 8)
+        } else {
+            (y + 1, h - 2)
+        };
+        let control = [CONTROL, cy, EDGE - CONTROL, ch];
         match row.kind {
             Kind::Title | Kind::Part(..) => {}
+            Kind::Calendar {
+                id,
+                color,
+                on,
+                now,
+                bad,
+            } => self.calendar_line(y, h, &row.label, id, color, on, &now, bad, visible),
+            Kind::Paints(items) => self.paints(y, h, items, visible),
             Kind::Note(lines) => {
                 if visible {
                     b.paragraph(
@@ -1439,6 +1674,8 @@ impl Painter<'_> {
             Kind::Knob(k) => self.knob(y, h, k, c),
             Kind::Switch(_, on) => self.switch(y, h, on),
             Kind::Choice(items) => self.segments(control, &row.label, items),
+            Kind::Widgets(group) => self.widget_shelf(group, y, c, visible),
+            Kind::Portrait => self.portrait(y, h, c, visible),
             Kind::Grid(items) => {
                 let rows = (items.len() as i32 + 3) / 4;
                 let tall = h / rows;
@@ -1470,7 +1707,7 @@ impl Painter<'_> {
             Kind::Button(text, a) => {
                 let wide = (b.measure(&text, 13, false) + 32).clamp(120, EDGE - CONTROL);
                 let name = format!("{}: {text}", row.label);
-                self.named([EDGE - wide, y + 1, wide, h - 2], &text, &name, a, false)
+                self.named([EDGE - wide, cy, wide, ch], &text, &name, a, false)
             }
             Kind::Wide(a) => {
                 let gap = if a == Action::DefaultSection {
@@ -1489,17 +1726,12 @@ impl Painter<'_> {
                 let wide = (b.measure(&text, 13, false) + 32).max(120);
                 let name = format!("{}: {text}", row.label);
                 let left = EDGE - small - wide - 6;
-                self.named([left, y + 1, wide, h - 2], &text, &name, a, false);
+                self.named([left, cy, wide, ch], &text, &name, a, false);
                 let name = format!("{}: {other}", row.label);
-                self.named(
-                    [EDGE - small, y + 1, small, h - 2],
-                    &other,
-                    &name,
-                    b2,
-                    false,
-                )
+                self.named([EDGE - small, cy, small, ch], &other, &name, b2, false)
             }
             Kind::Gallery => self.gallery(TEXT, y, c),
+            Kind::Tiles(kind) => self.tiles(kind, &row.label, y, c),
             Kind::Shades(colors) => {
                 let n = colors.len() as i32;
                 for (i, color) in colors.into_iter().enumerate() {
@@ -1521,13 +1753,13 @@ impl Painter<'_> {
             Kind::Input(field) => self.input(control, &row.label, field, c, visible),
             Kind::Names(items) => {
                 let (cols, tall) = match items.len() {
-                    n @ 1..=4 => (n, h - 2),
+                    n @ 1..=4 => (n, ch),
                     n => {
                         let lines = n.div_ceil(3) as i32;
-                        (3, (h - 2 - 6 * (lines - 1)) / lines)
+                        (3, (ch - 6 * (lines - 1)) / lines)
                     }
                 };
-                let mut flow = Flow::new(CONTROL, y + 1, EDGE - CONTROL, 6);
+                let mut flow = Flow::new(CONTROL, cy, EDGE - CONTROL, 6);
                 let areas = flow.grid(cols, tall.max(28), items.len());
                 let any = items.iter().any(|i| i.2);
                 for (area, (label, action, on)) in areas.into_iter().zip(items) {
@@ -1536,10 +1768,24 @@ impl Painter<'_> {
                     self.option(any, on)
                 }
             }
+            Kind::Doors(items) => self.doors(y, items),
+            Kind::Hero => self.hero(y, c),
+            Kind::State(mood) => {
+                if visible {
+                    let lines = super::links::state_lines(&row.label);
+                    self.health(mood, &row.label, [TEXT, y, EDGE - TEXT, h], lines)
+                }
+            }
+            Kind::Glyphs(i) => {
+                let now = c.hooks.list.get(i).map_or("", |f| f.icon.as_str());
+                self.glyphs(y, i, now)
+            }
             Kind::Images(_) => self.images(y),
             Kind::Scenes => self.scenes(y, c),
             Kind::Shot => self.shot(y, c),
             Kind::Poster => self.poster(y),
+            Kind::Reel => self.reel(y, c),
+            Kind::Films(_) => self.films(y, c),
             Kind::Moment(i) => self.moment(i, y, h, c, visible),
             Kind::Range(i, o, v) => self.range(y, h, i, &o, v),
         }
@@ -1550,17 +1796,51 @@ impl Painter<'_> {
         let now = field.read(c);
         // Sin nombre propio se ve el de Windows.
         let hint = match &field {
-            Field::Name(key) => self.p.apps.iter().find(|a| a.0 == *key).map(|a| &a.1),
+            Field::Name(key) => self
+                .p
+                .apps
+                .iter()
+                .find(|a| a.0 == *key)
+                .map(|a| a.1.clone()),
+            Field::Feed => Some(tr!("Pegá la dirección…").into()),
+            Field::Calendar(id) => {
+                crate::agenda::with(|b| b.calendar(id).map(|c| c.name().to_owned()))
+            }
+            Field::Link(slot) => slot.hint().map(String::from),
+            Field::Key(name) => Some(if self.p.web.key(name).is_some() {
+                tr!("Escribir otra…").into()
+            } else {
+                tr!("Pegarla acá…").into()
+            }),
             _ => None,
         };
-        let hint = hint
-            .map_or(tr!("Escribir…"), |name| name.as_str())
-            .to_owned();
+        let hint = hint.unwrap_or_else(|| tr!("Escribir…").into());
+        // Ni en pantalla, ni en una captura, ni para un lector.
+        let secret = matches!(field, Field::Key(_));
+        let text = text.map(|v| {
+            if secret {
+                "•".repeat(v.chars().count())
+            } else {
+                v
+            }
+        });
         if show {
             let [x, y, w, h] = area;
             b.rect(x, y, w, h, t.inner.min(10), self.surface);
             let (shown, col) = match &text {
-                Some(v) => (format!("{v}▏"), t.fg),
+                Some(v) => {
+                    // Al escribir se ve el final, que es donde está el cursor.
+                    let mut from = 0;
+                    let fits = |s: &str| b.measure(s, 13, false) <= w - 26;
+                    let long = v.chars().count();
+                    if long > 200 {
+                        from = v.char_indices().nth(long - 200).map_or(0, |c| c.0)
+                    }
+                    while !fits(&v[from..]) {
+                        from += v[from..].chars().next().map_or(1, char::len_utf8)
+                    }
+                    (format!("{}▏", &v[from..]), t.fg)
+                }
                 None if matches!(now.as_str(), "" | "#") => (hint, t.muted),
                 None => (now, t.fg),
             };
@@ -1604,7 +1884,12 @@ impl Painter<'_> {
             label.as_deref().unwrap_or(tr!("Grabar"))
         };
         self.named(
-            [EDGE - 224, y + 1, wide, h - 2],
+            [
+                EDGE - 224,
+                y + (h - KEY.min(h - 2)) / 2,
+                wide,
+                KEY.min(h - 2),
+            ],
             text,
             &format!("{title}: {text}"),
             Action::Record(id),
@@ -1612,7 +1897,7 @@ impl Painter<'_> {
         );
         if label.is_some() {
             self.icon(
-                [EDGE - 38, y + 1, 38, h - 2],
+                [EDGE - 38, y + (h - KEY.min(h - 2)) / 2, 38, KEY.min(h - 2)],
                 "\u{e74d}",
                 &say!(
                     "Quitar el atajo de {title}",
@@ -1648,7 +1933,12 @@ impl Painter<'_> {
             ]
             .map(|(l, v)| (l, Action::Look(m, v), now == v))
             .to_vec();
-            self.segments([CONTROL, y + 1, 206, h - 2], m.name(), items)
+            let area = if h > 36 {
+                [CONTROL, y + 4, 206, h - 8]
+            } else {
+                [CONTROL, y + 1, 206, h - 2]
+            };
+            self.segments(area, m.name(), items)
         }
         if !matches!(m, Module::Space | Module::Rule | Module::Text) {
             let own = c.modules.get(m.id()).is_some_and(|o| {
@@ -1719,7 +2009,7 @@ impl Painter<'_> {
                 b.text(tr!("Siempre visible"), area, 12, t.muted, false, false)
             } else {
                 let x = EDGE - 92;
-                let top = y + (h - 20) / 2;
+                let top = y + (h - 22) / 2;
                 pill(b, t, x, top, on)
             }
             b.glyph("\u{e76f}", [EDGE - 40, y, 36, h], 14, t.muted);
@@ -1772,6 +2062,14 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let area = [12, TOP, 184, 34];
         let empty = self.p.find.is_empty();
+        b.rect(
+            4,
+            TOP - 8,
+            200,
+            self.p.tall - TOP + 4,
+            t.inner + 8,
+            t.soft(0.035),
+        );
         b.rect(12, TOP, 184, 34, t.inner, self.surface);
         if !empty {
             b.outline(area, t.inner, t.accent)
@@ -1809,12 +2107,10 @@ impl Painter<'_> {
             let on = self.p.section == i && (empty || self.p.view != View::Rows);
             let [x, y, w, h] = area;
             if on {
-                b.rect(x, y, w, h, t.inner, t.tile);
-                b.rect(x, y + h / 2 - 8, 3, 16, 1, t.accent)
+                b.rect(x, y, w, h, t.inner, t.tile)
             }
             self.glow(area, t.inner);
-            let col = if on { t.accent } else { t.fg };
-            b.glyph(icon, [x + 6, y, 30, h], 14, col);
+            self.squircle([x + 6, y + (h - 24) / 2, 24], icon, on);
             b.text(name, [x + 40, y, w - 44, h], 13, t.fg, on, false);
             self.push(area, name, Action::Section(i));
             self.tab(on)
@@ -1840,6 +2136,66 @@ impl Painter<'_> {
             false,
         );
     }
+    /// Icono de una sección en su mosaico. La elegida va sobre el acento.
+    fn squircle(&self, [x, y, side]: [i32; 3], icon: &str, on: bool) {
+        let (b, t) = (self.b, self.t);
+        let r = side * 3 / 10;
+        if on {
+            b.gradient(
+                [x, y, side, side],
+                r,
+                crate::theme::mix(t.accent, t.fg, 0.14),
+                t.accent,
+                60.,
+            )
+        } else {
+            b.rect(x, y, side, side, r, t.soft(0.09))
+        }
+        let col = if on { t.bg | 0xff00_0000 } else { t.fg };
+        b.glyph(icon, [x, y, side, side], side * 13 / 24, col)
+    }
+    /// Qué sección es y para qué sirve.
+    fn banner(&mut self, i: usize) {
+        let (b, t) = (self.b, self.t);
+        self.squircle([LEFT + 4, TOP, 42], section::NAMES[i].1, true);
+        let (x, w) = (LEFT + 58, EDGE - LEFT - 58);
+        b.text(section::name(i), [x, TOP - 3, w, 26], 18, t.fg, true, false);
+        b.text(
+            tr!(section::ABOUT[i]),
+            [x, TOP + 22, w, 22],
+            13,
+            t.muted,
+            false,
+            false,
+        )
+    }
+    /// Accesos grandes: mosaico, nombre y cómo está ahora.
+    fn doors(&mut self, y: i32, items: Vec<Door>) {
+        let (b, t) = (self.b, self.t);
+        let mut flow = Flow::new(LEFT + 2, y + 1, EDGE - LEFT + 8, 8);
+        for (area, tile) in flow.grid(3, DOOR, items.len()).into_iter().zip(items) {
+            let [x, top, w, h] = area;
+            if self.shown(top, h) {
+                let r = t.inner + 2;
+                b.rect(x, top, w, h, r, t.soft(0.055));
+                b.stroke(area, r, 1., t.soft(0.07));
+                self.glow(area, r);
+                self.squircle([x + 12, top + 13, 36], tile.icon, false);
+                let (l, wide) = (x + 58, w - 66);
+                b.text(tile.title, [l, top + 10, wide, 22], 13, t.fg, true, false);
+                b.text(
+                    &tile.detail,
+                    [l, top + 30, wide, 20],
+                    12,
+                    t.muted,
+                    false,
+                    false,
+                )
+            }
+            self.push(area, tile.title, tile.action);
+            self.says(Role::Button, State::Plain, tile.title, &tile.detail)
+        }
+    }
     pub(super) fn settings(&mut self, c: &Config) {
         self.p.handles.clear();
         if self.p.error.is_some() {
@@ -1848,7 +2204,6 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let unit = c.unit();
         self.sections(unit);
-        b.rect(202, TOP, 1, self.p.room() + 44, 0, t.soft(0.12));
         match self.p.view {
             View::Pick(pick) => self.picker(pick, unit, c),
             View::Clicks(m) => self.clicks(m, unit, c),
@@ -1856,11 +2211,26 @@ impl Painter<'_> {
             View::App(i) => self.own_app(i, unit, c),
             View::Widget => self.widget(unit, c),
             View::Rule(i) => self.rule(i, unit, c),
+            View::Flow(i) => self.flow(i, unit, c),
             View::About => self.about(unit, c),
+            View::Palette => self.palette(unit, c),
+            View::Calendar(i) => self.own_calendar(i, unit, c),
             View::Rows if !self.p.find.is_empty() => self.results(unit, c),
             View::Rows => {
                 let rows = self.p.rows(self.p.section, c, t);
-                self.rows_list(rows, TOP, unit, c)
+                self.banner(self.p.section);
+                let tabbed = rows.iter().any(|r| r.tab.is_some());
+                // El buscador puede llevar a una fila de otra pestaña.
+                let goal = self.p.goal.and_then(|i| rows.get(i));
+                if let Some(tab) = goal.and_then(|r| r.tab) {
+                    self.p.tab = tab
+                }
+                let mut top = TOP + BANNER;
+                if tabbed {
+                    self.tabs(top);
+                    top += 42
+                }
+                self.rows_list(rows, top, unit, c)
             }
         }
         let notice = self.p.notice.is_some() && self.p.undo.0;
@@ -1896,21 +2266,43 @@ impl Painter<'_> {
         let menu = c.menus.row(c.touch);
         let scenes = self.p.back.scenes.len();
         let mut y = 0;
+        let mut last = None;
+        let gallery = self.p.gallery_height();
         let tops: Vec<_> = rows
             .iter()
             .map(|r| {
-                let h = r.height(unit, menu, self.p.themes.len(), scenes);
+                // Las de otra pestaña no ocupan, pero cuentan: así cada fila conserva su número.
+                if !self.p.here(r) {
+                    return (y, 0);
+                }
+                let h = r.height(unit, menu, gallery, scenes);
+                // Una tarjeta no se pega a lo que va suelto. El título ya trae su aire.
+                let card = r.carded();
+                let title = matches!(r.kind, Kind::Title);
+                if last
+                    .replace(card)
+                    .is_some_and(|was| was != card && !title && !card)
+                {
+                    y += 6
+                }
                 y += h;
                 (y - h, h)
             })
             .collect();
+        // Aire al final de la lista.
+        y += 6;
+        let cards: Vec<_> = rows.iter().map(|r| r.carded() && self.p.here(r)).collect();
         if let Some((top, _)) = self.p.goal.take().and_then(|i| tops.get(i)) {
             self.p.scroll = (top - 60).max(0)
         }
         self.begin_list(top, TOP + self.p.room() - top, y);
         let from = top;
+        self.cards(from, &tops, &cards);
         let mut changes = crate::config::Changes::new(c, &self.p.factory);
         for (i, (row, (top, h))) in rows.into_iter().zip(tops).enumerate() {
+            if h == 0 {
+                continue;
+            }
             let gap = if matches!(row.kind, Kind::Row(..)) {
                 1
             } else {
@@ -1921,6 +2313,30 @@ impl Painter<'_> {
             self.row(i, row, y, h - gap, c, changed)
         }
         self.end_list();
+    }
+    /// Fondo de las filas vecinas que van juntas, con una línea fina entre una y otra.
+    fn cards(&self, from: i32, tops: &[(i32, i32)], cards: &[bool]) {
+        let (b, t) = (self.b, self.t);
+        let mut i = 0;
+        while i < cards.len() {
+            if !cards[i] {
+                i += 1;
+                continue;
+            }
+            let end = (i..cards.len()).find(|&n| !cards[n]).unwrap_or(cards.len());
+            let at = |n: usize| from + tops[n].0 - self.p.scroll;
+            let (y, bottom) = (at(i), at(end - 1) + tops[end - 1].1);
+            if self.shown(y, bottom - y) {
+                let area = [LEFT + 2, y, EDGE - LEFT + 8, bottom - y - 1];
+                let r = t.inner + 2;
+                b.rect(area[0], y, area[2], area[3], r, t.soft(0.05));
+                b.stroke(area, r, 1., t.soft(0.07));
+                for n in i + 1..end {
+                    b.rect(TEXT, at(n) - 1, EDGE - TEXT, 1, 0, t.soft(0.07))
+                }
+            }
+            i = end
+        }
     }
     fn results(&mut self, unit: i32, c: &Config) {
         let (b, t) = (self.b, self.t);
@@ -1984,7 +2400,7 @@ impl Painter<'_> {
                 Some(item) => match (button, &item.action) {
                     (Button::Wheel, Action::Step(k, _)) => k.label(),
                     (Button::Wheel, Action::Volume(_)) => tr!("Volumen"),
-                    _ => item.title,
+                    _ => &item.name(),
                 },
                 None => tr!("De fábrica"),
             };
@@ -2011,6 +2427,7 @@ impl Painter<'_> {
             Pick::Extra => tr!("Acción para el dock").into(),
             Pick::Corner(i) => tr!(crate::corners::NAMES[i]).into(),
             Pick::Quiet => tr!("Aplicación con la que VEIL se calla").into(),
+            Pick::Model => say!("Modelos de {}", "{} models", c.mind.who().name()),
             Pick::Click(m, b) => {
                 let name = tr!(Button::ALL.iter().find(|v| v.0 == b).unwrap().1);
                 say!("{name} en {}", "{name} on {}", m.name())
@@ -2059,15 +2476,15 @@ impl Panel {
     }
     /// Escribe en el buscador o en el texto fijo.
     pub fn type_char(&mut self, ch: char) -> bool {
-        let text = match &mut self.editing {
-            Some((_, text)) => text,
-            None => &mut self.find,
+        let (text, most) = match &mut self.editing {
+            Some((field, text)) => (text, field.most()),
+            None => (&mut self.find, 60),
         };
         if ch == '\u{8}' {
             if text.pop().is_none() {
                 return false;
             }
-        } else if ch.is_control() || text.chars().count() >= 60 || text.is_empty() && ch == ' ' {
+        } else if ch.is_control() || text.chars().count() >= most || text.is_empty() && ch == ' ' {
             return false;
         } else {
             text.push(ch)

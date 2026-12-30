@@ -1,0 +1,40 @@
+format = 1
+name = "Cuarzo rosa"
+author = "VEIL"
+ornament = "sparkles"
+
+[dark]
+background = "#2b1922"
+text = "#fff1f4"
+accent = "#ffb9cb"
+alert = "#ffb0a0"
+second = "#f3c9ae"
+gradient = ["#432736", "#211520"]
+
+[light]
+background = "#fdf0f3"
+text = "#2b131c"
+accent = "#8c284f"
+alert = "#991f1f"
+second = "#9c5a3c"
+gradient = ["#fff8f8", "#f8dce6"]
+
+[shape]
+radius = 28
+panel_radius = 26
+border = 1.0
+border_color = "accent"
+border_alpha = 0.24
+shadow = 0.26
+glass = true
+tint = 0.72
+material = "glass"
+shine = 0.8
+saturation = 1.4
+
+[icons]
+style = "gradient"
+shape = "squircle"
+color = "theme"
+scale = 0.72
+signs = true

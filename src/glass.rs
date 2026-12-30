@@ -3,6 +3,7 @@
 //! Las superficies de VEIL se dibujan igual que siempre, con el fondo translúcido. Debajo de cada
 //! una va una ventana que solo muestra el escritorio desenfocado con la misma silueta y que no
 //! recibe clics. Si algo falla o Windows tiene la transparencia apagada, el fondo es opaco.
+mod vivid;
 use crate::{shade, wide};
 use std::{cell::RefCell, collections::HashMap, ptr::null, ptr::null_mut};
 use windows::{
@@ -20,7 +21,10 @@ use windows::{
         },
     },
     UI::{
-        Composition::{CompositionPath, Compositor, Desktop::DesktopWindowTarget, SpriteVisual},
+        Composition::{
+            CompositionBrush, CompositionPath, Compositor, Desktop::DesktopWindowTarget,
+            SpriteVisual,
+        },
         ViewManagement::UISettings,
     },
 };
@@ -82,6 +86,16 @@ impl Studio {
             unsafe { GetSystemPowerStatus(&mut power) } != 0 && power.SystemStatusFlag == 1;
         !saving && self.settings.AdvancedEffectsEnabled().unwrap_or(false)
     }
+    /// Lo que hay detrás, desenfocado por Windows y con los colores avivados. Si el efecto no se
+    /// puede armar queda el desenfoque solo.
+    fn brush(&self, vivid: f32) -> Result<CompositionBrush> {
+        if vivid > 1.01 {
+            if let Ok(brush) = vivid::brush(&self.compositor, vivid) {
+                return Ok(brush);
+            }
+        }
+        self.compositor.CreateHostBackdropBrush()?.cast()
+    }
     fn hug(&self, w: f32, h: f32, face: f32) -> Result<CompositionPath> {
         let r = h - face;
         let point = |x: f32, y: f32| Vector2 { X: x, Y: y };
@@ -128,7 +142,7 @@ impl Drop for Pane {
     }
 }
 impl Pane {
-    fn new(s: &Studio) -> Result<Self> {
+    fn new(s: &Studio, vivid: f32) -> Result<Self> {
         unsafe {
             let hwnd = CreateWindowExW(
                 // Las dos últimas marcas dejan pasar los clics a lo que haya debajo.
@@ -166,7 +180,7 @@ impl Pane {
                 let target = desktop.CreateDesktopWindowTarget(Hwnd(hwnd), false)?;
                 let root = s.compositor.CreateContainerVisual()?;
                 let sprite = s.compositor.CreateSpriteVisual()?;
-                sprite.SetBrush(&s.compositor.CreateHostBackdropBrush()?)?;
+                sprite.SetBrush(&s.brush(vivid)?)?;
                 root.Children()?.InsertAtTop(&sprite)?;
                 target.SetRoot(&root)?;
                 Ok((sprite, target))
@@ -222,13 +236,15 @@ struct State {
     /// Un fallo de creación no se reintenta en cada cuadro.
     broken: bool,
     on: bool,
+    /// Cuánto se avivan los colores de atrás.
+    vivid: f32,
     panes: HashMap<usize, Pane>,
 }
 thread_local! {
     static STATE: RefCell<State> = RefCell::default();
 }
 /// Enciende o apaga según la preferencia y lo que permite Windows. Devuelve el resultado.
-pub fn refresh(want: bool) -> bool {
+pub fn refresh(want: bool, vivid: f32) -> bool {
     let want = want && !crate::theme::Theme::contrast();
     STATE.with_borrow_mut(|s| {
         if want && !s.broken && s.studio.is_none() {
@@ -238,6 +254,14 @@ pub fn refresh(want: bool) -> bool {
         s.on = want && !s.broken && s.studio.as_ref().is_some_and(Studio::allowed);
         if !s.on {
             s.panes.clear()
+        }
+        if s.vivid != vivid {
+            s.vivid = vivid;
+            if let Some(studio) = &s.studio {
+                for pane in s.panes.values() {
+                    let _ = studio.brush(vivid).and_then(|b| pane.sprite.SetBrush(&b));
+                }
+            }
         }
         s.on
     })
@@ -279,10 +303,11 @@ fn blur(
     shadow: Option<(HWND, [i32; 2])>,
 ) -> Option<HWND> {
     STATE.with_borrow_mut(|s| {
+        let vivid = s.vivid;
         let studio = s.studio.as_ref().filter(|_| s.on)?;
         let pane = match s.panes.entry(over as usize) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::hash_map::Entry::Vacant(e) => match Pane::new(studio) {
+            std::collections::hash_map::Entry::Vacant(e) => match Pane::new(studio, vivid) {
                 Ok(pane) => {
                     let pane = e.insert(pane);
                     pane.set_shown(over, unsafe { IsWindowVisible(over) } != 0);
@@ -336,11 +361,6 @@ pub fn show(over: HWND, show: bool) {
     shade::show(over, pane.unwrap_or(over), show)
 }
 /// Vuelve a poner el cristal y la sombra debajo de su ventana cuando esta cambió de orden.
-/// Las ventanas que llevan cristal, para las comprobaciones.
-#[cfg(debug_assertions)]
-pub fn dressed() -> Vec<isize> {
-    STATE.with_borrow(|s| s.panes.keys().map(|k| *k as isize).collect())
-}
 pub fn restack(over: HWND) {
     let pane = STATE.with_borrow(|s| s.panes.get(&(over as usize)).map(|p| p.hwnd));
     if let Some(pane) = pane {
@@ -354,4 +374,14 @@ pub fn restack(over: HWND) {
 pub fn forget(over: HWND) {
     shade::forget(over);
     STATE.with_borrow_mut(|s| s.panes.remove(&(over as usize)));
+}
+/// El efecto se arma con lo que Windows tiene: si la composición anda, los colores se avivan.
+#[test]
+fn colors_behind_come_alive() {
+    let Ok(studio) = Studio::new() else { return };
+    for amount in [1.4, 2.] {
+        let made = vivid::brush(&studio.compositor, amount);
+        assert!(made.is_ok(), "{:?}", made.err());
+    }
+    assert!(studio.brush(1.).is_ok());
 }

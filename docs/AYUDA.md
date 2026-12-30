@@ -1,5 +1,17 @@
 # Ayuda de VEIL
 
+## No veo Expulsar USB o Procesos
+
+Hacé clic derecho en un hueco de la barra y elegí **Editar barra**. Arrastrá los módulos disponibles hacia la barra y guardá. Si hay poco espacio, también podés buscarlos por nombre. Para retirar un dispositivo esperá la confirmación de Windows.
+
+## ¿Cómo cierro una aplicación desde Procesos?
+
+Abrí **Procesos**, hacé clic derecho en su icono y elegí **Salir** si aparece. Windows solo muestra aquí los iconos ocultos. Si falta una aplicación, hacé clic derecho en **Procesos** para acceder al Administrador de tareas.
+
+## No se reproducen los videos de fondo
+
+Abrí **Fondos → Videos**. Si dice «En pausa», ahí mismo está el motivo: una ventana que lo tapa, la batería, una sesión remota. Si un archivo aparece en «No se pudieron ver», también dice por qué. Cuando falta un códec, instalá desde Microsoft Store el que indica (HEVC, AV1 o VP9) o convertí el archivo a H.264. VEIL debe quedar abierto.
+
 ## Quiero volver a la barra de Windows
 
 VEIL no toca tu barra de Windows hasta que elijas ocultarla. Para recuperarla, cualquiera de estas:
@@ -32,7 +44,7 @@ Pegá esa ruta en el Explorador para abrirla.
 | `cache` | Miniaturas y listas que se pueden volver a hacer |
 | `veil.log` | Fallos, si los hubo |
 
-Nada sale de tu equipo: VEIL no tiene cuenta ni envía estadísticas. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
+VEIL no tiene cuenta ni envía estadísticas, y de fábrica no se conecta a internet. El clima, los calendarios suscritos, el asistente y las automatizaciones lo hacen solo si los encendés. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
 
 ## Algo falla
 
