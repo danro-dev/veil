@@ -54,7 +54,7 @@ jobs:
               print(p.name, p.stat().st_size)
               if not 2e6 < p.stat().st_size < 16e6:
                   bad.append(f"{p.name} pesa {p.stat().st_size / 1e6:.1f} MB")
-          sys.exit("\n".join(bad))
+          sys.exit("\n".join(bad) or 0)
       - name: Try the installer without installing
         run: |
           $folder = Join-Path $env:RUNNER_TEMP prueba

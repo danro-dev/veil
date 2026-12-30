@@ -449,7 +449,7 @@ impl Stage {
                 };
                 round(g, p.area, r, argb(there, a), Some(argb(there, b)))
             }
-            BUTTON.. => {
+            id if id > BUTTON => {
                 let fill = if down {
                     0.06
                 } else if hot {

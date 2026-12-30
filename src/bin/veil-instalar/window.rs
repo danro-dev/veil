@@ -311,7 +311,7 @@ impl Window {
             for p in self.stage.layout(&self.page) {
                 let told = matches!(p.id, stage::HEAD | stage::TEXT);
                 let style = if told {
-                    SS_OWNERDRAW as u32
+                    SS_OWNERDRAW
                 } else {
                     BS_OWNERDRAW as u32 | WS_TABSTOP
                 };
