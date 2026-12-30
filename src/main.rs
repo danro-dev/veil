@@ -61,6 +61,7 @@ mod paths;
 mod peek;
 mod picker;
 mod privacy;
+mod processes;
 mod profiles;
 mod quick;
 mod quiet;
@@ -739,7 +740,7 @@ impl Ui {
         let anchored = |low: i32, high: i32, size: i32| {
             (self.panel_anchor - size / 2).clamp(low + gap, (high - size - gap).max(low + gap))
         };
-        self.pos = if self.panel.page == Page::Settings {
+        self.pos = if self.panel.page.rows() {
             POINT {
                 x: a.left + (a.right - a.left - w) / 2,
                 y: a.top + (a.bottom - a.top - h) / 2,
@@ -1924,6 +1925,11 @@ impl Ui {
                 self.dismiss(false);
                 match a {
                     Action::Launch(path) => shell::launch(&path),
+                    Action::Eject if !paths::tame() && !paths::isolated() => {
+                        if system::eject_dialog().is_err() {
+                            self.announce(tr!("Windows no pudo abrir este elemento."))
+                        }
+                    }
                     Action::Focus(id) => shell::focus(id, false),
                     Action::Edit if !paths::tame() => {
                         let _ = std::process::Command::new("notepad.exe")
@@ -2471,7 +2477,7 @@ impl Ui {
                     && (dock.top - near..end).contains(&y));
         // Un panel de la barra no necesita el dock, salvo para verlo mientras se ajusta.
         let panel = self.menu.opened()
-            || self.opened() && (self.panel_screen.is_none() || self.panel.page == Page::Settings);
+            || self.opened() && (self.panel_screen.is_none() || self.panel.page.rows());
         Scene {
             full,
             covered: self.c.auto_hide
@@ -3425,9 +3431,13 @@ impl Ui {
             Page::Calendar,
             Page::Media,
             Page::Tray,
+            Page::Processes,
             Page::Network,
         ] {
             self.panel.open(page);
+            if page == Page::Processes {
+                self.panel.processes = processes::example();
+            }
             if page == Page::Network {
                 self.panel.networks = wifi::example();
                 self.panel.status = tr!("Ejemplo · redes ficticias").into();

@@ -76,7 +76,7 @@ live_previews = true
 show_desk = true
 bar_left = ["inicio", "buscar", "sistema", "titulo"]
 bar_center = ["musica", "ventanas", "reloj"]
-bar_right = ["idioma", "red", "sonido", "bateria", "bandeja", "ajustes"]
+bar_right = ["idioma", "red", "sonido", "bateria", "usb", "procesos", "bandeja", "ajustes"]
 bar_text = ""
 second_zone = ""
 

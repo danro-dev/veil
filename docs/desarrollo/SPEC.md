@@ -41,6 +41,9 @@
    - «Editar controles» cambia orden, tamaño y cuáles se ven, con ratón o teclado.
    - **Mezclador.** Una fila por aplicación que suena, con nivel, silencio y medidor. El medidor corre solo con la página abierta.
 7. **Barra superior.** De borde a borde, con alto configurable y reservado por defecto. En la forma curva, las esquinas inferiores cuelgan sobre las ventanas sin recibir clics. Los iconos se centran por su trazo visible y el texto por la altura de las cifras, con un píxel de diferencia como máximo. Inicio, Buscar, Sistema, aplicación activa, multimedia, ventanas, reloj, idioma, conectividad, volumen, energía, bandeja y ajustes. Los paneles de la barra se abren debajo del control en su monitor. El centro muestra hasta nueve ventanas; la vista general permite encontrar las demás.
+   - Personalización y Fondos comparten el centro del área útil del monitor de origen, incluso al cambiar de página.
+   - `usb` abre el diálogo de extracción segura de Windows; el clic derecho abre la configuración de USB. El diálogo requiere que la persona elija el dispositivo.
+   - `procesos` toma una muestra local de los procesos de la sesión sin ventana principal visible al abrir o actualizar. Muestra ejecutable, PID y memoria residente, sin guardar la lista. El clic derecho abre el Administrador de tareas.
    - Cada control es un módulo de la izquierda, el centro o la derecha. Además de los de fábrica hay segunda hora, CPU y memoria, separador, espacio y texto fijo.
    - Si no entran, se ocultan por prioridad sin superponerse. Un identificador desconocido se conserva en el archivo.
    - «Editar barra» permite arrastrarlos entre zonas o sacarlos a la bandeja de disponibles. Con teclado: flechas para elegir, Alt y flechas para mover, Supr para quitar, Enter para guardar, Esc para cancelar.

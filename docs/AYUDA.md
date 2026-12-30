@@ -1,5 +1,9 @@
 # Ayuda de VEIL
 
+## No veo Expulsar USB o Procesos
+
+Hacé clic derecho en un hueco de la barra y elegí **Editar barra**. Arrastrá los módulos disponibles hacia la barra y guardá. Si hay poco espacio, también podés buscarlos por nombre. Para retirar un dispositivo esperá la confirmación de Windows.
+
 ## No se reproducen los videos de fondo
 
 En **Fondos → Presentación**, elegí la carpeta y pulsá **Empezar**. Usá MP4, M4V o WebM con un códec compatible con WebView2, por ejemplo H.264 en MP4. Revisá el movimiento reducido, la batería y si otra aplicación dibuja el escritorio. VEIL debe quedar abierto para los videos.

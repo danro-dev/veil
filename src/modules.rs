@@ -18,6 +18,8 @@ pub enum Module {
     Sound,
     Battery,
     Load,
+    Usb,
+    Processes,
     Tray,
     Settings,
     Rule,
@@ -26,7 +28,7 @@ pub enum Module {
 }
 use Module::*;
 /// Identificador del archivo, nombre visible, símbolo y zona de fábrica.
-const TABLE: [(Module, &str, &str, &str, usize); 18] = [
+const TABLE: [(Module, &str, &str, &str, usize); 20] = [
     (Start, "inicio", "Inicio", "\u{e80f}", 0),
     (Search, "buscar", "Buscar", "\u{e721}", 0),
     (System, "sistema", "Sistema", "\u{e7f4}", 0),
@@ -40,6 +42,8 @@ const TABLE: [(Module, &str, &str, &str, usize); 18] = [
     (Sound, "sonido", "Sonido", "\u{e767}", 2),
     (Battery, "bateria", "Batería", "\u{e83f}", 2),
     (Load, "recursos", "CPU y memoria", "\u{e950}", 2),
+    (Usb, "usb", "Expulsar USB", "\u{e88e}", 2),
+    (Processes, "procesos", "Procesos", "\u{e9d9}", 2),
     (Tray, "bandeja", "Bandeja", "\u{e70e}", 2),
     (Settings, "ajustes", "Ajustes", "\u{e713}", 2),
     (Rule, "separador", "Separador", "\u{e784}", 2),
@@ -86,6 +90,8 @@ impl Module {
             Rule => (7, Some(12)),
             Load => (8, Some(13)),
             Zone => (9, Some(14)),
+            Usb => (30, Some(24)),
+            Processes => (30, Some(25)),
             Windows => (30, Some(40)),
             System => (31, Some(32)),
             Search => (31, Some(33)),
@@ -415,7 +421,7 @@ fn identifiers() {
     assert_eq!(lists[1], ["musica", "ventanas", "reloj"]);
     assert_eq!(
         lists[2],
-        ["idioma", "red", "sonido", "bateria", "bandeja", "ajustes"]
+        ["idioma", "red", "sonido", "bateria", "usb", "procesos", "bandeja", "ajustes"]
     );
     let mut changed = lists.clone();
     flip(&mut changed, Sound);

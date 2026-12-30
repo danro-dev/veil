@@ -57,6 +57,7 @@ impl Drop for Glare {
 /// Hilos y memoria de los controles.
 #[derive(Default)]
 pub struct Control {
+    processes: Option<std::sync::mpsc::Receiver<Option<Vec<crate::processes::Row>>>>,
     pub audio: Option<Audio>,
     pub worker: Option<Worker>,
     mixer: Option<mixer::Watch>,
@@ -105,6 +106,12 @@ impl Ui {
     /// Una página recién elegida: pone en marcha lo que necesita y apaga lo de la anterior.
     pub fn enter_page(&mut self, page: Page) {
         let dock = self.dock as isize;
+        if page == Page::Processes {
+            self.panel.status = tr!("Leyendo aplicaciones…").into();
+            self.control
+                .processes
+                .get_or_insert_with(|| crate::processes::read(dock));
+        }
         if matches!(page, Page::Controls | Page::Bluetooth) {
             let worker = self.control.worker.get_or_insert_with(|| Worker::new(dock));
             worker.send(Order::Watch(true));
@@ -137,6 +144,12 @@ impl Ui {
         self.panel.settle(&self.c)
     }
     pub fn leave_page(&mut self, next: Option<Page>) {
+        if self.panel.page == Page::Processes {
+            self.panel.processes.clear();
+            if next != Some(Page::Processes) {
+                self.control.processes = None;
+            }
+        }
         if self.panel.page == Page::Notices && next != Some(Page::Notices) {
             self.unwatch_notices()
         }
@@ -180,6 +193,24 @@ impl Ui {
     }
     /// Lo que dejaron listo los hilos.
     pub fn control_ready(&mut self) {
+        if let Some(rows) = self
+            .control
+            .processes
+            .as_ref()
+            .and_then(|r| r.try_recv().ok())
+        {
+            self.control.processes = None;
+            if self.on_page(Page::Processes) {
+                self.panel.status = match &rows {
+                    None => tr!("No se pudo leer la lista de procesos"),
+                    Some(v) if v.is_empty() => tr!("Sin resultados"),
+                    _ => "",
+                }
+                .into();
+                self.panel.processes = rows.unwrap_or_default();
+                self.panel()
+            }
+        }
         self.sound_ready();
         if let Some(r) = self.control.worker.as_ref().and_then(Worker::take) {
             if std::mem::take(&mut self.control.dimming) {

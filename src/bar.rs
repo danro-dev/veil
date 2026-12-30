@@ -289,9 +289,13 @@ impl Facts<'_> {
             _ => (slot, slot, 0),
         };
         match m {
-            Module::Start | Module::Search | Module::System | Module::Tray | Module::Settings => {
-                (slot, slot, 0)
-            }
+            Module::Start
+            | Module::Search
+            | Module::System
+            | Module::Usb
+            | Module::Processes
+            | Module::Tray
+            | Module::Settings => (slot, slot, 0),
             Module::Title => {
                 let w = (b.measure(self.title, k.text, true) + px(14)).min(px(280));
                 (w, w.min(px(70)), pad)
@@ -512,6 +516,22 @@ fn module(
             Key(Cmd::Desktop),
         ),
         Module::Tray => p.button("\u{e70e}", x, w, t.fg, Open(Page::Tray), Key(Cmd::Tray)),
+        Module::Usb => p.button(
+            Module::Usb.icon(),
+            x,
+            w,
+            t.fg,
+            Action::Eject,
+            Action::Launch("ms-settings:usb".into()),
+        ),
+        Module::Processes => p.button(
+            Module::Processes.icon(),
+            x,
+            w,
+            t.fg,
+            Open(Page::Processes),
+            Key(Cmd::TaskManager),
+        ),
         Module::Title => {
             p.target(x, w, Open(Page::Overview), Key(Cmd::Tasks));
             p.text(f.title, x + px(4), w - px(6), t.fg, false)

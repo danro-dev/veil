@@ -78,6 +78,11 @@ Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctr
 
 **Editar barra** permite arrastrar los módulos entre izquierda, centro y derecha. Los que sueltes afuera quedan disponibles, junto a segunda hora, CPU y memoria, separador, espacio y texto fijo. Con teclado: flechas para elegir, Alt y flechas para mover, Supr para quitar y Enter para guardar.
 
+- **Expulsar USB** abre «Quitar hardware de forma segura». Seleccioná el dispositivo y esperá la confirmación de Windows antes de desconectarlo. Clic derecho abre la configuración USB.
+- **Procesos** muestra los procesos de tu sesión sin ventana principal visible, ordenados por memoria residente. Una aplicación minimizada sigue teniendo ventana. La lista incluye procesos auxiliares y puede diferir de las categorías del Administrador de tareas. Pulsá **Actualizar** para volver a leerla. Un guion indica que Windows no informó la memoria. Clic derecho abre el Administrador de tareas.
+
+Personalización y Fondos se mantienen centrados al pasar de uno a otro en el monitor elegido.
+
 **Desenfocar el fondo** difumina en vivo lo que hay detrás del dock, la barra y los paneles. **Tinte del cristal** decide cuánto color lleva encima: menos tinte deja ver más y resta contraste al texto. Si Windows tiene apagados los **Efectos de transparencia**, ahorra batería o usa contraste alto, los fondos son opacos y en Dock aparece **Opacidad** en su lugar.
 
 **Medidas originales** restablece los tamaños sin tocar colores ni anclados. Las animaciones se apagan desde Apariencia y también cuando Windows tiene desactivados los efectos de animación.

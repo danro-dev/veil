@@ -20,6 +20,7 @@ impl Ui {
                 self.panel()
             }
             self.rest_ready();
+            self.control_ready();
             self.desk_ready();
             self.stage_tick();
             self.desk_stages();

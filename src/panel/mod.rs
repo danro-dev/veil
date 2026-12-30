@@ -49,6 +49,7 @@ pub enum Page {
     Media,
     Calendar,
     Tray,
+    Processes,
     Network,
     /// Imágenes, escenas y presentación.
     Backgrounds,
@@ -79,7 +80,7 @@ impl Page {
             Self::Media => (404, 250),
             Self::Calendar => (356, 396),
             Self::Settings | Self::Backgrounds | Self::Welcome => (760, 600),
-            Self::System | Self::Tray => (518, 504),
+            Self::System | Self::Tray | Self::Processes => (518, 504),
             Self::Network => (400, 454),
             _ => (412, 420),
         }
@@ -102,6 +103,7 @@ impl Page {
             || matches!(
                 self,
                 Self::Network
+                    | Self::Processes
                     | Self::Notices
                     | Self::Spaces
                     | Self::Folder
@@ -121,6 +123,7 @@ impl Page {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
+    Eject,
     System(Cmd),
     Month(i32),
     Tray(usize, bool),
@@ -328,6 +331,7 @@ pub struct Panel {
     pub month: i32,
     pub keyboard: Option<usize>,
     pub rows: Vec<String>,
+    pub processes: Vec<crate::processes::Row>,
     pub revision: u64,
     pub pressed: Option<Action>,
     pub scroll: i32,
@@ -427,6 +431,7 @@ impl Default for Panel {
             month: 0,
             keyboard: None,
             rows: vec![],
+            processes: vec![],
             revision: 0,
             pressed: None,
             scroll: 0,
@@ -587,6 +592,7 @@ impl Painter<'_> {
             Page::Calendar => self.calendar(c),
             Page::Network => self.network(c.unit() + 12),
             Page::Tray => self.tray(c),
+            Page::Processes => self.processes(),
             Page::System | Page::Sidebar => self.controls(c),
             Page::Controls => self.quick(c),
             Page::Mixer => self.mixer(),
@@ -745,6 +751,7 @@ impl Panel {
             Page::Timer => tr!("Temporizador"),
             Page::Note => tr!("Notas"),
             Page::Tray => tr!("Bandeja"),
+            Page::Processes => tr!("Procesos en segundo plano"),
             Page::Sidebar => tr!("Accesos"),
             Page::Calendar => tr!("Calendario"),
             Page::Welcome => tr!("Bienvenida a VEIL"),
@@ -837,6 +844,7 @@ impl Panel {
         } else if !matches!(
             page,
             Page::Media
+                | Page::Processes
                 | Page::Calendar
                 | Page::Network
                 | Page::Folder
@@ -907,7 +915,8 @@ fn roomy([x, y, w, h]: Area) -> Area {
     [x, y - more / 2, w, h + more]
 }
 #[cfg(test)]
-const PAGES: [Page; 19] = [
+const PAGES: [Page; 20] = [
+    Page::Processes,
     Page::Bluetooth,
     Page::Output,
     Page::Welcome,
@@ -961,6 +970,7 @@ fn panels_fit_every_screen() {
 #[allow(clippy::field_reassign_with_default)]
 fn full_panel() -> Panel {
     let mut p = Panel::default();
+    p.processes = crate::processes::example();
     p.sample_pages();
     p.themes = ["noche", "papel", "neon", "lavanda", "bosque"]
         .map(|id| {

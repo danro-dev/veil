@@ -157,6 +157,23 @@ impl Ui {
         let text = std::fs::read_to_string(file()).unwrap_or_default();
         let mut m: Memory = toml::from_str(&text).unwrap_or_default();
         let before = m.clone();
+        // Solo al actualizar una barra de fábrica anterior a estos dos módulos.
+        if !fresh
+            && !self.invalid
+            && !paths::isolated()
+            && matches!(before.version.as_str(), "1.1.0" | "1.1.1" | "1.1.2")
+            && self.c.bar_right == ["idioma", "red", "sonido", "bateria", "bandeja", "ajustes"]
+            && !self
+                .c
+                .bar_left
+                .iter()
+                .chain(&self.c.bar_center)
+                .any(|id| matches!(id.as_str(), "usb" | "procesos"))
+        {
+            let mut c = self.c.clone();
+            c.bar_right = crate::modules::right();
+            self.save(c);
+        }
         let login = setup::starts_with_windows();
         let show = first(&mut m, fresh, today(), env!("CARGO_PKG_VERSION"), login);
         if m != before {

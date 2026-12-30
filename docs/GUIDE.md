@@ -78,6 +78,11 @@ A dot marks what you changed; click it to go back to the factory value. **Ctrl +
 
 **Edit bar** lets you drag the modules between left, center and right. The ones you drop outside stay available, along with a second clock, CPU and memory, separator, space and fixed text. With the keyboard: arrow keys to choose, Alt and arrow keys to move, Delete to remove and Enter to save.
 
+- **Safely eject USB** opens Safely Remove Hardware. Select the device and wait for Windows to confirm before unplugging it. Right-click for USB settings.
+- **Processes** shows processes in your session without a visible main window, sorted by working set. Minimized apps still have a window. The list includes helper processes and may differ from Task Manager categories. Press **Update** for a fresh snapshot. A dash means Windows did not report memory usage. Right-click to open Task Manager.
+
+Personalization and Wallpapers stay centered on the same display as you switch between them.
+
 **Blur the background** blurs live what’s behind the dock, the bar and the panels. **Glass tint** sets how much color goes on top: less tint lets more through and takes contrast away from the text. If Windows has **Transparency effects** turned off, is saving battery or uses high contrast, the backgrounds are solid and Dock shows **Opacity** instead.
 
 **Original sizes** resets the sizes without touching colors or pinned apps. Animations can be turned off in Appearance, and they’re off when Windows has animation effects turned off.
