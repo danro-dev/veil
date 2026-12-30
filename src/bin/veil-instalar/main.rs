@@ -32,7 +32,8 @@ macro_rules! part {
         )
     };
 }
-const FILES: [(&str, &[u8]); 6] = [
+// `static` y no `const`: así los programas van adentro una sola vez.
+static FILES: [(&str, &[u8]); 6] = [
     part!("veil.exe"),
     part!("veil-scene.exe"),
     part!("Restore taskbar.cmd"),

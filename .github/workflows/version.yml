@@ -38,12 +38,23 @@ jobs:
         run: .\build.cmd test --locked
       - name: Package
         run: .\empaquetar.cmd
-      - name: Check that nothing is missing on a clean Windows
+      - name: Check the package
         shell: python
         run: |
-          import pathlib, sys
-          bad = [p.name for p in pathlib.Path("target/entrega").rglob("*.exe") if b"VCRUNTIME140.dll" in p.read_bytes()]
-          sys.exit(f"Piden VCRUNTIME140.dll: {bad}" if bad else 0)
+          import hashlib, os, pathlib, sys
+          out, version, bad = pathlib.Path("target/entrega"), os.environ["VERSION"], []
+          for p in out.rglob("*.exe"):
+              if b"VCRUNTIME140.dll" in p.read_bytes():
+                  bad.append(f"{p.name} no abre en un Windows recién instalado: pide VCRUNTIME140.dll")
+          files = [out / f"VEIL-{version}.exe", out / f"VEIL-{version}-portable.zip"]
+          real = {f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in files}
+          if set((out / "SHA256.txt").read_text().split("\n")) - {""} != real:
+              bad.append("SHA256.txt no coincide con los archivos")
+          for p in files:
+              print(p.name, p.stat().st_size)
+              if not 2e6 < p.stat().st_size < 16e6:
+                  bad.append(f"{p.name} pesa {p.stat().st_size / 1e6:.1f} MB")
+          sys.exit("\n".join(bad))
       - name: Try the installer without installing
         run: |
           $folder = Join-Path $env:RUNNER_TEMP prueba
