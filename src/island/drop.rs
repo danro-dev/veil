@@ -202,7 +202,10 @@ fn what_goes_out_comes_in() {
         }
         assert_eq!(e, DROPEFFECT_COPY);
         let files = std::mem::take(&mut inbox.borrow_mut().files);
-        assert_eq!(files, std::slice::from_ref(&path));
+        // El Explorador contesta con el nombre largo aunque se le haya dado el corto (`RUNNER~1`).
+        let real = |f: &str| std::fs::canonicalize(f).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(real(&files[0]), real(&path));
         assert!(!inbox.borrow().over);
         // Lo que salió de acá no vuelve a entrar.
         inbox.borrow_mut().own = true;
