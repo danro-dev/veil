@@ -3,6 +3,7 @@ mod backgrounds;
 mod calendar;
 mod controls;
 mod desktop;
+mod devices;
 mod flow;
 mod look;
 mod media;
@@ -26,6 +27,7 @@ use crate::{
 pub use about::Paper;
 pub use backgrounds::{Back, Wall};
 pub use desktop::Do;
+pub use devices::Do as Blue;
 use flow::Flow;
 pub use look::{dressed, Incoming};
 pub use quick::Do as Tap;
@@ -52,6 +54,10 @@ pub enum Page {
     Backgrounds,
     /// Volumen de cada aplicación.
     Mixer,
+    /// Aparatos Bluetooth.
+    Bluetooth,
+    /// Por dónde suena y por dónde se habla.
+    Output,
     /// Avisos de Windows.
     Notices,
     /// Espacios de trabajo y disposiciones.
@@ -82,7 +88,12 @@ impl Page {
     pub fn child(self) -> bool {
         matches!(
             self,
-            Self::Mixer | Self::Notices | Self::Spaces | Self::Timer
+            Self::Mixer
+                | Self::Notices
+                | Self::Spaces
+                | Self::Timer
+                | Self::Bluetooth
+                | Self::Output
         )
     }
     /// Páginas con una lista que se mueve con la rueda.
@@ -90,7 +101,13 @@ impl Page {
         self.rows()
             || matches!(
                 self,
-                Self::Network | Self::Notices | Self::Spaces | Self::Folder | Self::Welcome
+                Self::Network
+                    | Self::Notices
+                    | Self::Spaces
+                    | Self::Folder
+                    | Self::Welcome
+                    | Self::Bluetooth
+                    | Self::Output
             )
     }
     /// Páginas con campos de texto.
@@ -215,6 +232,9 @@ pub enum Action {
     Light(i32),
     Notice(crate::notices::Do),
     Space(crate::spaces::Do),
+    Blue(Blue),
+    /// Salida o micrófono, por su identificador.
+    Output(String),
     Rule(crate::rules::Do),
     /// Abre la lista de lo que se puede elegir para una parte de la regla.
     RulePick(usize, crate::rules::Part),
@@ -270,6 +290,8 @@ pub struct Panel {
     pub swatches: Vec<u32>,
     /// Configuración guardada mientras se prueba un tema con el puntero encima.
     pub saved: Option<Config>,
+    /// Cuántos iconos hay y a qué tamaño quedaron, si no entran del pedido.
+    pub squeezed: Option<(usize, i32)>,
     /// Tema señalado que todavía no se probó.
     pub wanted: Option<String>,
     pub thumbs: look::Thumbs,
@@ -329,6 +351,10 @@ pub struct Panel {
     pub quick: crate::quick::Board,
     /// Aplicaciones con sonido y su nombre.
     pub mix: Vec<(crate::mixer::Row, String)>,
+    pub blue: crate::blue::State,
+    /// El aparato que se está por olvidar, hasta que se confirme.
+    pub forget: Option<String>,
+    pub outputs: crate::output::State,
     pub notices: crate::notices::Feed,
     /// Aplicaciones de cada espacio, ya en palabras.
     pub space_apps: Vec<String>,
@@ -381,6 +407,7 @@ impl Default for Panel {
             zones: vec![],
             links: vec![],
             widget: String::new(),
+            squeezed: None,
             factory: Config::factory(),
             over: None,
             tips: vec![],
@@ -420,6 +447,9 @@ impl Default for Panel {
             held: None,
             quick: Default::default(),
             mix: vec![],
+            blue: Default::default(),
+            forget: None,
+            outputs: Default::default(),
             notices: Default::default(),
             space_apps: vec![],
             spaces: Default::default(),
@@ -560,6 +590,8 @@ impl Painter<'_> {
             Page::System | Page::Sidebar => self.controls(c),
             Page::Controls => self.quick(c),
             Page::Mixer => self.mixer(),
+            Page::Bluetooth => self.bluetooth(),
+            Page::Output => self.outputs(),
             Page::Notices => self.notices(c),
             Page::Spaces => self.spaces(c),
             Page::Folder => self.folder(),
@@ -700,25 +732,33 @@ impl Panel {
     pub fn title(&self) -> String {
         match self.page {
             Page::Folder => return self.folder.title.clone(),
-            Page::Media => "Música",
-            Page::Network => "Red e Internet",
-            Page::Settings => "Personalización",
-            Page::Backgrounds => "Fondos",
-            Page::Controls => "Controles",
-            Page::Mixer => "Mezclador",
-            Page::Notices => "Avisos",
-            Page::Spaces => "Espacios",
-            Page::Timer => "Temporizador",
-            Page::Note => "Notas",
-            Page::Tray => "Bandeja",
-            Page::Sidebar => "Accesos",
-            Page::Calendar => "Calendario",
-            Page::Welcome => "Bienvenida a VEIL",
+            Page::Media => tr!("Música"),
+            Page::Network => tr!("Red e Internet"),
+            Page::Settings => tr!("Personalización"),
+            Page::Backgrounds => tr!("Fondos"),
+            Page::Controls => tr!("Controles"),
+            Page::Mixer => tr!("Mezclador"),
+            Page::Bluetooth => "Bluetooth",
+            Page::Output => tr!("Salida y micrófono"),
+            Page::Notices => tr!("Avisos"),
+            Page::Spaces => tr!("Espacios"),
+            Page::Timer => tr!("Temporizador"),
+            Page::Note => tr!("Notas"),
+            Page::Tray => tr!("Bandeja"),
+            Page::Sidebar => tr!("Accesos"),
+            Page::Calendar => tr!("Calendario"),
+            Page::Welcome => tr!("Bienvenida a VEIL"),
             Page::News if self.welcome.note == crate::welcome::Note::Login => {
-                "¿Abrir VEIL con Windows?"
+                tr!("¿Abrir VEIL con Windows?")
             }
-            Page::News => concat!("Qué cambió en VEIL ", env!("CARGO_PKG_VERSION")),
-            _ => "Sistema",
+            Page::News => {
+                return say!(
+                    "Qué cambió en VEIL {}",
+                    "What’s new in VEIL {}",
+                    env!("CARGO_PKG_VERSION")
+                )
+            }
+            _ => tr!("Sistema"),
         }
         .into()
     }
@@ -745,9 +785,9 @@ impl Panel {
         };
         let (name, close) = if page == Page::Welcome {
             let skip = Action::Welcome(crate::welcome::Do::Skip);
-            ("Saltar la bienvenida", skip)
+            (tr!("Saltar la bienvenida"), skip)
         } else {
-            ("Cerrar", Action::Close)
+            (tr!("Cerrar"), Action::Close)
         };
         ui.icon([w - 48, 9, 32, 32], "\u{e711}", name, close, false);
         if !matches!(page, Page::Calendar | Page::Welcome) {
@@ -756,29 +796,34 @@ impl Panel {
         }
         if page == Page::Settings {
             for (i, (g, label, target)) in [
-                ("\u{eb9f}", "Fondos", Page::Backgrounds),
-                ("\u{e71d}", "Aplicaciones", Page::Apps),
-                ("\u{e737}", "Vista general", Page::Overview),
-                ("\u{e9e9}", "Controles", Page::Controls),
-                ("\u{e8b7}", "Accesos", Page::Sidebar),
-                ("\u{e770}", "Sistema", Page::System),
-                ("\u{e70e}", "Bandeja", Page::Tray),
+                ("\u{eb9f}", tr!("Fondos"), Page::Backgrounds),
+                ("\u{e71d}", tr!("Aplicaciones"), Page::Apps),
+                ("\u{e737}", tr!("Vista general"), Page::Overview),
+                ("\u{e9e9}", tr!("Controles"), Page::Controls),
+                ("\u{e8b7}", tr!("Accesos"), Page::Sidebar),
+                ("\u{e770}", tr!("Sistema"), Page::System),
+                ("\u{e70e}", tr!("Bandeja"), Page::Tray),
             ]
             .into_iter()
             .enumerate()
             {
                 let area = [w - 340 + i as i32 * 40, 9, 36, 34];
                 ui.icon(area, g, label, Action::Page(target), false);
-                ui.says(Role::Button, State::Plain, &format!("Ir a {label}"), "")
+                ui.says(
+                    Role::Button,
+                    State::Plain,
+                    &say!("Ir a {label}", "Go to {label}"),
+                    "",
+                )
             }
         } else if page == Page::Backgrounds {
             let area = [w - 100, 9, 36, 34];
             let back = Action::Page(Page::Settings);
-            ui.icon(area, "\u{e713}", "Personalización", back, false)
+            ui.icon(area, "\u{e713}", tr!("Personalización"), back, false)
         } else if page.child() {
             let area = [w - 88, 9, 36, 32];
             let back = Action::Page(Page::Controls);
-            ui.icon(area, "\u{e72b}", "Volver a Controles", back, false)
+            ui.icon(area, "\u{e72b}", tr!("Volver a Controles"), back, false)
         } else if !matches!(
             page,
             Page::Media
@@ -790,13 +835,13 @@ impl Panel {
                 | Page::News
         ) {
             let tabs = [
-                ("\u{e713}", "Ajustes", Page::Settings),
-                ("\u{e71d}", "Aplicaciones", Page::Apps),
-                ("\u{e7f4}", "Vista general", Page::Overview),
-                ("\u{e9e9}", "Controles", Page::Controls),
-                ("\u{e8b7}", "Accesos", Page::Sidebar),
-                ("\u{e770}", "Sistema", Page::System),
-                ("\u{e70e}", "Bandeja", Page::Tray),
+                ("\u{e713}", tr!("Ajustes"), Page::Settings),
+                ("\u{e71d}", tr!("Aplicaciones"), Page::Apps),
+                ("\u{e7f4}", tr!("Vista general"), Page::Overview),
+                ("\u{e9e9}", tr!("Controles"), Page::Controls),
+                ("\u{e8b7}", tr!("Accesos"), Page::Sidebar),
+                ("\u{e770}", tr!("Sistema"), Page::System),
+                ("\u{e70e}", tr!("Bandeja"), Page::Tray),
             ];
             let width = (w - 32) / tabs.len() as i32;
             for (i, (g, label, target)) in tabs.into_iter().enumerate() {
@@ -852,7 +897,9 @@ fn roomy([x, y, w, h]: Area) -> Area {
     [x, y - more / 2, w, h + more]
 }
 #[cfg(test)]
-const PAGES: [Page; 17] = [
+const PAGES: [Page; 19] = [
+    Page::Bluetooth,
+    Page::Output,
     Page::Welcome,
     Page::News,
     Page::Folder,
@@ -906,11 +953,19 @@ fn full_panel() -> Panel {
     let mut p = Panel::default();
     p.sample_pages();
     p.themes = ["noche", "papel", "neon", "lavanda", "bosque"]
-        .map(|id| (id.to_owned(), crate::themes::find(id).unwrap()))
+        .map(|id| {
+            let mut file = crate::themes::find(id).unwrap();
+            file.name = tr!(&file.name).to_owned();
+            (id.to_owned(), file)
+        })
         .into();
-    p.profiles = ["impulso", "cristal", "concentracion"]
-        .map(|id| (id.to_owned(), id.to_owned(), id == "cristal"))
-        .into();
+    p.profiles = [
+        ("impulso", "Impulso", false),
+        ("cristal", "Cristal", true),
+        ("concentracion", "Concentración", false),
+    ]
+    .map(|(id, name, own)| (id.to_owned(), tr!(name).to_owned(), own))
+    .into();
     p.apps = (0..20)
         .map(|i| {
             let name = format!("Aplicación de nombre bastante largo {i}");
@@ -928,11 +983,11 @@ fn cases(page: Page) -> usize {
         section::NAMES.len() + 11
     } else if page == Page::Controls {
         3
-    } else if matches!(page, Page::Folder | Page::Welcome) {
+    } else if matches!(page, Page::Folder | Page::Welcome | Page::Bluetooth) {
         4
     } else if matches!(
         page,
-        Page::News | Page::Notices | Page::Spaces | Page::Timer
+        Page::News | Page::Notices | Page::Spaces | Page::Timer | Page::Output
     ) {
         2
     } else {
@@ -967,6 +1022,9 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
     p.notice = Some(std::time::Instant::now());
     if page == Page::Controls {
         p.sample_controls(case, c)
+    }
+    if matches!(page, Page::Bluetooth | Page::Output) {
+        p.sample_devices(case)
     }
     let mut c = c.clone();
     c.notices.on = case > 0;
@@ -1050,6 +1108,44 @@ fn panel_bounds() {
     let ([x, y, _, _], a) = &p.hits[p.list.end - 1];
     assert_eq!(p.hit(*x, *y), Some(a.clone()));
     assert!(!matches!(p.hit(29, 99), Some(Action::Tray(..))));
+}
+/// En inglés no queda español a la vista ni se corta un texto fijo que en español entra.
+#[test]
+fn english_pages_are_whole() {
+    use crate::lang_test::{fixed, stray, CUT, SEEN};
+    crate::draw::init();
+    let c = Config::factory();
+    let t = Theme::new(&c, "");
+    let draw = |language: &str| {
+        crate::lang::set(language);
+        CUT.take();
+        SEEN.take();
+        // El nombre de una regla queda guardado en el idioma en que se creó.
+        let mut c = c.clone();
+        c.rules = crate::rules::examples();
+        let mut p = full_panel();
+        for page in PAGES {
+            p.open(page);
+            for case in 0..cases(page) {
+                check_page(&mut p, &t, &c, case, 1.)
+            }
+        }
+        (CUT.take(), SEEN.take())
+    };
+    let (cut, seen) = draw("en");
+    assert!(seen.len() > 600, "{}", seen.len());
+    let left: Vec<_> = seen.iter().filter(|s| stray(s)).collect();
+    let cut: Vec<_> = cut.iter().filter(|s| fixed(&s.0)).collect();
+    let (before, _) = draw("es");
+    let known = before
+        .iter()
+        .filter(|s| crate::lang::tr(&s.0) == s.0)
+        .count();
+    println!("en español no entran {known} de {}", before.len());
+    assert!(
+        left.is_empty() && cut.is_empty(),
+        "sin traducir {left:#?}\ncortados {cut:#?}"
+    );
 }
 /// Cada medida en sus dos extremos, con las páginas, la barra y el dock.
 #[test]

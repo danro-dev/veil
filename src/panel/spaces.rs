@@ -22,7 +22,7 @@ impl Painter<'_> {
         let tall = self.p.size().1 - HEAD - FOOT;
         if list.is_empty() {
             b.text(
-                "Un botón arma tu escritorio",
+                tr!("Un botón arma tu escritorio"),
                 [LEFT, HEAD + 8, WIDE, 28],
                 15,
                 t.fg,
@@ -30,7 +30,7 @@ impl Painter<'_> {
                 true,
             );
             b.paragraph(
-                "Acomodá tus ventanas y guardalas. Se recuerdan las aplicaciones y su lugar, no los documentos.",
+                tr!("Acomodá tus ventanas y guardalas. Se recuerdan las aplicaciones y su lugar, no los documentos."),
                 [LEFT + 20, HEAD + 38, WIDE - 40, 44],
                 2,
                 13,
@@ -51,13 +51,13 @@ impl Painter<'_> {
             b.text(&text, [LEFT + 12, y + 2, 186, 34], 14, t.fg, true, false);
             self.target(
                 name,
-                &format!("Cambiar el nombre de {}", s.name),
+                &say!("Cambiar el nombre de {}", "Rename {}", s.name),
                 Action::Write(field),
             );
             self.says(Role::Edit, State::Text(text), "", "");
             for (x, icon, verb, what) in [
-                (72, "\u{e72c}", "Guardar lo de ahora en", Do::Again(i)),
-                (36, "\u{e74d}", "Quitar", Do::Drop(i)),
+                (72, "\u{e72c}", tr!("Guardar lo de ahora en"), Do::Again(i)),
+                (36, "\u{e74d}", tr!("Quitar"), Do::Drop(i)),
             ] {
                 let area = [LEFT + WIDE - x, y + 2, 34, 34];
                 self.icon(
@@ -78,8 +78,8 @@ impl Painter<'_> {
                 false,
             );
             let known = self.p.profiles.iter().find(|p| p.0 == s.profile);
-            let look = known.map_or("Sin cambiar el perfil".into(), |p| {
-                format!("Perfil {}", p.1)
+            let look = known.map_or(tr!("Sin cambiar el perfil").into(), |p| {
+                say!("Perfil {}", "{} profile", p.1)
             });
             self.named(
                 [LEFT + 8, y + 54, 200, 32],
@@ -90,8 +90,8 @@ impl Painter<'_> {
             );
             self.named(
                 [LEFT + 216, y + 54, WIDE - 224, 32],
-                "Abrir",
-                &format!("Abrir {}", s.name),
+                tr!("Abrir"),
+                &say!("Abrir {}", "Open {}", s.name),
                 Action::Space(Do::Open(i)),
                 true,
             )
@@ -102,23 +102,23 @@ impl Painter<'_> {
         let half = (WIDE - 8) / 2;
         let left = Action::Space(if now.running { Do::Cancel } else { Do::Keep });
         let text = if now.running {
-            "Cancelar"
+            tr!("Cancelar")
         } else {
-            "Guardar como espacio"
+            tr!("Guardar como espacio")
         };
         self.button([LEFT, y, half, 38], text, left, now.running);
         let right = [LEFT + half + 8, y, half, 38];
         if now.undo {
-            self.button(right, "Deshacer", Action::Space(Do::Undo), false)
+            self.button(right, tr!("Deshacer"), Action::Space(Do::Undo), false)
         } else {
             b.rect(right[0], y, half, 38, t.inner, t.soft(0.03));
-            b.text("Deshacer", right, 14, t.muted, false, true)
+            b.text(tr!("Deshacer"), right, 14, t.muted, false, true)
         }
         y += 40;
         b.text(&now.text, [LEFT, y, WIDE, 24], 12, t.muted, false, true);
         y += 26;
         b.text(
-            "Acomodar la última ventana",
+            tr!("Acomodar la última ventana"),
             [LEFT + 4, y, WIDE, 26],
             13,
             t.accent,
@@ -128,6 +128,7 @@ impl Painter<'_> {
         y += 30;
         let mut flow = Flow::new(LEFT, y, WIDE, 8);
         for (area, (name, zones)) in flow.grid(4, 68, LAYOUTS.len()).into_iter().zip(LAYOUTS) {
+            let name = tr!(name);
             let [x, y, w, h] = area;
             for (i, zone) in zones.iter().enumerate() {
                 let at = |all: i32, part: f32| (all as f32 * part).round() as i32;
@@ -136,7 +137,7 @@ impl Painter<'_> {
                 let cell = [l, u, r - l, d - u];
                 b.rect(l + 1, u + 1, r - l - 2, d - u - 2, 4, self.surface);
                 b.outline([l + 1, u + 1, r - l - 2, d - u - 2], 4, t.soft(0.25));
-                let label = format!("{name}, zona {}", i + 1);
+                let label = say!("{name}, zona {}", "{name}, zone {}", i + 1);
                 let what = Action::Space(Do::Zone(*zone));
                 self.target(cell, &label, what.clone());
                 self.tip(cell, &label, what)

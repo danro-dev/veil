@@ -52,7 +52,7 @@ impl Reservation {
             },
             ..Default::default()
         };
-        if unsafe { SHAppBarMessage(ABM_NEW, &mut data) } == 0 {
+        if crate::paths::tame() || unsafe { SHAppBarMessage(ABM_NEW, &mut data) } == 0 {
             return None;
         }
         let mut slot = Self {

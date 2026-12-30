@@ -20,9 +20,9 @@ impl Widget for Battery {
         let Some(percent) = d.charge.percent else {
             p.note(
                 if w > 100 {
-                    "Este equipo no tiene batería"
+                    tr!("Este equipo no tiene batería")
                 } else {
-                    "Sin batería"
+                    tr!("Sin batería")
                 },
                 "\u{e83f}",
             );
@@ -51,26 +51,26 @@ impl Widget for Battery {
             let (left, wide) = (side + 24, w - side - 32);
             let state = if d.charge.plugged {
                 if percent >= 100 {
-                    "Carga completa".into()
+                    tr!("Carga completa").into()
                 } else {
-                    "Cargando".into()
+                    tr!("Cargando").into()
                 }
             } else {
                 d.charge
                     .left
                     .and_then(span)
-                    .unwrap_or_else(|| "En uso".into())
+                    .unwrap_or_else(|| tr!("En uso").into())
             };
             let size = clock::fit(b, &state, wide, 14, true);
             b.text(&state, [left, 22, wide, 22], size, t.fg, true, false);
             let note = if low {
-                "Queda poca batería"
+                tr!("Queda poca batería")
             } else if d.charge.plugged {
-                "Enchufado"
+                tr!("Enchufado")
             } else if d.charge.left.and_then(span).is_some() {
                 "restantes"
             } else {
-                "Con batería"
+                tr!("Con batería")
             };
             let size = clock::fit(b, note, wide, 12, false);
             b.text(note, [left, 44, wide, 20], size, t.muted, false, false)

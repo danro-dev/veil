@@ -456,6 +456,9 @@ pub fn launch(path: &str) {
 }
 /// Abre fuera del hilo de la interfaz: la Shell puede tardar y congelaría la animación.
 pub fn execute(path: &str, elevated: bool) {
+    if crate::paths::tame() {
+        return;
+    }
     let path = path.to_string();
     std::thread::spawn(move || unsafe {
         let ready = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
@@ -492,7 +495,7 @@ fn open(path: &str, elevated: bool) {
         if ShellExecuteExW(&mut info) == 0 && GetLastError() != ERROR_CANCELLED {
             MessageBoxW(
                 null_mut(),
-                wide("Windows no pudo abrir este elemento.").as_ptr(),
+                wide(tr!("Windows no pudo abrir este elemento.")).as_ptr(),
                 wide("VEIL").as_ptr(),
                 MB_ICONWARNING,
             );

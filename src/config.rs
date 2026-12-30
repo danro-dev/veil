@@ -10,17 +10,17 @@ fn migrate(mut data: toml::Table) -> Result<toml::Table, String> {
             data.insert("version".into(), 2.into());
         }
         Some(Some(2)) => {}
-        _ => return Err("Versión de configuración no admitida. Se admite 1 o 2.".into()),
+        _ => return Err(tr!("Versión de configuración no admitida. Se admite 1 o 2.").into()),
     }
     // Hasta la 0.10 solo había claro y oscuro.
     if let Some(dark) = data.remove("dark") {
-        let dark = dark.as_bool().ok_or("dark admite true o false")?;
+        let dark = dark.as_bool().ok_or(tr!("dark admite true o false"))?;
         let mode = if dark { "dark" } else { "light" };
         data.entry("mode").or_insert(mode.into());
     }
     if let Some(old) = data.remove("overview_hotkey") {
         if data.contains_key("hotkeys") {
-            return Err("Usá solo la tabla hotkeys".into());
+            return Err(tr!("Usá solo la tabla hotkeys").into());
         }
         let mut keys = toml::Table::new();
         keys.insert("vista.general".into(), old);
@@ -48,7 +48,7 @@ fn table(s: &str) -> Result<toml::Table, String> {
                     .filter(|&&c| c == b'\n')
                     .count()
             });
-            format!("Línea {n}: {}", e.message())
+            say!("Línea {n}: {}", "Line {n}: {}", e.message())
         })
 }
 pub fn parse(s: &str) -> Result<Config, String> {
@@ -68,8 +68,9 @@ pub fn parse(s: &str) -> Result<Config, String> {
                 }
             }
             Some(toml::Value::Float(v)) if !v.is_finite() => {
-                return Err(format!(
+                return Err(say!(
                     "Línea {}: {key} requiere un número entre {min} y {max}",
+                    "Line {}: {key} needs a number between {min} and {max}",
                     line(s, key)
                 ));
             }
@@ -81,7 +82,8 @@ pub fn parse(s: &str) -> Result<Config, String> {
         }
     }
     for (key, allowed) in [
-        ("style", &["glass", "material", "minimal"][..]),
+        ("language", &["en", "es"][..]),
+        ("style", &["glass", "material", "minimal"]),
         ("mode", &["dark", "light", "windows", "schedule"]),
         ("accent_from", &["theme", "wallpaper", "manual"]),
         ("density", &["compact", "normal", "wide"]),
@@ -111,8 +113,9 @@ pub fn parse(s: &str) -> Result<Config, String> {
     ] {
         if let Some(v) = entry(&mut data, key) {
             if !v.as_str().is_some_and(|v| allowed.contains(&v)) {
-                return Err(format!(
+                return Err(say!(
                     "Línea {}: {key} admite {}",
+                    "Line {}: {key} accepts {}",
                     line(s, key),
                     allowed.join(", ")
                 ));
@@ -127,13 +130,17 @@ pub fn parse(s: &str) -> Result<Config, String> {
             .or_else(|| msg.split("in key ").nth(1))
             .unwrap_or("")
             .trim();
-        format!("Línea {}: revisá {field}. {msg}", line(s, field))
+        say!(
+            "Línea {}: revisá {field}. {msg}",
+            "Line {}: check {field}. {msg}",
+            line(s, field)
+        )
     })?;
     config.validate()?;
     WARNING.set(if warnings.is_empty() {
         String::new()
     } else {
-        format!("Se ajustó {}", warnings.join(", "))
+        say!("Se ajustó {}", "{} was adjusted", warnings.join(", "))
     });
     Ok(config)
 }
@@ -318,7 +325,7 @@ pub fn load_file(path: &Path, upgrade: bool) -> Result<Config, String> {
 pub fn save_at(c: &Config, path: &Path) -> Result<(), String> {
     let text = toml::to_string_pretty(c).map_err(|e| e.to_string())?;
     if parse(&text)? != *c {
-        return Err("Configuración fuera de rango".into());
+        return Err(tr!("Configuración fuera de rango").into());
     }
     let copies = path.parent().unwrap().join("copias");
     if let Ok(old) = fs::read_to_string(path) {
@@ -351,7 +358,7 @@ fn recovery() {
         c
     );
     assert!(parse("version = 3").is_err());
-    assert!(parse("size = [").unwrap_err().contains("Línea"));
+    assert!(parse("size = [").unwrap_err().contains(tr!("Línea")));
     for file in fs::read_dir(dir.join("copias")).unwrap().flatten() {
         fs::remove_file(file.path()).unwrap()
     }

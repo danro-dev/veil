@@ -1,7 +1,10 @@
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
 };
 static ISOLATED: OnceLock<bool> = OnceLock::new();
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -11,8 +14,18 @@ pub fn isolate() {
 pub fn isolated() -> bool {
     ISOLATED.get() == Some(&true)
 }
+static TAME: AtomicBool = AtomicBool::new(false);
+#[cfg(debug_assertions)]
+pub fn calm() {
+    TAME.store(true, Ordering::Relaxed)
+}
+/// Nada sale de VEIL: ni programas, ni sonido, ni radios, ni energía. Lo pide la prueba al azar; en
+/// la versión que se entrega siempre es que no.
+pub fn tame() -> bool {
+    cfg!(debug_assertions) && TAME.load(Ordering::Relaxed)
+}
 pub fn root() -> &'static Path {
-    ROOT.get().expect("Carpeta de datos sin inicializar")
+    ROOT.get().expect(tr!("Carpeta de datos sin inicializar"))
 }
 pub fn config() -> PathBuf {
     root().join("config.toml")

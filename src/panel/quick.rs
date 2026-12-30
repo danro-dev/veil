@@ -77,6 +77,8 @@ impl Panel {
     pub fn settle(&mut self, c: &Config) {
         self.own_tall = match self.page {
             Page::Controls => Some(self.plan(c).tall),
+            Page::Bluetooth => Some(self.bluetooth_height()),
+            Page::Output => Some(self.outputs_height()),
             Page::Mixer => Some(HEAD + self.mix.len().clamp(1, 7) as i32 * APP + 70),
             Page::Notices => Some(self.notices_height()),
             Page::Spaces => Some(self.spaces_height()),
@@ -112,70 +114,70 @@ impl Panel {
             row
         };
         let mut rows = vec![
-            Row::title("Centro de controles"),
+            Row::title(tr!("Centro de controles")),
             Row::button(
-                "Orden de los mosaicos",
-                "Editar controles",
+                tr!("Orden de los mosaicos"),
+                tr!("Editar controles"),
                 Action::Quick(Do::Edit),
             )
-            .words("wifi bluetooth brillo volumen"),
-            Row::title("Indicador en pantalla"),
-            Row::toggle(Toggle::Osd, c).words("volumen brillo aviso píldora"),
+            .words(tr!("wifi bluetooth brillo volumen")),
+            Row::title(tr!("Indicador en pantalla")),
+            Row::toggle(Toggle::Osd, c).words(tr!("volumen brillo aviso píldora")),
             Row::toggle(Toggle::OsdAlways, c)
-                .words("mayúsculas canción teclas")
-                .unless(!o.on, "Activá el indicador"),
+                .words(tr!("mayúsculas canción teclas"))
+                .unless(!o.on, tr!("Activá el indicador")),
             Row::note(
-                "Windows sigue mostrando el suyo y no deja apagarlo. Con «siempre» vas a ver los dos.",
+                tr!("Windows sigue mostrando el suyo y no deja apagarlo. Con «siempre» vas a ver los dos."),
                 2,
             ),
             named(
-                "Lugar",
+                tr!("Lugar"),
                 set(
                     "osd.place",
                     &o.place,
-                    &[("Abajo", "bottom"), ("Arriba", "top"), ("Esquina", "corner")],
+                    &[(crate::lang::pick("Abajo", "Bottom"), "bottom"), (crate::lang::pick("Arriba", "Top"), "top"), (tr!("Esquina"), "corner")],
                 ),
             ),
             named(
-                "Estilo",
+                tr!("Estilo"),
                 set(
                     "osd.style",
                     &o.style,
-                    &[("Barra", "bar"), ("Círculo", "circle"), ("Número", "number")],
+                    &[(tr!("Barra"), "bar"), (tr!("Círculo"), "circle"), (tr!("Número"), "number")],
                 ),
             ),
             Row::knob(Knob::OsdSize),
-            Row::title("Espacios de trabajo"),
+            Row::title(tr!("Espacios de trabajo")),
             Row::button(
-                "Guardar y abrir tus ventanas",
-                "Ver espacios",
+                tr!("Guardar y abrir tus ventanas"),
+                tr!("Ver espacios"),
                 Action::Page(Page::Spaces),
             )
-            .words("mosaico disposición mitades tercios cuartos escritorio"),
-            Row::toggle(Toggle::Arrows, c).words("mosaico disposición teclas mitades"),
+            .words(tr!("mosaico disposición mitades tercios cuartos escritorio")),
+            Row::toggle(Toggle::Arrows, c).words(tr!("mosaico disposición teclas mitades")),
             Row::note(
                 if self.arrows_taken {
-                    "Otro programa ya usa alguna de esas teclas."
+                    tr!("Otro programa ya usa alguna de esas teclas.")
                 } else {
-                    "Mientras esté activo, VS Code y los editores de JetBrains no reciben esas teclas."
+                    tr!("Mientras esté activo, VS Code y los editores de JetBrains no reciben esas teclas.")
                 },
                 1,
             ),
             Row::knob(Knob::WindowGap),
-            Row::title("Avisos"),
-            Row::toggle(Toggle::Notices, c).words("notificaciones mensajes"),
+            Row::title(tr!("Avisos")),
+            Row::toggle(Toggle::Notices, c).words(tr!("notificaciones mensajes")),
             Row::toggle(Toggle::NoticeHide, c)
-                .words("privacidad notificaciones")
-                .unless(!c.notices.on, "Encendé los avisos"),
+                .words(tr!("privacidad notificaciones"))
+                .unless(!c.notices.on, tr!("Encendé los avisos")),
             Row::toggle(Toggle::NoticeCount, c)
-                .words("insignia número notificaciones")
-                .unless(!c.notices.on, "Encendé los avisos"),
+                .words(tr!("insignia número notificaciones"))
+                .unless(!c.notices.on, tr!("Encendé los avisos")),
             Row::note(
-                "Es la cantidad de avisos de Windows, no la insignia que dibuja cada aplicación.",
+                tr!("Es la cantidad de avisos de Windows, no la insignia que dibuja cada aplicación."),
                 1,
             ),
         ];
-        rows.push(Row::title("Esquinas activas"));
+        rows.push(Row::title(tr!("Esquinas activas")));
         let keys = [
             "corners.top_left",
             "corners.top_right",
@@ -183,20 +185,22 @@ impl Panel {
             "corners.bottom_right",
         ];
         for (i, (id, key)) in c.corners.all().into_iter().zip(keys).enumerate() {
-            let now = crate::catalog::find(id).map_or("Nada", |a| a.title);
+            let now = crate::catalog::find(id).map_or(tr!("Nada"), |a| a.title);
             let pick = Action::Pick(Pick::Corner(i));
             let kind = Kind::Button(now.into(), pick);
             rows.push(
-                Row::new(crate::corners::NAMES[i], key, kind)
-                    .words("esquina puntero acción vista general reposo"),
+                Row::new(tr!(crate::corners::NAMES[i]), key, kind)
+                    .words(tr!("esquina puntero acción vista general reposo")),
             )
         }
         rows.push(Row::note(
-            "Llevá el puntero a la esquina y esperá un instante. No actúa al arrastrar ni en pantalla completa.",
+            tr!("Llevá el puntero a la esquina y esperá un instante. No actúa al arrastrar ni en pantalla completa."),
             2,
         ));
-        rows.push(Row::title("Juegos y presentaciones"));
-        rows.push(Row::toggle(Toggle::Quiet, c).words("pantalla completa silencio pausa juego"));
+        rows.push(Row::title(tr!("Juegos y presentaciones")));
+        rows.push(
+            Row::toggle(Toggle::Quiet, c).words(tr!("pantalla completa silencio pausa juego")),
+        );
         let mut names: Vec<_> = c
             .quiet
             .apps
@@ -204,14 +208,14 @@ impl Panel {
             .enumerate()
             .map(|(i, key)| (self.app_name(key), Action::Unquiet(i), true))
             .collect();
-        names.push(("Agregar…".into(), Action::Pick(Pick::Quiet), false));
+        names.push((tr!("Agregar…").into(), Action::Pick(Pick::Quiet), false));
         rows.push(
-            Row::new("También con", "quiet.apps", Kind::Names(names))
-                .words("aplicación ventana juego")
-                .unless(!c.quiet.on, "Encendé la pausa"),
+            Row::new(tr!("También con"), "quiet.apps", Kind::Names(names))
+                .words(tr!("aplicación ventana juego"))
+                .unless(!c.quiet.on, tr!("Encendé la pausa")),
         );
         rows.push(Row::note(
-            "Mientras dura, VEIL no dibuja, no muestra avisos y oculta el dock y la barra. Las aplicaciones elegidas lo activan aunque estén en ventana; un clic las quita.",
+            tr!("Mientras dura, VEIL no dibuja, no muestra avisos y oculta el dock y la barra. Las aplicaciones elegidas lo activan aunque estén en ventana; un clic las quita."),
             2,
         ));
         rows.extend(self.rules_list(c));
@@ -243,7 +247,7 @@ impl Painter<'_> {
             self.button([x + 14, y + 50, 168, 34], ask.yes, yes, true);
             self.button(
                 [x + 194, y + 50, 168, 34],
-                "Cancelar",
+                tr!("Cancelar"),
                 Action::Quick(Do::No),
                 false,
             )
@@ -260,8 +264,8 @@ impl Painter<'_> {
             self.b.text(&text, area, 13, self.t.fg, false, false);
             self.named(
                 [LEFT + WIDE - 92, y + 3, 88, RULE - 12],
-                "Pausar",
-                &format!("Pausar la regla {text}"),
+                tr!("Pausar"),
+                &say!("Pausar la regla {text}", "Pause the rule {text}"),
                 Action::Rule(crate::rules::Do::Pause(i)),
                 false,
             )
@@ -290,7 +294,7 @@ impl Painter<'_> {
             let y = plan.devices + 22 * i as i32;
             self.b
                 .glyph("\u{e83f}", [LEFT, y, 36, 22], 13, self.t.muted);
-            let text = format!("{name} · {charge} %");
+            let text = say!("{name} · {charge} %", "{name} · {charge}%");
             self.b.text(
                 &text,
                 [LEFT + 38, y, WIDE - 38, 22],
@@ -304,13 +308,13 @@ impl Painter<'_> {
         let half = (WIDE - 8) / 2;
         self.button(
             [LEFT, plan.foot, half, 38],
-            "Editar controles",
+            tr!("Editar controles"),
             Action::Quick(Do::Edit),
             false,
         );
         self.button(
             [LEFT + half + 8, plan.foot, half, 38],
-            "Sistema y escritorio",
+            tr!("Sistema y escritorio"),
             Action::Page(Page::System),
             false,
         );
@@ -330,30 +334,31 @@ impl Painter<'_> {
         let q = &self.p.quick;
         let on = |v| if v { Shown::On } else { Shown::Off };
         let shown = match t {
-            Tile::Wifi => q.radios[0].shown(),
-            Tile::Bluetooth => q.radios[1].shown(),
             Tile::Dark => on(c.dark()),
             Tile::Awake => on(q.notes.contains_key(&Tile::Awake)),
             Tile::Timer => on(q.notes.contains_key(&Tile::Timer)),
             Tile::Notices => on(q.notes.contains_key(&Tile::Notices)),
-            _ => Shown::Off,
+            _ => q.shown(t).unwrap_or(Shown::Off),
         };
         let word = match (shown, t.way()) {
-            (Shown::Working, _) => "En curso…",
-            (Shown::On, _) => "Encendido",
-            (_, Way::Switch) => "Apagado",
-            (_, Way::Windows(_)) => "En Windows",
-            _ => "Abrir",
+            // No se pudo leer: el botón lleva a Windows y lo dice.
+            _ if t == Tile::Night && q.shown(t).is_none() => tr!("En Windows"),
+            (Shown::Working, _) => tr!("En curso…"),
+            (Shown::On, _) => tr!("Encendido"),
+            (_, Way::Switch) => tr!("Apagado"),
+            (_, Way::Windows(_)) => tr!("En Windows"),
+            _ => tr!("Abrir"),
         };
         let note = match t {
             Tile::Wifi if shown == Shown::On && self.p.system.net == "Wi-Fi" => {
-                Some("Conectado".into())
+                Some(tr!("Conectado").into())
             }
             Tile::Bluetooth => match q.reading.devices.as_slice() {
                 [] => None,
                 [one] => Some(one.name.clone()),
-                all => Some(format!("{} conectados", all.len())),
+                all => Some(say!("{} conectados", "{} connected", all.len())),
             },
+            Tile::Output => q.reading.output.clone(),
             _ => q.notes.get(&t).cloned(),
         };
         let note = note.filter(|_| shown != Shown::Working);
@@ -390,14 +395,11 @@ impl Painter<'_> {
             self.glow(side, r);
             self.push(
                 side,
-                &format!("Detalle de {}", t.name()),
+                &say!("Detalle de {}", "{} details", t.name()),
                 Action::Quick(Do::Detail(t)),
             );
         }
-        let arrow = match t.way() {
-            Way::Windows(_) => "\u{e8a7}",
-            _ => "\u{e76c}",
-        };
+        let arrow = if t.outside() { "\u{e8a7}" } else { "\u{e76c}" };
         let b = self.b;
         if wide {
             b.glyph(t.icon(), [x + 6, y, 38, h], 18, col);
@@ -450,13 +452,13 @@ impl Painter<'_> {
         );
         self.push(
             [x, y + 32, w, h - 32],
-            &format!("{}: flechas para mover", t.name()),
+            &say!("{}: flechas para mover", "{}: arrows to move", t.name()),
             Action::Quick(Do::Hold(t)),
         );
         let size = if wide { "\u{e73f}" } else { "\u{e740}" };
         for (dx, g, name, what) in [
-            (56, size, "Cambiar tamaño de", Do::Size(t)),
-            (28, "\u{e711}", "Quitar", Do::Remove(t)),
+            (56, size, tr!("Cambiar tamaño de"), Do::Size(t)),
+            (28, "\u{e711}", tr!("Quitar"), Do::Remove(t)),
         ] {
             let area = [x + w - dx, y, 26, 32];
             self.glow(area, self.t.inner);
@@ -469,9 +471,9 @@ impl Painter<'_> {
     fn shelf(&mut self, plan: &Plan) {
         let free = self.p.quick.draft.as_ref().map_or(vec![], |d| d.free());
         let note = if free.is_empty() {
-            "Están todos puestos. Arrastralos para ordenarlos."
+            tr!("Están todos puestos. Arrastralos para ordenarlos.")
         } else {
-            "Arrastralos para ordenarlos. Disponibles:"
+            tr!("Arrastralos para ordenarlos. Disponibles:")
         };
         self.b.text(
             note,
@@ -496,15 +498,15 @@ impl Painter<'_> {
             );
             self.target(
                 area,
-                &format!("Agregar {}", t.name()),
+                &say!("Agregar {}", "Add {}", t.name()),
                 Action::Quick(Do::Add(t)),
             )
         }
         let mut flow = Flow::new(LEFT, plan.foot, WIDE, 8);
         let steps = [
-            ("De fábrica", Do::Factory),
-            ("Cancelar", Do::Cancel),
-            ("Guardar", Do::Save),
+            (tr!("De fábrica"), Do::Factory),
+            (tr!("Cancelar"), Do::Cancel),
+            (tr!("Guardar"), Do::Save),
         ];
         for (area, (name, what)) in flow.grid(3, 38, 3).into_iter().zip(steps) {
             self.button(area, name, Action::Quick(what), what == Do::Save)
@@ -513,11 +515,15 @@ impl Painter<'_> {
     fn sliders(&mut self, mut y: i32) {
         if let Some(s) = self.p.quick.sound {
             let (icon, text) = if s.muted {
-                ("\u{e74f}", "Mudo".into())
+                ("\u{e74f}", tr!("Mudo").into())
             } else {
-                ("\u{e767}", format!("{} %", s.value))
+                ("\u{e767}", crate::lang::percent(s.value))
             };
-            let name = if s.muted { "Activar" } else { "Silenciar" };
+            let name = if s.muted {
+                tr!("Activar")
+            } else {
+                tr!("Silenciar")
+            };
             self.icon(
                 [LEFT, y + 2, 36, 36],
                 icon,
@@ -525,7 +531,7 @@ impl Painter<'_> {
                 Action::Volume(0),
                 s.muted,
             );
-            self.toggles(s.muted, "Silenciar", "");
+            self.toggles(s.muted, tr!("Silenciar"), "");
             self.bar(
                 [LEFT + 38, y, 268],
                 Slider::Volume,
@@ -538,7 +544,7 @@ impl Painter<'_> {
             self.icon(
                 [LEFT + WIDE - 32, y + 2, 32, 36],
                 "\u{e76c}",
-                "Mezclador",
+                tr!("Mezclador"),
                 more,
                 false,
             );
@@ -547,7 +553,7 @@ impl Painter<'_> {
         for (i, l) in self.p.quick.reading.lights.clone().iter().enumerate() {
             self.b
                 .glyph("\u{e706}", [LEFT, y + 2, 36, 36], 16, self.t.fg);
-            let label = format!("brillo de {}", l.name);
+            let label = say!("brillo de {}", "{} brightness", l.name);
             self.bar(
                 [LEFT + 38, y, 268],
                 Slider::Light(i),
@@ -555,7 +561,7 @@ impl Painter<'_> {
                 l.value as f32 / 100.,
                 |d| Action::Quick(Do::Light(i, 5 * d)),
             );
-            self.value(y, &format!("{} %", l.value));
+            self.value(y, &crate::lang::percent(l.value));
             y += SLIDER
         }
     }
@@ -587,13 +593,17 @@ impl Painter<'_> {
         b.rect(left + at - r, mid - r, r * 2, r * 2, r, t.fg);
         self.p.tracks.push(([left - 9, y, w + 18, SLIDER], slider));
         for (x, g, name, delta) in [
-            (x, "\u{e738}", "Bajar", -1),
-            (x + wide - 28, "\u{e710}", "Subir", 1),
+            (x, "\u{e738}", tr!("Bajar"), -1),
+            (x + wide - 28, "\u{e710}", tr!("Subir"), 1),
         ] {
             let area = [x, y + 2, 28, 36];
             self.glow(area, t.inner);
             b.glyph(g, area, 10, t.muted);
-            let text = format!("{name} {label}: {} %", (part * 100.).round());
+            let text = say!(
+                "{name} {label}: {} %",
+                "{name} {label}: {}%",
+                (part * 100.).round()
+            );
             self.push(area, &text, step(delta))
         }
     }
@@ -601,9 +611,9 @@ impl Painter<'_> {
         let Some(song) = self.p.music.select(c).cloned() else {
             self.b.text(
                 if c.privacy.music {
-                    "Sin reproducción"
+                    tr!("Sin reproducción")
                 } else {
-                    "La música está apagada en Privacidad"
+                    tr!("La música está apagada en Privacidad")
                 },
                 [LEFT, y, WIDE, 42],
                 13,
@@ -615,13 +625,13 @@ impl Painter<'_> {
         };
         let toggle = Action::Player(crate::media::Order::Toggle(song.id));
         let (icon, name) = if song.playing {
-            ("\u{e769}", "Pausar")
+            ("\u{e769}", tr!("Pausar"))
         } else {
-            ("\u{e768}", "Reproducir")
+            ("\u{e768}", tr!("Reproducir"))
         };
         self.icon([LEFT, y, 44, 42], icon, name, toggle, true);
         let title = if song.title.is_empty() {
-            "Reproductor"
+            tr!("Reproductor")
         } else {
             &song.title
         };
@@ -637,7 +647,7 @@ impl Painter<'_> {
         let foot = self.p.size().1 - 56;
         if rows.is_empty() {
             self.b.text(
-                "Ninguna aplicación tiene sonido abierto",
+                tr!("Ninguna aplicación tiene sonido abierto"),
                 [LEFT, HEAD, WIDE, APP],
                 14,
                 self.t.muted,
@@ -667,15 +677,15 @@ impl Painter<'_> {
             self.bar(
                 [LEFT + 46, y + 14, 260],
                 Slider::Mix(i),
-                &format!("volumen de {name}"),
+                &say!("volumen de {name}", "{name} volume"),
                 l.value as f32 / 100.,
                 |d| Action::Quick(Do::App(i, 2 * d)),
             );
-            self.value(y + 14, &format!("{} %", l.value));
+            self.value(y + 14, &crate::lang::percent(l.value));
             let (icon, verb) = if l.muted {
-                ("\u{e74f}", "Activar")
+                ("\u{e74f}", tr!("Activar"))
             } else {
-                ("\u{e767}", "Silenciar")
+                ("\u{e767}", tr!("Silenciar"))
             };
             self.icon(
                 [LEFT + WIDE - 34, y + 16, 34, 36],
@@ -688,8 +698,8 @@ impl Painter<'_> {
         self.end_list();
         self.button(
             [LEFT, foot, WIDE, 38],
-            "Cambiar salida en Windows  \u{2197}",
-            settings("sound"),
+            tr!("Elegir salida y micrófono"),
+            Action::Page(Page::Output),
             false,
         )
     }
@@ -740,6 +750,9 @@ impl Panel {
         self.quick.learn(Reading {
             wifi: Some(true),
             bluetooth: Some(true),
+            airplane: Some(false),
+            night: Some(true),
+            output: Some("Auriculares con un nombre bastante largo".into()),
             devices: vec![device("Auriculares"), device("Ratón")],
             lights: ["Panel", "Monitor"]
                 .map(|name| Light {
@@ -750,8 +763,8 @@ impl Panel {
                 .into(),
         });
         self.rules = vec![
-            (0, "Noche: perfil Concentración".into()),
-            (1, "Otra".into()),
+            (0, tr!("Noche tranquila: perfil Concentración").into()),
+            (1, tr!("Otra").into()),
         ];
         if case == 1 {
             self.quick

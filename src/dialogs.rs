@@ -57,50 +57,50 @@ impl Purpose {
         };
         match self {
             Self::ExportTheme => Ask {
-                title: "Exportar tema",
-                kinds: ("Tema de VEIL", "*.veiltema"),
-                name: Some("Mi tema.veiltema".into()),
+                title: tr!("Exportar tema"),
+                kinds: (tr!("Tema de VEIL"), "*.veiltema"),
+                name: Some(tr!("Mi tema.veiltema").into()),
             },
             Self::ImportTheme => Ask {
-                title: "Importar tema",
-                kinds: ("Tema de VEIL", "*.veiltema;*.toml"),
+                title: tr!("Importar tema"),
+                kinds: (tr!("Tema de VEIL"), "*.veiltema;*.toml"),
                 name: None,
             },
             Self::Icon(_) => Ask {
-                title: "Elegir icono",
-                kinds: ("Imágenes e iconos", "*.png;*.ico;*.jpg;*.jpeg;*.bmp"),
+                title: tr!("Elegir icono"),
+                kinds: (tr!("Imágenes e iconos"), "*.png;*.ico;*.jpg;*.jpeg;*.bmp"),
                 name: None,
             },
-            Self::WallFolder => folder("Agregar una carpeta de imágenes"),
-            Self::SlidesFolder => folder("Carpeta de la presentación"),
-            Self::SceneFolder => folder("Traer una escena"),
-            Self::WidgetFolder(..) => folder("Carpeta de fotos"),
-            Self::WidgetLink(_, true) => folder("Agregar una carpeta"),
-            Self::DockFolder => folder("Agregar una carpeta al dock"),
-            Self::RestFolder => folder("Imágenes para la vista de reposo"),
+            Self::WallFolder => folder(tr!("Agregar una carpeta de imágenes")),
+            Self::SlidesFolder => folder(tr!("Carpeta de la presentación")),
+            Self::SceneFolder => folder(tr!("Traer una escena")),
+            Self::WidgetFolder(..) => folder(tr!("Carpeta de fotos")),
+            Self::WidgetLink(_, true) => folder(tr!("Agregar una carpeta")),
+            Self::DockFolder => folder(tr!("Agregar una carpeta al dock")),
+            Self::RestFolder => folder(tr!("Imágenes para la vista de reposo")),
             Self::WidgetLink(_, false) => Ask {
-                title: "Agregar un acceso",
-                kinds: ("Cualquier archivo", "*.*"),
+                title: tr!("Agregar un acceso"),
+                kinds: (tr!("Cualquier archivo"), "*.*"),
                 name: None,
             },
             Self::WallImage
             | Self::RuleImage(_)
             | Self::Moment(_)
             | Self::SceneFile(_, _, false) => Ask {
-                title: "Elegir imagen",
+                title: tr!("Elegir imagen"),
                 kinds: (
-                    "Imágenes",
+                    tr!("Imágenes"),
                     "*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.webp;*.heic;*.heif;*.avif;*.tiff",
                 ),
                 name: None,
             },
             Self::SceneFile(_, _, true) => Ask {
-                title: "Elegir video",
+                title: tr!("Elegir video"),
                 kinds: ("Videos", "*.mp4;*.webm"),
                 name: None,
             },
             Self::SkipFolder => Ask {
-                title: "Carpeta que no se busca",
+                title: tr!("Carpeta que no se busca"),
                 kinds: ("", ""),
                 name: None,
             },
@@ -146,6 +146,11 @@ fn show(ask: &Ask) -> Result<PathBuf> {
 /// Abre el diálogo. La respuesta llega con un aviso `RESULT` a la ventana del dock.
 pub fn pick(purpose: Purpose, dock: isize) -> Answer {
     let (send, receive) = channel();
+    if crate::paths::tame() {
+        let _ = send.send((purpose, None));
+        events::ready(dock);
+        return receive;
+    }
     std::thread::spawn(move || {
         let path = unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);

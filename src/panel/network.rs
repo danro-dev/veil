@@ -7,7 +7,7 @@ impl Painter<'_> {
         self.icon(
             [344, 57, 36, 34],
             "\u{e72c}",
-            "Actualizar",
+            tr!("Actualizar"),
             Action::Page(Page::Network),
             true,
         );
@@ -37,11 +37,11 @@ impl Painter<'_> {
                 false,
             );
             let detail = if n.connected {
-                "Conectada"
+                tr!("Conectada")
             } else if n.saved {
-                "Conectar"
+                tr!("Conectar")
             } else {
-                "Configurar"
+                tr!("Configurar")
             };
             b.text(detail, [270, y, 110, h], 13, t.accent, true, true);
             self.target(
@@ -56,9 +56,9 @@ impl Painter<'_> {
         }
         self.end_list();
         // Mientras consulta todavía no se sabe si hay redes.
-        if self.p.networks.is_empty() && !self.p.status.starts_with("Consultando") {
+        if self.p.networks.is_empty() && !self.p.status.starts_with(tr!("Consultando")) {
             b.text(
-                "No hay redes Wi-Fi a la vista",
+                tr!("No hay redes Wi-Fi a la vista"),
                 [17, 190, 366, 34],
                 15,
                 t.fg,
@@ -67,7 +67,7 @@ impl Painter<'_> {
             );
             self.button(
                 [90, 232, 220, 38],
-                "Encender Wi-Fi en Windows",
+                tr!("Encender Wi-Fi en Windows"),
                 settings("network-wifi"),
                 true,
             )
@@ -76,7 +76,7 @@ impl Painter<'_> {
             ("Wi-Fi", "network-wifi"),
             ("VPN", "network-vpn"),
             ("Ethernet", "network-ethernet"),
-            ("Avión", "network-airplanemode"),
+            (tr!("Avión"), "network-airplanemode"),
         ]
         .into_iter()
         .enumerate()
@@ -91,20 +91,20 @@ impl Painter<'_> {
         self.icon(
             [16, 362, 35, 34],
             "\u{e76b}",
-            "Anterior",
+            tr!("Anterior"),
             Action::Scroll(-5),
             false,
         );
         self.icon(
             [348, 362, 35, 34],
             "\u{e76c}",
-            "Siguiente",
+            tr!("Siguiente"),
             Action::Scroll(5),
             false,
         );
         self.button(
             [68, 362, 264, 34],
-            "Permisos de ubicación",
+            tr!("Permisos de ubicación"),
             settings("privacy-location"),
             false,
         );

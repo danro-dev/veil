@@ -117,7 +117,7 @@ pub const LINKS: [(&str, Command); 20] = [
     ("Nuevo escritorio", Command::NewDesktop),
     ("Escritorio siguiente", Command::Next),
     ("Mostrar escritorio", Command::Desktop),
-    ("Widgets", Command::Widgets),
+    ("Widgets de Windows", Command::Widgets),
     ("Menú avanzado", Command::Advanced),
     ("Ajustes rápidos", Command::Quick),
     ("Notificaciones", Command::Notifications),
@@ -165,8 +165,8 @@ macro_rules! toggles {
             }
             pub fn label(self) -> &'static str {
                 match self {
-                    Self::Dark => "Modo oscuro",
-                    $(Self::$name => $label,)*
+                    Self::Dark => tr!("Modo oscuro"),
+                    $(Self::$name => tr!($label),)*
                 }
             }
         }
@@ -192,7 +192,7 @@ toggles! {
     Seconds "seconds" "Segundos" seconds;
     Reserve "reserve_bar" "Reservar espacio" reserve_bar;
     Displays "all_displays" "En cada pantalla" all_displays;
-    Widgets "widgets" "Acceso a Widgets" widgets;
+    Widgets "widgets" "Acceso a los widgets de Windows" widgets;
     Recent "recent_files" "Archivos recientes en los menús" recent_files;
     Accent "media_accent" "Acento según la portada" media_accent;
     Previews "live_previews" "Miniaturas en vivo" live_previews;
@@ -570,8 +570,8 @@ fn plain() -> impl Iterator<Item = Item> {
             .zip(titles)
             .map(move |((delta, id), title)| Item {
                 id,
-                title,
-                words: "medida",
+                title: tr!(title),
+                words: tr!("medida"),
                 icon: "\u{e9e9}",
                 group: Group::Apariencia,
                 action: Action::Step(k, delta),
@@ -580,28 +580,28 @@ fn plain() -> impl Iterator<Item = Item> {
     });
     let flips = FLIPS.into_iter().map(|(t, id, title, words)| Item {
         id,
-        title,
-        words,
+        title: tr!(title),
+        words: tr!(words),
         icon: "\u{e790}",
         group: Group::Apariencia,
         action: Action::Toggle(t),
         ready: |_| Ready::Yes,
     });
     let profiles = [
-        ("perfil.impulso", "Perfil Impulso", "impulso"),
-        ("perfil.cristal", "Perfil Cristal", "cristal"),
+        ("perfil.impulso", tr!("Perfil Impulso"), tr!("impulso")),
+        ("perfil.cristal", tr!("Perfil Cristal"), tr!("cristal")),
         (
             "perfil.concentracion",
-            "Perfil Concentración",
-            "concentracion",
+            tr!("Perfil Concentración"),
+            tr!("concentracion"),
         ),
-        ("perfil.tactil", "Perfil Táctil", "tactil"),
-        ("perfil.siguiente", "Pasar al perfil siguiente", ""),
+        ("perfil.tactil", tr!("Perfil Táctil"), tr!("tactil")),
+        ("perfil.siguiente", tr!("Pasar al perfil siguiente"), ""),
     ];
     let profiles = profiles.into_iter().map(|(id, title, profile)| Item {
         id,
         title,
-        words: "aspecto modo tema",
+        words: tr!("aspecto modo tema"),
         icon: "\u{e790}",
         group: Group::Apariencia,
         action: match profile {
@@ -617,7 +617,7 @@ pub fn all() -> Vec<Item> {
     let mut out = vec![
         Item {
             id: "barra.fecha",
-            title: "Mostrar fecha",
+            title: tr!("Mostrar fecha"),
             words: "reloj",
             icon: "\u{e823}",
             group: Barra,
@@ -626,7 +626,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.formato",
-            title: "Formato de 12 horas",
+            title: tr!("Formato de 12 horas"),
             words: "reloj",
             icon: "\u{e823}",
             group: Barra,
@@ -635,8 +635,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.atajos",
-            title: "Ayuda de atajos",
-            words: "teclado combinaciones",
+            title: tr!("Ayuda de atajos"),
+            words: tr!("teclado combinaciones"),
             icon: "\u{e765}",
             group: Veil,
             action: Action::Shortcuts,
@@ -644,8 +644,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.entrar",
-            title: "Entrar en la barra y el dock",
-            words: "teclado foco accesibilidad narrador",
+            title: tr!("Entrar en la barra y el dock"),
+            words: tr!("teclado foco accesibilidad narrador"),
             icon: "\u{e92e}",
             group: Veil,
             action: Action::Reach,
@@ -653,7 +653,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.ajustes",
-            title: "Ajustes de VEIL",
+            title: tr!("Ajustes de VEIL"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -662,7 +662,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.bandeja",
-            title: "Bandeja y menús de aplicaciones",
+            title: tr!("Bandeja y menús de aplicaciones"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -671,7 +671,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.calendario",
-            title: "Calendario",
+            title: tr!("Calendario"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -680,7 +680,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.escritorio",
-            title: "Sistema y escritorio",
+            title: tr!("Sistema y escritorio"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -689,7 +689,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.controles",
-            title: "Centro de controles",
+            title: tr!("Centro de controles"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -698,7 +698,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.red",
-            title: "Internet y redes Wi-Fi",
+            title: tr!("Internet y redes Wi-Fi"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -707,7 +707,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.accesos",
-            title: "Accesos rápidos",
+            title: tr!("Accesos rápidos"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -716,7 +716,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.editar",
-            title: "Editar configuración",
+            title: tr!("Editar configuración"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -725,7 +725,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.visible",
-            title: "Mostrar u ocultar barra superior",
+            title: tr!("Mostrar u ocultar barra superior"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -734,7 +734,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.agrupar",
-            title: "Agrupar o separar ventanas del dock",
+            title: tr!("Agrupar o separar ventanas del dock"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -743,7 +743,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.tactil",
-            title: "Alternar tamaño táctil del dock",
+            title: tr!("Alternar tamaño táctil del dock"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -752,7 +752,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.usb",
-            title: "Dispositivos USB",
+            title: tr!("Dispositivos USB"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -761,7 +761,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.microfono",
-            title: "Privacidad del micrófono",
+            title: tr!("Privacidad del micrófono"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -770,7 +770,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.ubicacion",
-            title: "Permisos de ubicación",
+            title: tr!("Permisos de ubicación"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -779,7 +779,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.avion",
-            title: "Modo avión",
+            title: tr!("Modo avión"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -788,7 +788,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.lapiz",
-            title: "Preferencias de lápiz",
+            title: tr!("Preferencias de lápiz"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -797,7 +797,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.notificaciones",
-            title: "No molestar y notificaciones",
+            title: tr!("No molestar y notificaciones"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -806,14 +806,14 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.reservar",
-            title: "Reservar espacio para la barra superior",
+            title: tr!("Reservar espacio para la barra superior"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
             action: Action::Toggle(Toggle::Reserve),
             ready: |c| {
                 if c.isolated {
-                    Ready::No("No disponible en la copia de prueba")
+                    Ready::No(tr!("No disponible en la copia de prueba"))
                 } else {
                     Ready::Yes
                 }
@@ -821,7 +821,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.pantallas",
-            title: "Barra superior en todas las pantallas",
+            title: tr!("Barra superior en todas las pantallas"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -830,7 +830,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.alinear",
-            title: "Cambiar alineación del dock",
+            title: tr!("Cambiar alineación del dock"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -839,7 +839,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.crecer",
-            title: "Dock · iconos más grandes",
+            title: tr!("Dock · iconos más grandes"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -848,7 +848,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.reducir",
-            title: "Dock · iconos más pequeños",
+            title: tr!("Dock · iconos más pequeños"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -857,7 +857,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.subir",
-            title: "Dock · subir",
+            title: tr!("Dock · subir"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -866,7 +866,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.bajar",
-            title: "Dock · bajar",
+            title: tr!("Dock · bajar"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -875,7 +875,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.crecer",
-            title: "Barra superior · más alta",
+            title: tr!("Barra superior · más alta"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -884,7 +884,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.reducir",
-            title: "Barra superior · más fina",
+            title: tr!("Barra superior · más fina"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -893,7 +893,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.curva",
-            title: "Barra superior · curva",
+            title: tr!("Barra superior · curva"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -902,7 +902,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.flotante",
-            title: "Barra superior · flotante",
+            title: tr!("Barra superior · flotante"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -911,7 +911,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.recta",
-            title: "Barra superior · recta",
+            title: tr!("Barra superior · recta"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -920,8 +920,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.desenfoque",
-            title: "Alternar desenfoque del fondo",
-            words: "blur vidrio cristal",
+            title: tr!("Alternar desenfoque del fondo"),
+            words: tr!("blur vidrio cristal"),
             icon: "\u{e790}",
             group: Apariencia,
             action: Action::Toggle(Toggle::Blur),
@@ -929,7 +929,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.medidas",
-            title: "Restablecer medidas originales",
+            title: tr!("Restablecer medidas originales"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -938,7 +938,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.segundos",
-            title: "Mostrar u ocultar segundos",
+            title: tr!("Mostrar u ocultar segundos"),
             words: "",
             icon: "\u{e7f4}",
             group: Barra,
@@ -947,7 +947,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.widgets",
-            title: "Mostrar u ocultar acceso a Widgets",
+            title: tr!("Mostrar u ocultar acceso a los widgets de Windows"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -956,7 +956,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.oscuro",
-            title: "Alternar modo oscuro",
+            title: tr!("Alternar modo oscuro"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -965,7 +965,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "dock.ocultar",
-            title: "Dock · ocultar cuando lo tapa una ventana",
+            title: tr!("Dock · ocultar cuando lo tapa una ventana"),
             words: "",
             icon: "\u{e8b7}",
             group: Dock,
@@ -974,7 +974,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.silenciar",
-            title: "Silenciar o activar sonido",
+            title: tr!("Silenciar o activar sonido"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -983,7 +983,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.start",
-            title: "Inicio",
+            title: tr!("Inicio"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -992,7 +992,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.search",
-            title: "Buscar en Windows",
+            title: tr!("Buscar en Windows"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1001,7 +1001,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.tasks",
-            title: "Vista de tareas",
+            title: tr!("Vista de tareas"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1010,7 +1010,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.previous",
-            title: "Escritorio anterior",
+            title: tr!("Escritorio anterior"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1019,7 +1019,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.newdesktop",
-            title: "Nuevo escritorio",
+            title: tr!("Nuevo escritorio"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1028,7 +1028,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.next",
-            title: "Escritorio siguiente",
+            title: tr!("Escritorio siguiente"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1037,7 +1037,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.desktop",
-            title: "Mostrar escritorio",
+            title: tr!("Mostrar escritorio"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1046,7 +1046,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.widgets",
-            title: "Widgets",
+            title: tr!("Widgets de Windows"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1055,7 +1055,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.advanced",
-            title: "Menú avanzado",
+            title: tr!("Menú avanzado"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1064,7 +1064,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.quick",
-            title: "Ajustes rápidos",
+            title: tr!("Ajustes rápidos"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1073,7 +1073,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.notifications",
-            title: "Notificaciones",
+            title: tr!("Notificaciones"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1082,7 +1082,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.sound",
-            title: "Mezclador y salida",
+            title: tr!("Mezclador y salida"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1091,7 +1091,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.language",
-            title: "Cambiar idioma",
+            title: tr!("Cambiar idioma"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1100,7 +1100,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.touch",
-            title: "Teclado en pantalla",
+            title: tr!("Teclado en pantalla"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1109,7 +1109,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.emoji",
-            title: "Emojis",
+            title: tr!("Emojis"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1118,8 +1118,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.fondos",
-            title: "Fondos y escenas",
-            words: "wallpaper imagen papel tapiz escritorio animado html",
+            title: tr!("Fondos y escenas"),
+            words: tr!("wallpaper imagen papel tapiz escritorio animado html"),
             icon: "\u{eb9f}",
             group: Veil,
             action: Action::Page(Page::Backgrounds),
@@ -1127,8 +1127,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "fondo.volver",
-            title: "Volver al fondo que tenía",
-            words: "restaurar imagen escritorio original",
+            title: tr!("Volver al fondo que tenía"),
+            words: tr!("restaurar imagen escritorio original"),
             icon: "\u{eb9f}",
             group: Veil,
             action: Action::Wall(Wall::Restore),
@@ -1136,8 +1136,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "escena.apagar",
-            title: "Apagar la escena",
-            words: "fondo animado html detener",
+            title: tr!("Apagar la escena"),
+            words: tr!("fondo animado html detener"),
             icon: "\u{e8b2}",
             group: Veil,
             action: Action::Wall(Wall::Off),
@@ -1145,7 +1145,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.project",
-            title: "Proyectar",
+            title: tr!("Proyectar"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1154,7 +1154,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.cast",
-            title: "Transmitir",
+            title: tr!("Transmitir"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1163,7 +1163,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.accessibility",
-            title: "Accesibilidad",
+            title: tr!("Accesibilidad"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1172,7 +1172,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.taskmanager",
-            title: "Administrador de tareas",
+            title: tr!("Administrador de tareas"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1181,7 +1181,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.taskbuttons",
-            title: "Botones de Windows",
+            title: tr!("Botones de Windows"),
             words: "",
             icon: "\u{e770}",
             group: Sistema,
@@ -1190,7 +1190,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "vista.general",
-            title: "Vista general",
+            title: tr!("Vista general"),
             words: "",
             icon: "\u{e737}",
             group: Ventana,
@@ -1199,8 +1199,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "lanzador.abrir",
-            title: "Lanzador",
-            words: "inicio aplicaciones programas menú",
+            title: tr!("Lanzador"),
+            words: tr!("inicio aplicaciones programas menú"),
             icon: "\u{e71d}",
             group: Ventana,
             action: Action::Page(Page::Launcher),
@@ -1208,8 +1208,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "portapapeles.abrir",
-            title: "Historial del portapapeles",
-            words: "copiado pegar",
+            title: tr!("Historial del portapapeles"),
+            words: tr!("copiado pegar"),
             icon: "\u{e8c8}",
             group: Ventana,
             action: Action::Page(Page::Clips),
@@ -1217,8 +1217,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "windows.clipboard",
-            title: "Portapapeles de Windows",
-            words: "copiado pegar",
+            title: tr!("Portapapeles de Windows"),
+            words: tr!("copiado pegar"),
             icon: "\u{e8c8}",
             group: Sistema,
             action: Action::System(Command::Clipboard),
@@ -1226,7 +1226,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.wall",
-            title: "Color del fondo",
+            title: tr!("Color del fondo"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -1235,7 +1235,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.clock",
-            title: "Reloj del dock",
+            title: tr!("Reloj del dock"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -1244,7 +1244,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.motion",
-            title: "Animaciones",
+            title: tr!("Animaciones"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -1253,7 +1253,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.sync",
-            title: "Anclados de Windows",
+            title: tr!("Anclados de Windows"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
@@ -1262,14 +1262,14 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.taskbar",
-            title: "Ocultar barra Windows",
+            title: tr!("Ocultar barra Windows"),
             words: "",
             icon: "\u{e713}",
             group: Veil,
             action: Action::Toggle(Toggle::Taskbar),
             ready: |c| {
                 if c.isolated {
-                    Ready::No("No disponible en la copia de prueba")
+                    Ready::No(tr!("No disponible en la copia de prueba"))
                 } else {
                     Ready::Yes
                 }
@@ -1277,7 +1277,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.separacion.aumentar",
-            title: "Aumentar separación",
+            title: tr!("Aumentar separación"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1286,7 +1286,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.separacion.reducir",
-            title: "Reducir separación",
+            title: tr!("Reducir separación"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1295,7 +1295,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.zoom.aumentar",
-            title: "Aumentar ampliación",
+            title: tr!("Aumentar ampliación"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1304,7 +1304,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.zoom.reducir",
-            title: "Reducir ampliación",
+            title: tr!("Reducir ampliación"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1313,7 +1313,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.radio.aumentar",
-            title: "Aumentar redondeo",
+            title: tr!("Aumentar redondeo"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1322,7 +1322,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.radio.reducir",
-            title: "Reducir redondeo",
+            title: tr!("Reducir redondeo"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1331,7 +1331,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.tinte.aumentar",
-            title: "Aumentar tinte",
+            title: tr!("Aumentar tinte"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1340,7 +1340,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.tinte.reducir",
-            title: "Reducir tinte",
+            title: tr!("Reducir tinte"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1349,7 +1349,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.opacidad.aumentar",
-            title: "Aumentar opacidad",
+            title: tr!("Aumentar opacidad"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1358,7 +1358,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.opacidad.reducir",
-            title: "Reducir opacidad",
+            title: tr!("Reducir opacidad"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1367,7 +1367,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.iconos.aumentar",
-            title: "Aumentar iconos de la barra",
+            title: tr!("Aumentar iconos de la barra"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1376,7 +1376,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.iconos.reducir",
-            title: "Reducir iconos de la barra",
+            title: tr!("Reducir iconos de la barra"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1385,7 +1385,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.curvatura.aumentar",
-            title: "Aumentar curva de la barra",
+            title: tr!("Aumentar curva de la barra"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1394,7 +1394,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "apariencia.curvatura.reducir",
-            title: "Reducir curva de la barra",
+            title: tr!("Reducir curva de la barra"),
             words: "",
             icon: "\u{e790}",
             group: Apariencia,
@@ -1403,7 +1403,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "musica.abrir",
-            title: "Abrir reproductor",
+            title: tr!("Abrir reproductor"),
             words: "",
             icon: "\u{e8d6}",
             group: Musica,
@@ -1412,8 +1412,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.volumen.subir",
-            title: "Subir volumen",
-            words: "audio sonido",
+            title: tr!("Subir volumen"),
+            words: tr!("audio sonido"),
             icon: "\u{e995}",
             group: Sistema,
             action: Action::Volume(2),
@@ -1421,8 +1421,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.volumen.bajar",
-            title: "Bajar volumen",
-            words: "audio sonido",
+            title: tr!("Bajar volumen"),
+            words: tr!("audio sonido"),
             icon: "\u{e993}",
             group: Sistema,
             action: Action::Volume(-2),
@@ -1430,8 +1430,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.brillo.subir",
-            title: "Subir brillo",
-            words: "pantalla luz",
+            title: tr!("Subir brillo"),
+            words: tr!("pantalla luz"),
             icon: "\u{e706}",
             group: Sistema,
             action: Action::Light(5),
@@ -1439,8 +1439,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "sistema.brillo.bajar",
-            title: "Bajar brillo",
-            words: "pantalla luz",
+            title: tr!("Bajar brillo"),
+            words: tr!("pantalla luz"),
             icon: "\u{ec8a}",
             group: Sistema,
             action: Action::Light(-5),
@@ -1448,8 +1448,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "mezclador.abrir",
-            title: "Mezclador de volumen",
-            words: "audio sonido aplicaciones",
+            title: tr!("Mezclador de volumen"),
+            words: tr!("audio sonido aplicaciones"),
             icon: "\u{e9e9}",
             group: Sistema,
             action: Action::Page(Page::Mixer),
@@ -1457,8 +1457,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "avisos.abrir",
-            title: "Avisos",
-            words: "notificaciones mensajes",
+            title: tr!("Avisos"),
+            words: tr!("notificaciones mensajes"),
             icon: "\u{e91c}",
             group: Sistema,
             action: Action::Page(Page::Notices),
@@ -1466,8 +1466,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "espacios.abrir",
-            title: "Espacios de trabajo",
-            words: "ventanas mosaico disposición mitades tercios cuartos",
+            title: tr!("Espacios de trabajo"),
+            words: tr!("ventanas mosaico disposición mitades tercios cuartos"),
             icon: "\u{e737}",
             group: Ventana,
             action: Action::Page(Page::Spaces),
@@ -1475,8 +1475,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "espacios.guardar",
-            title: "Guardar las ventanas como espacio",
-            words: "escritorio trabajo",
+            title: tr!("Guardar las ventanas como espacio"),
+            words: tr!("escritorio trabajo"),
             icon: "\u{e74e}",
             group: Ventana,
             action: Action::Space(crate::spaces::Do::Keep),
@@ -1484,8 +1484,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "espacios.deshacer",
-            title: "Devolver las ventanas a su lugar",
-            words: "deshacer espacio",
+            title: tr!("Devolver las ventanas a su lugar"),
+            words: tr!("deshacer espacio"),
             icon: "\u{e7a7}",
             group: Ventana,
             action: Action::Space(crate::spaces::Do::Undo),
@@ -1493,8 +1493,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "controles.editar",
-            title: "Editar controles",
-            words: "mosaicos wifi bluetooth orden",
+            title: tr!("Editar controles"),
+            words: tr!("mosaicos wifi bluetooth orden"),
             icon: "\u{e70f}",
             group: Sistema,
             action: Action::Quick(crate::panel::Tap::Edit),
@@ -1502,8 +1502,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "barra.editar",
-            title: "Editar barra",
-            words: "módulos orden mover",
+            title: tr!("Editar barra"),
+            words: tr!("módulos orden mover"),
             icon: "\u{e70f}",
             group: Barra,
             action: Action::EditBar,
@@ -1511,8 +1511,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "escritorio.editar",
-            title: "Editar escritorio",
-            words: "widgets mover agregar tamaño",
+            title: tr!("Mover y ordenar los widgets"),
+            words: tr!("editar escritorio agregar tamaño"),
             icon: "\u{e70f}",
             group: Veil,
             action: Action::Desk(Do::Edit(None)),
@@ -1520,8 +1520,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "reposo.abrir",
-            title: "Vista de reposo",
-            words: "descanso pantalla completa reloj bloqueo",
+            title: tr!("Vista de reposo"),
+            words: tr!("descanso pantalla completa reloj bloqueo"),
             icon: "\u{e708}",
             group: Veil,
             action: Action::Desk(Do::Rest),
@@ -1529,8 +1529,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.deshacer",
-            title: "Deshacer el último cambio",
-            words: "volver atrás",
+            title: tr!("Deshacer el último cambio"),
+            words: tr!("volver atrás"),
             icon: "\u{e7a7}",
             group: Veil,
             action: Action::Undo,
@@ -1538,8 +1538,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "veil.menus",
-            title: "Personalizar menús",
-            words: "clic derecho densidad",
+            title: tr!("Personalizar menús"),
+            words: tr!("clic derecho densidad"),
             icon: "\u{e700}",
             group: Veil,
             action: Action::Settings(section::MENUS),
@@ -1547,7 +1547,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "menus.recientes",
-            title: "Archivos recientes en los menús",
+            title: tr!("Archivos recientes en los menús"),
             words: "documentos",
             icon: "\u{e823}",
             group: Dock,
@@ -1556,7 +1556,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "menus.iconos",
-            title: "Iconos en los menús",
+            title: tr!("Iconos en los menús"),
             words: "",
             icon: "\u{e700}",
             group: Apariencia,
@@ -1565,7 +1565,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "menus.atajos",
-            title: "Atajos en los menús",
+            title: tr!("Atajos en los menús"),
             words: "teclado",
             icon: "\u{e765}",
             group: Apariencia,
@@ -1574,8 +1574,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "musica.acento",
-            title: "Acento según la portada",
-            words: "carátula color",
+            title: tr!("Acento según la portada"),
+            words: tr!("carátula color"),
             icon: "\u{e790}",
             group: Musica,
             action: Action::Toggle(Toggle::Accent),
@@ -1583,8 +1583,8 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "vista.miniaturas",
-            title: "Miniaturas en vivo",
-            words: "ventanas vista previa",
+            title: tr!("Miniaturas en vivo"),
+            words: tr!("ventanas vista previa"),
             icon: "\u{e737}",
             group: Ventana,
             action: Action::Toggle(Toggle::Previews),
@@ -1592,7 +1592,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "musica.pausa.aumentar",
-            title: "Aumentar minutos en pausa",
+            title: tr!("Aumentar minutos en pausa"),
             words: "",
             icon: "\u{e8d6}",
             group: Musica,
@@ -1601,7 +1601,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "musica.pausa.reducir",
-            title: "Reducir minutos en pausa",
+            title: tr!("Reducir minutos en pausa"),
             words: "",
             icon: "\u{e8d6}",
             group: Musica,
@@ -1610,7 +1610,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "musica.titulo.aumentar",
-            title: "Aumentar largo del título",
+            title: tr!("Aumentar largo del título"),
             words: "",
             icon: "\u{e8d6}",
             group: Musica,
@@ -1619,7 +1619,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "musica.titulo.reducir",
-            title: "Reducir largo del título",
+            title: tr!("Reducir largo del título"),
             words: "",
             icon: "\u{e8d6}",
             group: Musica,
@@ -1628,7 +1628,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "menus.espera.aumentar",
-            title: "Aumentar espera del submenú",
+            title: tr!("Aumentar espera del submenú"),
             words: "",
             icon: "\u{e700}",
             group: Apariencia,
@@ -1637,7 +1637,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "menus.espera.reducir",
-            title: "Reducir espera del submenú",
+            title: tr!("Reducir espera del submenú"),
             words: "",
             icon: "\u{e700}",
             group: Apariencia,
@@ -1646,7 +1646,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "menus.radio.aumentar",
-            title: "Aumentar redondeo del menú",
+            title: tr!("Aumentar redondeo del menú"),
             words: "",
             icon: "\u{e700}",
             group: Apariencia,
@@ -1655,7 +1655,7 @@ pub fn all() -> Vec<Item> {
         },
         Item {
             id: "menus.radio.reducir",
-            title: "Reducir redondeo del menú",
+            title: tr!("Reducir redondeo del menú"),
             words: "",
             icon: "\u{e700}",
             group: Apariencia,
@@ -1673,8 +1673,8 @@ fn short() -> Vec<Item> {
     use crate::{extras, short::Do};
     let own = |id, title, words, icon, action| Item {
         id,
-        title,
-        words,
+        title: tr!(title),
+        words: tr!(words),
         icon,
         group: Group::Sistema,
         action,
@@ -1685,78 +1685,78 @@ fn short() -> Vec<Item> {
     vec![
         own(
             "despierto.activar",
-            "Mantener despierto",
-            "pantalla suspender cafeína",
+            tr!("Mantener despierto"),
+            tr!("pantalla suspender cafeína"),
             "\u{ec32}",
             run(Do::Awake(None)),
         ),
         own(
             "despierto.hora",
-            "Mantener despierto una hora",
-            "pantalla suspender cafeína",
+            tr!("Mantener despierto una hora"),
+            tr!("pantalla suspender cafeína"),
             "\u{ec32}",
             run(Do::Awake(Some(60))),
         ),
         own(
             "despierto.apagar",
-            "Dejar que el equipo se suspenda",
-            "despierto pantalla cafeína",
+            tr!("Dejar que el equipo se suspenda"),
+            tr!("despierto pantalla cafeína"),
             "\u{ec32}",
             run(Do::Sleep),
         ),
         own(
             "temporizador.abrir",
-            "Temporizador",
-            "cuenta atrás minutos alarma",
+            tr!("Temporizador"),
+            tr!("cuenta atrás minutos alarma"),
             "\u{e916}",
             Action::Page(Page::Timer),
         ),
         own(
             "temporizador.pomodoro",
-            "Empezar un pomodoro",
-            "trabajo descanso concentración",
+            tr!("Empezar un pomodoro"),
+            tr!("trabajo descanso concentración"),
             "\u{e916}",
             run(Do::Pomodoro),
         ),
         own(
             "cuentagotas.abrir",
-            "Cuentagotas",
-            "color hexadecimal lupa píxel",
+            tr!("Cuentagotas"),
+            tr!("color hexadecimal lupa píxel"),
             "\u{ef3c}",
             run(Do::Dropper),
         ),
         own(
             "notas.abrir",
-            "Nota rápida",
-            "escribir texto apunte",
+            tr!("Nota rápida"),
+            tr!("escribir texto apunte"),
             "\u{e70b}",
             run(Do::Note),
         ),
         own(
             "notas.nueva",
-            "Nota nueva",
-            "escribir texto apunte",
+            tr!("Nota nueva"),
+            tr!("escribir texto apunte"),
             "\u{e70b}",
             run(Do::NewNote),
         ),
         own(
             "carpeta.descargas",
-            "Ver Descargas",
-            "archivos carpeta bajados",
+            tr!("Ver Descargas"),
+            tr!("archivos carpeta bajados"),
             "\u{e896}",
             open(extras::DOWNLOADS),
         ),
         own(
             "papelera.abrir",
-            "Abrir la Papelera",
-            "borrados reciclaje",
+            tr!("Abrir la Papelera"),
+            tr!("borrados reciclaje"),
             "\u{e74d}",
             open(extras::BIN),
         ),
         own(
             "buscar.comandos",
-            "Buscar en los menús de VEIL",
-            "comandos acciones ajustes",
+            tr!("Buscar en los menús de VEIL"),
+            tr!("comandos acciones ajustes"),
             "\u{e721}",
             run(Do::Commands),
         ),
@@ -1775,8 +1775,8 @@ fn spaces() -> Vec<Item> {
         ($($n:literal $id:literal $title:literal;)*) => {
             vec![$(Item {
                 id: $id,
-                title: $title,
-                words: "ventanas escritorio trabajo",
+                title: tr!($title),
+                words: tr!("ventanas escritorio trabajo"),
                 icon: "\u{e737}",
                 group: Group::Ventana,
                 action: Action::Space(crate::spaces::Do::Open($n)),

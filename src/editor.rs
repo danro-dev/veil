@@ -113,7 +113,7 @@ fn slot(zones: &[Vec<i32>; 3], at: &[Vec<i32>; 3], width: i32, x: i32) -> (usize
 }
 impl Editor {
     fn new(d: &Display, key: String, lists: Lists) -> Self {
-        let hwnd = crate::window("VEIL · Editar barra", true, true);
+        let hwnd = crate::window(tr!("VEIL · Editar barra"), true, true);
         uia::own(hwnd as isize);
         let mut e = Self {
             monitor: d.id,
@@ -363,9 +363,16 @@ impl Editor {
         b.clear();
         b.rect(0, 0, W, h, t.radius, t.panel);
         b.frame([0, 0, W, h], t.radius, t, 1.);
-        b.text("Editar barra", [20, 12, 300, 32], 17, t.fg, true, false);
         b.text(
-            "Arrastrá los módulos en la barra. Los que sueltes afuera quedan acá.",
+            tr!("Editar barra"),
+            [20, 12, 300, 32],
+            17,
+            t.fg,
+            true,
+            false,
+        );
+        b.text(
+            tr!("Arrastrá los módulos en la barra. Los que sueltes afuera quedan acá."),
             [20, 44, W - 40, 28],
             13,
             t.muted,
@@ -385,9 +392,9 @@ impl Editor {
             self.targets.push((area, Focus::Free(m)))
         }
         for (x, w, name, step) in [
-            (18, 126, "De fábrica", Step::Factory),
-            (282, 126, "Cancelar", Step::Cancel),
-            (414, 126, "Guardar", Step::Save),
+            (18, 126, tr!("De fábrica"), Step::Factory),
+            (282, 126, tr!("Cancelar"), Step::Cancel),
+            (414, 126, tr!("Guardar"), Step::Save),
         ] {
             let area = [x, h - 54, w, 38];
             let on = step == Step::Save;
@@ -419,7 +426,7 @@ impl Editor {
     }
     /// Módulos puestos, disponibles y botones, en el orden en que los recorre Tab.
     fn surface(&self, m: &Metrics, at: POINT) -> Surface {
-        let mut s = Surface::new("Editar barra");
+        let mut s = Surface::new(tr!("Editar barra"));
         let px = |v: i32| (v as f32 * self.scale).round() as i32;
         for (i, stop) in self.stops().into_iter().enumerate() {
             let spot = self.targets.iter().find(|t| t.1 == stop);
@@ -432,19 +439,31 @@ impl Editor {
                     };
                     let chip = &self.zones[z][n];
                     let name = Module::find(&chip.id).map_or("", |m| m.name());
-                    let zone = ["a la izquierda", "en el centro", "a la derecha"][z];
-                    let name = format!("{name}, {zone}, {} de {}", n + 1, self.zones[z].len());
+                    let zone = [
+                        tr!("a la izquierda"),
+                        tr!("en el centro"),
+                        tr!("a la derecha"),
+                    ][z];
+                    let name = say!(
+                        "{name}, {zone}, {} de {}",
+                        "{name}, {zone}, {} of {}",
+                        n + 1,
+                        self.zones[z].len()
+                    );
                     let area = [at.x + chip.x as i32, at.y, chip.w as i32, m.reserve()];
                     let mut n = Node::new(uia::Kind::Item, name, area, i);
-                    n.help = "Alt y flechas lo mueven. Suprimir lo quita".into();
+                    n.help = tr!("Alt y flechas lo mueven. Suprimir lo quita").into();
                     n.focus = self.focus == Some(stop);
                     s.add(("puesto", serial), n);
                     continue;
                 }
-                Focus::Free(m) => (format!("Agregar {}", m.name()), "Espacio lo agrega"),
-                Focus::Button(Step::Factory) => ("De fábrica".into(), ""),
-                Focus::Button(Step::Cancel) => ("Cancelar".into(), ""),
-                Focus::Button(Step::Save) => ("Guardar".into(), ""),
+                Focus::Free(m) => (
+                    say!("Agregar {}", "Add {}", m.name()),
+                    tr!("Espacio lo agrega"),
+                ),
+                Focus::Button(Step::Factory) => (tr!("De fábrica").into(), ""),
+                Focus::Button(Step::Cancel) => (tr!("Cancelar").into(), ""),
+                Focus::Button(Step::Save) => (tr!("Guardar").into(), ""),
             };
             let mut n = Node::new(uia::Kind::Button, name, area.unwrap_or_default(), i);
             n.help = help.into();

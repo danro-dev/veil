@@ -79,10 +79,10 @@ pub fn groups(list: &[Notice]) -> Vec<(&str, Vec<&Notice>)> {
 }
 pub fn ago(seconds: i64) -> String {
     match seconds {
-        ..60 => "ahora".into(),
-        60..3600 => format!("hace {} min", seconds / 60),
-        3600..86400 => format!("hace {} h", seconds / 3600),
-        _ => format!("hace {} d", seconds / 86400),
+        ..60 => crate::lang::pick("ahora", "now").into(),
+        60..3600 => say!("hace {} min", "{} min ago", seconds / 60),
+        3600..86400 => say!("hace {} h", "{} h ago", seconds / 3600),
+        _ => say!("hace {} d", "{} d ago", seconds / 86400),
     }
 }
 /// Si un aviso es de esta aplicación. Un programa clásico no publica el mismo identificador que
@@ -210,6 +210,9 @@ mod live {
         })
     }
     pub fn remove(ids: &[u32]) {
+        if crate::paths::tame() {
+            return;
+        }
         if let Ok(l) = UserNotificationListener::Current() {
             for id in ids {
                 let _ = l.RemoveNotification(*id);
@@ -275,8 +278,8 @@ impl Ui {
         }
         let text = match list.len() {
             0 => None,
-            1 => Some("1 aviso".to_owned()),
-            n => Some(format!("{n} avisos")),
+            1 => Some(tr!("1 aviso").to_owned()),
+            n => Some(say!("{n} avisos", "{n} notifications")),
         };
         let tile = crate::quick::Tile::Notices;
         match text {
@@ -344,17 +347,23 @@ pub fn sample() -> Feed {
         list: vec![
             one(
                 1,
-                "Correo",
-                "Reunión del jueves",
-                "¿Te queda bien a las diez? Si no, la pasamos para la tarde sin problema.",
+                tr!("Correo"),
+                tr!("Reunión del jueves"),
+                tr!("¿Te queda bien a las diez? Si no, la pasamos para la tarde sin problema."),
                 40,
             ),
-            one(3, "Calendario", "Dentista", "Hoy, 16:30", 1500),
+            one(
+                3,
+                tr!("Calendario"),
+                tr!("Dentista"),
+                tr!("Hoy, 16:30"),
+                1500,
+            ),
             one(
                 2,
-                "Correo",
-                "Factura de diciembre",
-                "Ya está lista para descargar.",
+                tr!("Correo"),
+                tr!("Factura de diciembre"),
+                tr!("Ya está lista para descargar."),
                 7300,
             ),
         ],
@@ -370,9 +379,9 @@ fn grouped_by_the_newest() {
     for (seconds, text) in [
         (-5, "ahora"),
         (59, "ahora"),
-        (61, "hace 1 min"),
-        (7200, "hace 2 h"),
-        (200_000, "hace 2 d"),
+        (61, tr!("hace 1 min")),
+        (7200, tr!("hace 2 h")),
+        (200_000, tr!("hace 2 d")),
     ] {
         assert_eq!(ago(seconds), text)
     }
@@ -387,7 +396,7 @@ fn matches_the_icon() {
         windows: vec![],
         pinned: true,
     };
-    assert!(belongs(n, &entry("correo", "Otro nombre")));
+    assert!(belongs(n, &entry("correo", tr!("Otro nombre"))));
     assert!(belongs(n, &entry(r"c:\correo.exe", "CORREO")));
-    assert!(!belongs(n, &entry("calendario", "Calendario")));
+    assert!(!belongs(n, &entry("calendario", tr!("Calendario"))));
 }

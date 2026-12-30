@@ -10,7 +10,9 @@ call "%~dp0build.cmd" build --release --locked %* || goto error
 if not exist "%OUT%\partes" mkdir "%OUT%\partes"
 copy /y "%CARGO_TARGET_DIR%\release\veil.exe" "%OUT%\partes\" >nul || goto error
 copy /y "%CARGO_TARGET_DIR%\release\veil-scene.exe" "%OUT%\partes\" >nul || goto error
+copy /y "Restore taskbar.cmd" "%OUT%\partes\" >nul || goto error
 copy /y "Restaurar barra.cmd" "%OUT%\partes\" >nul || goto error
+copy /y "docs\HELP.md" "%OUT%\partes\Help.md" >nul || goto error
 copy /y "docs\AYUDA.md" "%OUT%\partes\Ayuda.md" >nul || goto error
 rem El instalador lleva adentro lo que se acaba de copiar.
 call "%~dp0build.cmd" build --release --locked --features instalador --bin veil-instalar %* || goto error

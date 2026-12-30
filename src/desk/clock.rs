@@ -16,61 +16,82 @@ pub fn options() -> Vec<Opt> {
     vec![
         choice(
             "design",
-            "Diseño",
+            tr!("Diseño"),
             &[
-                ("digits", "Cifras"),
-                ("hands", "Agujas"),
-                ("stack", "Apilado"),
-                ("words", "Palabras"),
+                ("digits", tr!("Cifras")),
+                ("hands", tr!("Agujas")),
+                ("stack", tr!("Apilado")),
+                ("words", tr!("Palabras")),
             ],
         ),
-        toggle("date", "Mostrar la fecha", true),
-        toggle("seconds", "Mostrar los segundos", false),
-        option("zone", "Otra zona horaria", "zone", "".into()),
+        toggle("date", tr!("Mostrar la fecha"), true),
+        toggle("seconds", tr!("Mostrar los segundos"), false),
+        option("zone", tr!("Otra zona horaria"), "zone", "".into()),
     ]
 }
-/// Hora en palabras, como se dice: «las diez y cuarto».
+/// Hora en palabras, como se dice: «las diez y cuarto», «quarter past ten».
 pub fn words(h: u16, m: u16) -> String {
-    const HOURS: [&str; 12] = [
-        "las doce",
-        "la una",
-        "las dos",
-        "las tres",
-        "las cuatro",
-        "las cinco",
-        "las seis",
-        "las siete",
-        "las ocho",
-        "las nueve",
-        "las diez",
-        "las once",
+    const HOURS: [[&str; 2]; 12] = [
+        ["las doce", "twelve"],
+        ["la una", "one"],
+        ["las dos", "two"],
+        ["las tres", "three"],
+        ["las cuatro", "four"],
+        ["las cinco", "five"],
+        ["las seis", "six"],
+        ["las siete", "seven"],
+        ["las ocho", "eight"],
+        ["las nueve", "nine"],
+        ["las diez", "ten"],
+        ["las once", "eleven"],
     ];
+    let spanish = crate::lang::spanish();
     // Al múltiplo de cinco más cercano: nadie dice «y diecisiete».
     let five = (h * 60 + m + 2) / 5 * 5;
     let (h, m) = (five / 60, five % 60);
     let past = m <= 30;
-    let base = HOURS[usize::from((h + u16::from(!past)) % 12)];
+    let base = HOURS[usize::from((h + u16::from(!past)) % 12)][usize::from(!spanish)];
     let rest = match if past { m } else { 60 - m } {
-        0 => return format!("{base} en punto"),
-        5 => "cinco",
-        10 => "diez",
-        15 => "cuarto",
-        20 => "veinte",
-        25 => "veinticinco",
-        _ => "media",
+        0 if spanish => return format!("{base} en punto"),
+        0 => return format!("{base} o’clock"),
+        5 => ["cinco", "five"],
+        10 => ["diez", "ten"],
+        15 => ["cuarto", "quarter"],
+        20 => ["veinte", "twenty"],
+        25 => ["veinticinco", "twenty-five"],
+        _ => ["media", "half"],
     };
-    format!("{base} {} {rest}", if past { "y" } else { "menos" })
+    if spanish {
+        format!("{base} {} {}", if past { "y" } else { "menos" }, rest[0])
+    } else {
+        format!("{} {} {base}", rest[1], if past { "past" } else { "to" })
+    }
 }
-pub fn long_date(d: &SYSTEMTIME) -> String {
-    let day = DAYS[usize::from(d.wDayOfWeek) % 7];
-    let month = MONTHS[usize::from(d.wMonth).clamp(1, 12) - 1].to_lowercase();
-    format!("{day} {} de {month}", d.wDay)
-}
-pub fn short_date(d: &SYSTEMTIME) -> String {
-    let short = |s: &str| s.chars().take(3).collect::<String>().to_lowercase();
+/// Nombre del día y del mes, en el idioma de VEIL.
+fn names(d: &SYSTEMTIME) -> (&'static str, &'static str) {
     let day = DAYS[usize::from(d.wDayOfWeek) % 7];
     let month = MONTHS[usize::from(d.wMonth).clamp(1, 12) - 1];
-    format!("{} {} {}", short(day), d.wDay, short(month))
+    (tr!(day), tr!(month))
+}
+/// «Martes 29 de diciembre», «Tuesday, December 29».
+pub fn long_date(d: &SYSTEMTIME) -> String {
+    let (day, month) = names(d);
+    if crate::lang::spanish() {
+        format!("{day} {} de {}", d.wDay, month.to_lowercase())
+    } else {
+        format!("{day}, {month} {}", d.wDay)
+    }
+}
+/// «mar 29 dic», «Tue, Dec 29».
+pub fn short_date(d: &SYSTEMTIME) -> String {
+    let short = |s: &str| s.chars().take(3).collect::<String>();
+    let (day, month) = names(d);
+    let (day, month) = (short(day), short(month));
+    if crate::lang::spanish() {
+        format!("{day} {} {month}", d.wDay).to_lowercase()
+    } else {
+        format!("{day}, {month} {}", d.wDay)
+    }
 }
 /// Tamaño de letra más grande con el que un texto entra en un ancho.
 pub fn fit(b: &Canvas, text: &str, wide: i32, most: i32, bold: bool) -> i32 {

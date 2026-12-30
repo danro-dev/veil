@@ -33,7 +33,7 @@ fn client() -> Result<Client, u32> {
 }
 pub type Networks = Result<Vec<Network>, u32>;
 pub fn example() -> Vec<Network> {
-    ["Wi-Fi de casa", "Estudio", "Invitados"]
+    [tr!("Wi-Fi de casa"), tr!("Estudio"), tr!("Invitados")]
         .into_iter()
         .enumerate()
         .map(|(i, name)| Network {
@@ -96,7 +96,7 @@ pub fn list() -> Networks {
     Ok(rows)
 }
 pub fn connect(n: &Network) -> Result<(), u32> {
-    if !n.saved || n.connected {
+    if !n.saved || n.connected || crate::paths::tame() {
         return Err(87);
     }
     let h = client()?;

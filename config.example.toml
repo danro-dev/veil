@@ -1,5 +1,7 @@
-# Se copia a config.toml al iniciar por primera vez.
+# Copied to config.toml the first time VEIL starts.
 version = 2
+# Interface language: "en" (English) or "es" (español).
+language = "en"
 size = 39
 gap = 8
 margin = 10
@@ -81,7 +83,7 @@ second_zone = ""
 [hotkeys]
 "vista.general" = "Ctrl+Alt+O"
 "veil.atajos" = "Ctrl+Alt+/"
-# Recorrer la barra y el dock con el teclado. Vacío lo quita.
+# Move through the bar and the dock with the keyboard. Empty removes it.
 "veil.entrar" = "Ctrl+Alt+F6"
 
 [menus]
@@ -178,16 +180,16 @@ bottom_right = ""
 on = true
 apps = []
 
-# Los espacios y las reglas se arman desde Personalización → Controles.
+# Spaces and rules are set up from Personalization → Controls.
 # [[spaces]]
-# name = "Trabajo"
+# name = "Work"
 # profile = ""
 # [[spaces.windows]]
 # app = "C:\\Windows\\notepad.exe"
 # screen = ""
 # area = [0.0, 0.0, 0.6, 1.0]
 
-# Un widget por tabla. Se agregan desde Personalización → Escritorio.
+# One widget per table. Add them from Personalization → Widgets.
 # [[desk]]
 # id = "reloj"
 # kind = "clock"

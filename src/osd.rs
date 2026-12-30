@@ -81,8 +81,8 @@ impl Show {
     }
     fn words(&self) -> (String, String) {
         match self {
-            Self::Caps(true) => ("Mayúsculas activadas".into(), String::new()),
-            Self::Caps(false) => ("Mayúsculas desactivadas".into(), String::new()),
+            Self::Caps(true) => (tr!("Mayúsculas activadas").into(), String::new()),
+            Self::Caps(false) => (tr!("Mayúsculas desactivadas").into(), String::new()),
             Self::Song(s) => (s.title.clone(), s.artist.clone()),
             Self::Said(_, text, _) => (text.clone(), String::new()),
             _ => Default::default(),
@@ -168,7 +168,7 @@ pub struct Pill {
 impl Pill {
     pub fn new() -> Self {
         Self {
-            hwnd: overlay("VEIL · Indicador"),
+            hwnd: overlay(tr!("VEIL · Indicador")),
             canvas: Canvas::new(1, 1),
             at: [0; 2],
             what: None,
@@ -261,7 +261,7 @@ impl Ui {
     }
     pub fn preview_osd(&mut self) {
         let mut song = media::sample();
-        song.title = "Una canción de prueba".into();
+        song.title = tr!("Una canción de prueba").into();
         let sound = |value, muted| Show::Volume(Sound { value, muted });
         for (name, style, what) in [
             ("barra", "bar", sound(64, false)),
@@ -273,7 +273,7 @@ impl Ui {
             (
                 "color",
                 "bar",
-                Show::Said("", "Copiado #8fd6a8".into(), Some(0xff8f_d6a8)),
+                Show::Said("", tr!("Copiado #8fd6a8").into(), Some(0xff8f_d6a8)),
             ),
         ] {
             let size = what.size(style, &self.canvas);

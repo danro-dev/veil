@@ -3,6 +3,7 @@
 use crate::{
     events,
     light::{Light, Lights},
+    night, output,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -49,27 +50,9 @@ const TABLE: [(Tile, &str, &str, &str, Way); 14] = [
     (Timer, "temporizador", "Temporizador", "\u{e916}", Way::Page),
     (Mixer, "mezclador", "Mezclador", "\u{e9e9}", Way::Page),
     (Spaces, "espacios", "Espacios", "\u{e737}", Way::Page),
-    (
-        Airplane,
-        "avion",
-        "Modo avión",
-        "\u{e709}",
-        Way::Windows("network-airplanemode"),
-    ),
-    (
-        Night,
-        "nocturna",
-        "Luz nocturna",
-        "\u{f08c}",
-        Way::Windows("nightlight"),
-    ),
-    (
-        Output,
-        "salida",
-        "Salida de audio",
-        "\u{e7f5}",
-        Way::Windows("sound"),
-    ),
+    (Airplane, "avion", "Modo avión", "\u{e709}", Way::Switch),
+    (Night, "nocturna", "Luz nocturna", "\u{f08c}", Way::Switch),
+    (Output, "salida", "Salida de audio", "\u{e7f5}", Way::Page),
     (
         Cast,
         "transmitir",
@@ -92,6 +75,14 @@ const TABLE: [(Tile, &str, &str, &str, Way); 14] = [
         Way::Windows("powersleep"),
     ),
 ];
+/// Interruptores que cambian algo del equipo, con su nombre para una frase.
+const LIVE: [Tile; 4] = [Wifi, Bluetooth, Airplane, Night];
+const SAID: [&str; 4] = [
+    "el Wi-Fi",
+    "el Bluetooth",
+    "el modo avión",
+    "la luz nocturna",
+];
 impl Tile {
     pub const ALL: [Self; 14] = [
         Wifi, Bluetooth, Dark, Awake, Notices, Timer, Mixer, Spaces, Airplane, Night, Output, Cast,
@@ -107,7 +98,7 @@ impl Tile {
         self.row().1
     }
     pub fn name(self) -> &'static str {
-        self.row().2
+        tr!(self.row().2)
     }
     pub fn icon(self) -> &'static str {
         self.row().3
@@ -115,8 +106,13 @@ impl Tile {
     pub fn way(self) -> Way {
         self.row().4
     }
-    fn radio(self) -> bool {
-        matches!(self, Wifi | Bluetooth)
+    /// Lugar en `Board::switches` de los que Windows tiene que confirmar.
+    fn live(self) -> Option<usize> {
+        LIVE.iter().position(|t| *t == self)
+    }
+    /// El detalle está en Windows, no en VEIL.
+    pub fn outside(self) -> bool {
+        matches!(self, Airplane | Night) || matches!(self.way(), Way::Windows(_))
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -167,7 +163,7 @@ impl Quick {
 }
 
 /// Lo que se espera a que Windows confirme un cambio.
-pub const PATIENCE: Duration = Duration::from_secs(3);
+pub const PATIENCE: Duration = Duration::from_secs(5);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shown {
     Off,
@@ -228,6 +224,11 @@ pub struct Device {
 pub struct Reading {
     pub wifi: Option<bool>,
     pub bluetooth: Option<bool>,
+    /// Todas las radios apagadas.
+    pub airplane: Option<bool>,
+    pub night: Option<bool>,
+    /// Nombre de la salida de audio en uso.
+    pub output: Option<String>,
     /// Dispositivos Bluetooth conectados ahora.
     pub devices: Vec<Device>,
     pub lights: Vec<Light>,
@@ -236,7 +237,7 @@ pub struct Reading {
 pub enum Order {
     /// Con el panel a la vista se vuelve a leer cada segundo.
     Watch(bool),
-    Radio(Tile, bool),
+    Turn(Tile, bool),
     Light(String, u8),
     /// Suma al brillo de la primera pantalla.
     Dim(i32),
@@ -244,7 +245,7 @@ pub enum Order {
 /// De dónde salen los datos. En las pruebas es uno inventado.
 pub trait Provider {
     fn read(&mut self, deep: bool) -> Reading;
-    fn radio(&mut self, t: Tile, on: bool);
+    fn turn(&mut self, t: Tile, on: bool);
     fn light(&mut self, id: &str, value: u8);
 }
 /// Atiende pedidos hasta que se cierre el canal. Tras un cambio relee seguido para confirmarlo.
@@ -272,8 +273,8 @@ fn serve(p: &mut dyn Provider, work: &Receiver<Order>, mut tell: impl FnMut(Read
                     deep |= on && !watching;
                     watching = on
                 }
-                Order::Radio(t, on) => {
-                    p.radio(t, on);
+                Order::Turn(t, on) => {
+                    p.turn(t, on);
                     settle = Instant::now() + PATIENCE
                 }
                 Order::Light(id, value) => {
@@ -322,6 +323,9 @@ impl Worker {
         Self { orders, readings }
     }
     pub fn send(&self, order: Order) {
+        if crate::paths::tame() && !matches!(order, Order::Watch(_)) {
+            return;
+        }
         let _ = self.orders.send(order);
     }
     pub fn take(&self) -> Option<Reading> {
@@ -331,9 +335,11 @@ impl Worker {
 #[derive(Default)]
 struct Windows {
     lights: Lights,
+    /// Las radios que apagó el modo avión: al salir vuelven esas y no otras.
+    before: Vec<String>,
 }
-mod radios {
-    use super::{Bluetooth, Device, Tile, Wifi};
+pub mod radios {
+    use super::{Airplane, Bluetooth, Device, Tile, Wifi};
     use windows::{
         core::Result,
         Devices::{
@@ -343,37 +349,67 @@ mod radios {
         },
     };
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
-    fn all() -> Result<Vec<(Tile, Radio)>> {
-        let mut out = vec![];
-        for r in Radio::GetRadiosAsync()?.join()? {
-            match r.Kind()? {
-                RadioKind::WiFi => out.push((Wifi, r)),
-                RadioKind::Bluetooth => out.push((Bluetooth, r)),
-                _ => {}
-            }
-        }
-        Ok(out)
+    fn all() -> Result<Vec<Radio>> {
+        Ok(Radio::GetRadiosAsync()?.join()?.into_iter().collect())
+    }
+    fn is(r: &Radio, t: Tile) -> bool {
+        let kind = match t {
+            Wifi => RadioKind::WiFi,
+            Bluetooth => RadioKind::Bluetooth,
+            // El avión son todas, también la de datos móviles.
+            _ => return true,
+        };
+        r.Kind() == Ok(kind)
     }
     /// Una radio que Windows tiene deshabilitada no se puede cambiar: es como si no estuviera.
-    pub fn states() -> [Option<bool>; 2] {
-        let list = all().unwrap_or_default();
-        [Wifi, Bluetooth].map(|t| {
-            let own = list.iter().filter(|r| r.0 == t);
-            let states = own.filter_map(|r| match r.1.State().ok()? {
-                RadioState::On => Some(true),
-                RadioState::Off => Some(false),
-                _ => None,
-            });
-            states.reduce(|a, b| a || b)
-        })
+    fn on(r: &Radio) -> Option<bool> {
+        match r.State().ok()? {
+            RadioState::On => Some(true),
+            RadioState::Off => Some(false),
+            _ => None,
+        }
     }
-    pub fn set(t: Tile, on: bool) -> Result<()> {
-        if Radio::RequestAccessAsync()?.join()? != RadioAccessStatus::Allowed {
+    /// Wi-Fi, Bluetooth y modo avión.
+    pub fn states() -> [Option<bool>; 3] {
+        let list = all().unwrap_or_default();
+        let any = |t| {
+            let own = list.iter().filter(|r| is(r, t));
+            own.filter_map(on).reduce(|a, b| a || b)
+        };
+        [any(Wifi), any(Bluetooth), any(Airplane).map(|v| !v)]
+    }
+    fn allowed() -> Result<bool> {
+        Ok(Radio::RequestAccessAsync()?.join()? == RadioAccessStatus::Allowed)
+    }
+    fn set(r: &Radio, on: bool) -> Result<()> {
+        let state = if on { RadioState::On } else { RadioState::Off };
+        r.SetStateAsync(state)?.join()?;
+        Ok(())
+    }
+    pub fn turn(t: Tile, on: bool) -> Result<()> {
+        if allowed()? {
+            for r in all()?.iter().filter(|r| is(r, t)) {
+                set(r, on)?
+            }
+        }
+        Ok(())
+    }
+    /// Apaga todas y recuerda cuáles estaban prendidas, o prende esas. Si no se sabe, todas.
+    pub fn fly(up: bool, before: &mut Vec<String>) -> Result<()> {
+        if !allowed()? {
             return Ok(());
         }
-        let state = if on { RadioState::On } else { RadioState::Off };
-        for (_, r) in all()?.into_iter().filter(|r| r.0 == t) {
-            r.SetStateAsync(state)?.join()?;
+        let list = all()?;
+        let name = |r: &Radio| r.Name().map(|n| n.to_string()).unwrap_or_default();
+        if up {
+            let lit = list.iter().filter(|r| on(r) == Some(true));
+            *before = lit.map(name).collect()
+        }
+        for r in &list {
+            // Que falle una no deja a las otras a medias.
+            if up || before.is_empty() || before.contains(&name(r)) {
+                let _ = set(r, !up);
+            }
         }
         Ok(())
     }
@@ -402,7 +438,7 @@ mod radios {
         (own.len() == 12 && own.chars().all(|c| c.is_ascii_hexdigit())).then_some(own)
     }
     /// La que publica Windows en el nodo del dispositivo. Muchos no la dan.
-    fn battery(address: &str) -> Option<u8> {
+    pub fn battery(address: &str) -> Option<u8> {
         let key = windows_sys::Win32::Foundation::DEVPROPKEY {
             fmtid: windows_sys::core::GUID::from_u128(0x104EA319_6EE2_4701_BD47_8DDBF425BBE5),
             pid: 2,
@@ -440,7 +476,7 @@ mod radios {
 }
 impl Provider for Windows {
     fn read(&mut self, deep: bool) -> Reading {
-        let [wifi, bluetooth] = radios::states();
+        let [wifi, bluetooth, airplane] = radios::states();
         let devices = if bluetooth == Some(true) {
             radios::devices().unwrap_or_default()
         } else {
@@ -449,13 +485,23 @@ impl Provider for Windows {
         Reading {
             wifi,
             bluetooth,
+            airplane,
+            night: night::read(),
+            output: output::current(),
             devices,
             lights: self.lights.read(deep),
         }
     }
-    fn radio(&mut self, t: Tile, on: bool) {
+    fn turn(&mut self, t: Tile, on: bool) {
         // Si no se pudo, la lectura que sigue lo dice sola.
-        let _ = radios::set(t, on);
+        let _ = match t {
+            Night => {
+                night::set(on);
+                Ok(())
+            }
+            Airplane => radios::fly(on, &mut self.before),
+            _ => radios::turn(t, on),
+        };
     }
     fn light(&mut self, id: &str, value: u8) {
         self.lights.set(id, value);
@@ -491,7 +537,8 @@ impl Draft {
 /// Todo lo que muestra la página de controles.
 #[derive(Default)]
 pub struct Board {
-    pub radios: [Switch; 2],
+    /// En el orden de `LIVE`.
+    switches: [Switch; 4],
     pub reading: Reading,
     pub sound: Option<crate::audio::Sound>,
     pub ask: Option<Ask>,
@@ -523,9 +570,13 @@ pub fn place(list: &[(Tile, bool)]) -> (Vec<[i32; 4]>, i32) {
     (out, height)
 }
 impl Board {
-    pub fn switch(&mut self, t: Tile) -> Option<&mut Switch> {
-        t.radio()
-            .then(|| &mut self.radios[(t == Bluetooth) as usize])
+    fn switch(&mut self, t: Tile) -> Option<&mut Switch> {
+        Some(&mut self.switches[t.live()?])
+    }
+    /// Estado de un interruptor del equipo, si Windows deja cambiarlo.
+    pub fn shown(&self, t: Tile) -> Option<Shown> {
+        let s = &self.switches[t.live()?];
+        s.exists().then(|| s.shown())
     }
     /// Los que se dibujan: un control que el equipo no tiene no ocupa lugar.
     pub fn tiles(&self, c: &Quick) -> Vec<(Tile, bool)> {
@@ -534,39 +585,65 @@ impl Board {
         }
         let mut list = c.list();
         list.retain(|(t, _)| match t {
-            Wifi => self.radios[0].exists(),
-            Bluetooth => self.radios[1].exists(),
+            Wifi | Bluetooth | Airplane => self.shown(*t).is_some(),
             _ => true,
         });
         list
     }
     pub fn learn(&mut self, reading: Reading) {
-        self.radios[0].told(reading.wifi);
-        self.radios[1].told(reading.bluetooth);
+        let read = [
+            reading.wifi,
+            reading.bluetooth,
+            reading.airplane,
+            reading.night,
+        ];
+        for (s, now) in self.switches.iter_mut().zip(read) {
+            s.told(now)
+        }
         self.reading = reading;
         self.fresh = false
     }
-    /// Qué hacer al pulsar una radio: pedirlo, o preguntar antes si se están usando.
+    /// Qué hacer al pulsar un interruptor: pedirlo, o preguntar antes si se está usando.
     pub fn press(&mut self, t: Tile, online: bool, now: Instant) -> Option<Order> {
-        let on = self.switch(t)?.on();
+        let s = self.switch(t)?;
+        let (on, exists) = (s.on(), s.exists());
+        let linked = !self.reading.devices.is_empty();
         let used = match t {
-            Wifi if online => Some("Estás conectado por Wi-Fi. Si lo apagás, te quedás sin red."),
-            Bluetooth if !self.reading.devices.is_empty() => {
-                Some("Podés quedarte sin teclado, ratón o auriculares.")
+            Wifi if on && online => Some(tr!(
+                "Estás conectado por Wi-Fi. Si lo apagás, te quedás sin red."
+            )),
+            Bluetooth if on && linked => {
+                Some(tr!("Podés quedarte sin teclado, ratón o auriculares."))
             }
+            Airplane if exists && !on && (online || linked) => Some(tr!(
+                "Apaga el Wi-Fi y el Bluetooth, con todo lo que tengas conectado."
+            )),
             _ => None,
         };
-        if let Some(why) = used.filter(|_| on) {
+        if let Some(why) = used {
             let text = match self.reading.devices.as_slice() {
-                [] => why.to_owned(),
-                _ if t == Wifi => why.to_owned(),
-                [one] => format!("«{}» está conectado. {why}", one.name),
-                list => format!("Hay {} dispositivos conectados. {why}", list.len()),
+                [one] if t == Bluetooth => say!(
+                    "«{}» está conectado. {why}",
+                    "“{}” is connected. {why}",
+                    one.name
+                ),
+                list if t == Bluetooth => {
+                    say!(
+                        "Hay {} dispositivos conectados. {why}",
+                        "{} devices are connected. {why}",
+                        list.len()
+                    )
+                }
+                _ => why.to_owned(),
             };
             self.ask = Some(Ask {
                 text,
-                yes: "Apagar",
-                order: Order::Radio(t, false),
+                yes: if t == Airplane {
+                    crate::lang::pick("Activar", "Turn on")
+                } else {
+                    crate::lang::pick("Apagar", "Turn off")
+                },
+                order: Order::Turn(t, t == Airplane),
             });
             return None;
         }
@@ -574,19 +651,27 @@ impl Board {
     }
     pub fn start(&mut self, t: Tile, now: Instant) -> Option<Order> {
         let wanted = self.switch(t)?.ask(now)?;
-        Some(Order::Radio(t, wanted))
+        Some(Order::Turn(t, wanted))
     }
     /// Los pedidos que Windows no confirmó a tiempo.
     pub fn late(&mut self, now: Instant) -> Option<String> {
-        [Wifi, Bluetooth].into_iter().find_map(|t| {
-            let wanted = self.switch(t)?.give_up(now)?;
-            let verb = if wanted { "encendió" } else { "apagó" };
-            Some(format!("Windows no {verb} el {}", t.name()))
+        let mut all = self.switches.iter_mut().zip(SAID);
+        all.find_map(|(s, name)| {
+            let (wanted, name) = (s.give_up(now)?, tr!(name));
+            let verb = if wanted {
+                tr!("encendió")
+            } else {
+                tr!("apagó")
+            };
+            Some(say!(
+                "Windows no {verb} {name}",
+                "Windows didn’t {verb} {name}"
+            ))
         })
     }
     #[cfg(test)]
     fn working(&self) -> bool {
-        self.radios.iter().any(|s| s.shown() == Shown::Working)
+        self.switches.iter().any(|s| s.shown() == Shown::Working)
     }
 }
 
@@ -614,7 +699,7 @@ mod test {
                 ..Default::default()
             }
         }
-        fn radio(&mut self, _: Tile, on: bool) {
+        fn turn(&mut self, _: Tile, on: bool) {
             self.wanted = Some(on)
         }
         fn light(&mut self, _: &str, value: u8) {
@@ -638,21 +723,21 @@ mod test {
             assert!(b.tiles(&Quick::default()).iter().all(|t| t.0 != Wifi));
             b.learn(p.read(false));
             assert!(b.tiles(&Quick::default()).iter().any(|t| t.0 == Wifi));
-            assert_eq!(b.radios[0].shown(), Shown::On);
-            let Some(Order::Radio(t, on)) = b.press(Wifi, false, start) else {
+            assert_eq!(b.shown(Wifi), Some(Shown::On));
+            let Some(Order::Turn(t, on)) = b.press(Wifi, false, start) else {
                 panic!()
             };
-            p.radio(t, on);
+            p.turn(t, on);
             assert!(!on && b.press(Wifi, false, start).is_none());
             for i in 1..3 {
                 b.learn(p.read(false));
                 let expected = if i == delay { end } else { Shown::Working };
-                assert_eq!(b.radios[0].shown(), expected);
+                assert_eq!(b.shown(Wifi), Some(expected));
             }
             assert!(b.late(start + PATIENCE / 2).is_none());
             let said = b.late(start + PATIENCE);
             assert_eq!(said.is_some(), delay < 0);
-            assert_eq!(b.radios[0].shown(), end);
+            assert_eq!(b.shown(Wifi), Some(end));
         }
     }
     #[test]
@@ -665,23 +750,35 @@ mod test {
         b.learn(Reading {
             wifi: Some(true),
             bluetooth: Some(true),
+            airplane: Some(false),
             devices: vec![device("Teclado")],
-            lights: vec![],
+            ..Default::default()
         });
         let now = Instant::now();
-        for (t, word) in [(Bluetooth, "Teclado"), (Wifi, "Wi-Fi")] {
+        for (t, word) in [
+            (Bluetooth, "Teclado"),
+            (Wifi, "Wi-Fi"),
+            (Airplane, "Bluetooth"),
+        ] {
             assert!(b.press(t, true, now).is_none());
             assert!(!b.working());
             let ask = b.ask.take().unwrap();
             assert!(ask.text.contains(word), "{}", ask.text);
-            assert_eq!(ask.order, Order::Radio(t, false));
+            assert_eq!(ask.order, Order::Turn(t, t == Airplane));
         }
-        // Encender nunca pregunta.
+        // Encender una radio nunca pregunta, y salir del modo avión tampoco.
         b.learn(Reading {
             wifi: Some(false),
+            airplane: Some(true),
             ..Default::default()
         });
-        assert_eq!(b.press(Wifi, true, now), Some(Order::Radio(Wifi, true)));
+        assert_eq!(b.press(Wifi, true, now), Some(Order::Turn(Wifi, true)));
+        assert_eq!(
+            b.press(Airplane, true, now),
+            Some(Order::Turn(Airplane, false))
+        );
+        // Si este Windows guarda la luz nocturna de otra forma, no hay nada que pedirle.
+        assert!(b.press(Night, true, now).is_none() && b.shown(Night).is_none());
         assert!(b.press(Bluetooth, true, now).is_none() && b.ask.is_none());
     }
     #[test]
@@ -691,7 +788,7 @@ mod test {
         for v in [10, 20, 30] {
             orders.send(Order::Light("panel".into(), v)).unwrap()
         }
-        orders.send(Order::Radio(Wifi, false)).unwrap();
+        orders.send(Order::Turn(Wifi, false)).unwrap();
         let mut seen = vec![];
         let mut end = Some(orders);
         serve(&mut p, &work, |r| {

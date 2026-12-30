@@ -155,7 +155,15 @@ impl Reader<'_> {
             .count();
         let (text, rest) = self.rest.split_at(n);
         let mut points: Vec<usize> = (0..n).filter(|&i| dot(&text[i])).collect();
-        let decimal = points.pop();
+        // En inglés la coma separa miles: 1,000 es mil y 1,5 sigue siendo uno y medio.
+        let ends = points.iter().skip(1).copied().chain([n]);
+        let thousands = !crate::lang::spanish()
+            && points.first().is_some_and(|&i| (1..4).contains(&i))
+            && points
+                .iter()
+                .zip(ends)
+                .all(|(&i, end)| text[i] == ',' && end - i == 4);
+        let decimal = if thousands { None } else { points.pop() };
         // Con dos signos distintos el último es el decimal: 1.234,56.
         if points
             .iter()
@@ -196,20 +204,28 @@ fn evaluate(text: &str) -> Result<(f64, usize), Fault> {
 
 /// Magnitud, nombres y cuánto vale cada unidad en la primera de su grupo.
 const UNITS: [(u8, &[&str], f64); 30] = [
-    (0, &["m", "metro", "metros"], 1.),
-    (0, &["mm", "milimetros"], 0.001),
-    (0, &["cm", "centimetros"], 0.01),
-    (0, &["km", "kilometros"], 1000.),
-    (0, &["in", "pulgada", "pulgadas", "\""], 0.0254),
-    (0, &["ft", "pie", "pies"], 0.3048),
-    (0, &["yd", "yarda", "yardas"], 0.9144),
-    (0, &["mi", "milla", "millas"], 1609.344),
-    (1, &["g", "gramo", "gramos"], 1.),
-    (1, &["mg", "miligramos"], 0.001),
-    (1, &["kg", "kilo", "kilos"], 1000.),
-    (1, &["t", "tonelada", "toneladas"], 1e6),
-    (1, &["oz", "onza", "onzas"], 28.349523125),
-    (1, &["lb", "libra", "libras"], 453.59237),
+    (0, &["m", "metro", "metros", "meter", "meters"], 1.),
+    (0, &["mm", "milimetros", "millimeters"], 0.001),
+    (0, &["cm", "centimetros", "centimeters"], 0.01),
+    (0, &["km", "kilometros", "kilometers"], 1000.),
+    (
+        0,
+        &["in", "pulgada", "pulgadas", "inch", "inches", "\""],
+        0.0254,
+    ),
+    (0, &["ft", "pie", "pies", "foot", "feet"], 0.3048),
+    (0, &["yd", "yarda", "yardas", "yard", "yards"], 0.9144),
+    (0, &["mi", "milla", "millas", "mile", "miles"], 1609.344),
+    (1, &["g", "gramo", "gramos", "gram", "grams"], 1.),
+    (1, &["mg", "miligramos", "milligrams"], 0.001),
+    (1, &["kg", "kilo", "kilos", "kilogram", "kilograms"], 1000.),
+    (1, &["t", "tonelada", "toneladas", "tonne", "tonnes"], 1e6),
+    (1, &["oz", "onza", "onzas", "ounce", "ounces"], 28.349523125),
+    (
+        1,
+        &["lb", "libra", "libras", "pound", "pounds", "lbs"],
+        453.59237,
+    ),
     (2, &["c", "°c", "celsius"], 0.),
     (2, &["f", "°f", "fahrenheit"], 1.),
     (2, &["k", "kelvin"], 2.),
@@ -224,8 +240,8 @@ const UNITS: [(u8, &[&str], f64); 30] = [
     (3, &["tib"], 1099511627776.),
     (3, &["mbit", "megabit", "megabits"], 125e3),
     (3, &["gbit", "gigabit", "gigabits"], 125e6),
-    (0, &["nm", "millas nauticas"], 1852.),
-    (0, &["ua"], 149597870700.),
+    (0, &["nm", "millas nauticas", "nautical miles"], 1852.),
+    (0, &["ua", "au"], 149597870700.),
 ];
 fn unit(name: &str) -> Option<(u8, f64, &'static str)> {
     let found = UNITS.iter().find(|u| u.1.contains(&name.trim()))?;
@@ -233,7 +249,7 @@ fn unit(name: &str) -> Option<(u8, f64, &'static str)> {
 }
 fn convert(text: &str) -> Option<Result<String, Fault>> {
     let folded = crate::rank::fold(text);
-    let (left, to) = [" a ", " en ", " to "]
+    let (left, to) = [" a ", " en ", " to ", " in "]
         .iter()
         .find_map(|word| folded.rsplit_once(word))?;
     let (to, by, name) = unit(to)?;
@@ -299,7 +315,7 @@ fn show(v: f64) -> String {
         let short = v / 10f64.powi(size);
         format!("{} × 10^{size}", trim(format!("{short:.9}")))
     };
-    text.replace('.', ",")
+    crate::lang::decimal(text)
 }
 /// Resultado de una cuenta pedida con «=».
 pub fn answer(text: &str) -> Result<String, Fault> {
@@ -313,6 +329,21 @@ pub fn guess(text: &str) -> Option<String> {
     match convert(text) {
         Some(v) => v.ok(),
         None => evaluate(text).ok().filter(|v| v.1 > 0).map(|v| show(v.0)),
+    }
+}
+#[test]
+fn english_numbers() {
+    crate::lang::set("en");
+    for (text, expected) in [
+        ("1,000 * 2", "2000"),
+        ("1,234,567.5 + 0", "1234567.5"),
+        ("1,5 + 1", "2.5"),
+        ("1/4", "0.25"),
+        ("1,000 meters in km", "1 km"),
+        ("5 feet to inches", "60 in"),
+        ("20 c to f", "68 °F"),
+    ] {
+        assert_eq!(answer(text).as_deref(), Ok(expected), "{text}");
     }
 }
 #[test]

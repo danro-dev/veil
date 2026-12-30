@@ -60,7 +60,7 @@ impl Module {
         self.row().1
     }
     pub fn name(self) -> &'static str {
-        self.row().2
+        tr!(self.row().2)
     }
     pub fn icon(self) -> &'static str {
         self.row().3

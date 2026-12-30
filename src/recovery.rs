@@ -92,17 +92,18 @@ pub fn install(restarting: bool) -> bool {
         // Los mensajes de bibliotecas pueden contener rutas, títulos o datos de redes.
         let held = HELD.get();
         let message = if held {
-            "Fallo de un widget"
+            tr!("Fallo de un widget")
         } else if std::thread::current().id() == ui {
-            "Fallo del hilo de ventanas"
+            tr!("Fallo del hilo de ventanas")
         } else {
-            "Fallo de un hilo auxiliar"
+            tr!("Fallo de un hilo auxiliar")
         };
         log(&format!(
             "VEIL {} {location} {message}",
             env!("CARGO_PKG_VERSION")
         ));
-        if std::thread::current().id() == ui && !held {
+        // Una copia de prueba no vuelve: abriría la de verdad.
+        if std::thread::current().id() == ui && !held && !crate::paths::isolated() {
             if let Ok(exe) = std::env::current_exe() {
                 let _ = std::process::Command::new(exe).arg("--tras-fallo").spawn();
             }
@@ -116,8 +117,8 @@ pub fn install(restarting: bool) -> bool {
 /// Lo que ayuda a entender un fallo, sin títulos, rutas ni nombres de aplicaciones.
 pub fn diagnostic(ui: &crate::Ui) -> String {
     let c = &ui.c;
-    let mut text = format!(
-        "VEIL {} · Windows compilación {}\nBarra {} · Desenfoque {} · Animaciones {} · Modo seguro {}",
+    let mut text = say!(
+        "VEIL {} · Windows compilación {}\nBarra {} · Desenfoque {} · Animaciones {} · Modo seguro {}", "VEIL {} · Windows build {}\nTaskbar {} · Blur {} · Animations {} · Safe mode {}",
         env!("CARGO_PKG_VERSION"),
         crate::compat::build(),
         c.bar,
@@ -126,8 +127,9 @@ pub fn diagnostic(ui: &crate::Ui) -> String {
         safe()
     );
     for (i, d) in crate::displays().iter().enumerate() {
-        text.push_str(&format!(
+        text.push_str(&say!(
             "\nPantalla {} · {} × {} · {:.0} %",
+            "\nDisplay {} · {} × {} · {:.0}%",
             i + 1,
             d.bounds.right - d.bounds.left,
             d.bounds.bottom - d.bounds.top,
@@ -137,11 +139,18 @@ pub fn diagnostic(ui: &crate::Ui) -> String {
     text.push_str(&format!("\n{}", ui.compat.summary()));
     let taken: Vec<_> = ui.binding.taken().collect();
     if !taken.is_empty() {
-        text.push_str(&format!("\nAtajos ocupados: {}", taken.join(", ")))
+        text.push_str(&say!(
+            "\nAtajos ocupados: {}",
+            "\nShortcuts taken: {}",
+            taken.join(", ")
+        ))
     }
     text
 }
 pub fn copy(owner: HWND, text: &str) -> bool {
+    if crate::paths::tame() {
+        return true;
+    }
     let data = wide(text);
     unsafe {
         let mem = GlobalAlloc(GMEM_MOVEABLE, data.len() * 2);

@@ -11,13 +11,14 @@ pub enum Paper {
 impl Paper {
     pub fn file(self) -> &'static str {
         match self {
-            Self::Help => "Ayuda de VEIL.md",
-            Self::Licences => "Licencias.txt",
+            Self::Help => tr!("Ayuda de VEIL.md"),
+            Self::Licences => tr!("Licencias.txt"),
         }
     }
     pub fn text(self) -> &'static str {
         match self {
-            Self::Help => include_str!("../../docs/AYUDA.md"),
+            Self::Help if crate::lang::spanish() => include_str!("../../docs/AYUDA.md"),
+            Self::Help => include_str!("../../docs/HELP.md"),
             Self::Licences => include_str!("../../docs/LICENCIAS.txt"),
         }
     }
@@ -26,28 +27,32 @@ impl Paper {
 impl Painter<'_> {
     pub(super) fn about(&mut self, unit: i32, c: &Config) {
         let (b, t) = (self.b, self.t);
-        self.heading("Acerca de VEIL");
+        self.heading(tr!("Acerca de VEIL"));
         let y = TOP + 50;
-        brand::flower(b, [TEXT, y, 72], t.accent, t.panel | 0xff000000);
+        brand::logo(b, [TEXT, y, 72], t);
         let x = TEXT + 92;
         let line = |y, h, size, col, bold, text: &str| {
             b.text(text, [x, y, EDGE - x, h], size, col, bold, false)
         };
         line(y, 30, 20, t.fg, true, "VEIL");
-        let version = format!("Versión {}", env!("CARGO_PKG_VERSION"));
+        let version = say!("Versión {}", "Version {}", env!("CARGO_PKG_VERSION"));
         line(y + 28, 22, 13, t.fg, false, &version);
-        let windows = format!("Windows 11, compilación {}", compat::build());
+        let windows = say!(
+            "Windows 11, compilación {}",
+            "Windows 11, build {}",
+            compat::build()
+        );
         line(y + 48, 22, 13, t.muted, false, &windows);
         let rows = vec![
-            Row::button("Qué cambió", "Ver", Action::Welcome(welcome::Do::News)),
-            Row::button("Ayuda", "Leer la ayuda", Action::Read(Paper::Help)),
-            Row::button("Licencias", "Leer las licencias", Action::Read(Paper::Licences)),
+            Row::button(tr!("Qué cambió"), tr!("Ver"), Action::Welcome(welcome::Do::News)),
+            Row::button(tr!("Ayuda"), tr!("Leer la ayuda"), Action::Read(Paper::Help)),
+            Row::button(tr!("Licencias"), tr!("Leer las licencias"), Action::Read(Paper::Licences)),
             Row::note(
-                "Hecho en Rust, con bibliotecas de código abierto. Los iconos y la letra son de Windows.",
+                tr!("Hecho en Rust, con bibliotecas de código abierto. Los iconos y la letra son de Windows."),
                 2,
             ),
             Row::note(
-                "Inspirado en illogical-impulse, de end-4, en Hyprland y en el dock de macOS. VEIL es independiente de esos proyectos y de Microsoft.",
+                tr!("Inspirado en illogical-impulse, de end-4, en Hyprland y en el dock de macOS. VEIL es independiente de esos proyectos y de Microsoft."),
                 2,
             ),
         ];

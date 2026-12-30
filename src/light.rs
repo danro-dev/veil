@@ -119,7 +119,11 @@ fn monitors(mut f: impl FnMut(String, String, windows_sys::Win32::Foundation::HA
             }
             let more = list.iter().enumerate().all(|(j, m)| {
                 let id = format!("{}#{j}", crate::monitor_key(d.id));
-                f(id, format!("Pantalla {}", i + 1), m.hPhysicalMonitor)
+                f(
+                    id,
+                    say!("Pantalla {}", "Display {}", i + 1),
+                    m.hPhysicalMonitor,
+                )
             });
             DestroyPhysicalMonitors(n, list.as_ptr());
             if !more {
@@ -147,7 +151,7 @@ impl Lights {
         }
         let own = self.wmi.as_ref().and_then(panel).map(|value| Light {
             id: PANEL.into(),
-            name: "Brillo".into(),
+            name: tr!("Brillo").into(),
             value,
         });
         if deep {

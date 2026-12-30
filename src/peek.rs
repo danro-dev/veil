@@ -26,7 +26,7 @@ pub struct Peek {
 impl Peek {
     pub fn new() -> Self {
         Self {
-            hwnd: crate::window("VEIL · Grupo", false, true),
+            hwnd: crate::window(tr!("VEIL · Grupo"), false, true),
             canvas: Canvas::new(1, 1),
             candidate: None,
             outside: None,
@@ -187,7 +187,7 @@ impl Ui {
             return;
         };
         for (i, w) in app.windows.iter_mut().enumerate() {
-            w.title = format!("Ventana {}", i + 1)
+            w.title = say!("Ventana {}", "Window {}", i + 1)
         }
         self.peek.count = app.windows.len().min(4);
         self.peek.resize(self.peek.count as i32, self.scale);
@@ -235,7 +235,11 @@ impl Ui {
             } else {
                 b.icon(&mut self.cache, &app.path, &app.name, x + 96, 74, 48)
             }
-            let label = if w.minimized { "Minimizada" } else { &app.name };
+            let label = if w.minimized {
+                tr!("Minimizada")
+            } else {
+                &app.name
+            };
             b.text(
                 &format!(
                     "{} / {}   ·   {label}",

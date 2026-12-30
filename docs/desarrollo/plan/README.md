@@ -46,7 +46,7 @@ La 1 va primero porque es lo que hoy molesta y no depende de nada.
 1. **La pantalla de bloqueo de Windows no se reemplaza.** Una aplicación puede cambiar su imagen y nada más. VEIL ofrece una vista de reposo propia que después pide el bloqueo real. Nunca dibuja un campo de contraseña.
 2. **Cuatro funciones dependen de partes internas de Windows:** ocultar su barra, leer la bandeja, leer sus anclados y colgar una ventana del escritorio. Una actualización puede romperlas. Por eso cada una lleva comprobación y reserva en 9.1.
 3. **Un fondo HTML cuesta memoria.** Medido con una página mínima: 8 procesos y 129 MB privados. Suspenderlo casi no la devuelve; hay que cerrarlo.
-4. **Hay cosas sin API pública:** elegir la salida de audio, la luz nocturna, las insignias de otras apps y las tareas propias de sus menús. En esos casos VEIL abre Windows y lo dice. No se simula un interruptor.
+4. **Hay cosas sin API pública:** elegir la salida de audio, la luz nocturna, las insignias de otras apps y las tareas propias de sus menús. En esos casos VEIL abre Windows y lo dice. No se simula un interruptor. La 1.1 cambió esto para la salida de audio y la luz nocturna: [decisión 016](../ARCHITECTURE.md#decisión-016--resolverlo-adentro).
 
 ## Recetas ya probadas
 
@@ -70,7 +70,7 @@ En cada punto, **Receta** significa probado, **Documentado** significa que exist
 
 1. Leé `AGENTS.md`, `docs/desarrollo/SPEC.md`, esta página y **solo** el archivo de tu entrega.
 2. Un punto por vez, en orden. Terminá cada uno con sus pruebas antes de abrir el siguiente.
-3. Controles, documentación y mensajes en español con voseo. Comentarios solo para lo que el código no dice.
+3. Controles y mensajes en español con voseo y en inglés; documentación de desarrollo en español. Comentarios solo para lo que el código no dice.
 4. Colores por rol de `Theme`; nunca un número suelto. Todo movimiento pasa por `motion::allowed`.
 5. El hilo de ventanas no espera a nadie. Lo que consulta a Windows va a un hilo propio y avisa, como `monitor.rs`.
 6. Una clave nueva lleva `#[serde(default = "…")]`, rango validado en `Config::parse`, línea en `config.example.toml`, fila en `SPEC.md` y control en Personalización. Hasta 3.4 no hay lugar para todos los controles: la entrega dice cuáles van.

@@ -19,26 +19,32 @@ pub mod section {
     pub const LOOK: usize = 1;
     pub const DOCK: usize = 2;
     pub const BAR: usize = 3;
-    pub const MENUS: usize = 4;
-    pub const MEDIA: usize = 5;
-    pub const SEARCH: usize = 6;
-    pub const KEYS: usize = 7;
-    pub const SCREENS: usize = 8;
-    pub const DESK: usize = 9;
+    pub const DESK: usize = 4;
+    pub const MENUS: usize = 5;
+    pub const MEDIA: usize = 6;
+    pub const SEARCH: usize = 7;
+    pub const KEYS: usize = 8;
+    pub const SCREENS: usize = 9;
     pub const CONTROL: usize = 10;
     pub const PRIVACY: usize = 11;
     pub const ADVANCED: usize = 12;
+    pub fn name(i: usize) -> &'static str {
+        if i == HOME {
+            return crate::lang::pick(NAMES[HOME].0, "Home");
+        }
+        tr!(NAMES[i].0)
+    }
     pub const NAMES: [(&str, &str); 13] = [
         ("Inicio", "\u{e80f}"),
         ("Apariencia", "\u{e790}"),
         ("Dock", "\u{e8b7}"),
         ("Barra", "\u{e7f4}"),
+        ("Widgets", "\u{e80a}"),
         ("Menús", "\u{e700}"),
         ("Música", "\u{e8d6}"),
         ("Buscador", "\u{e721}"),
         ("Atajos", "\u{e765}"),
         ("Pantallas", "\u{e7f8}"),
-        ("Escritorio", "\u{e80a}"),
         ("Controles", "\u{e9e9}"),
         ("Privacidad", "\u{e72e}"),
         ("Avanzado", "\u{e90f}"),
@@ -188,13 +194,13 @@ impl Field {
             let own = format!("#{}", text.trim_start_matches('#').to_lowercase());
             themes::hex(&own)
                 .map(|_| own)
-                .ok_or("Escribí un color como #8fd6a8")
+                .ok_or(tr!("Escribí un color como #8fd6a8"))
         };
         let hour = || {
             // «7:30» se entiende igual que «07:30».
             let short = text.find(':') == Some(1);
             let text = format!("{}{text}", if short { "0" } else { "" });
-            let at = crate::ambient::minutes(&text).ok_or("Escribí una hora como 19:30")?;
+            let at = crate::ambient::minutes(&text).ok_or(tr!("Escribí una hora como 19:30"))?;
             Ok(crate::ambient::clock(at))
         };
         match self {
@@ -219,7 +225,7 @@ impl Field {
                         Part::Value => {
                             let hour = |t: &str| crate::ambient::minutes(t.trim()).is_some();
                             if r.when == "hours" && !text.split('-').all(hour) {
-                                return Err("Escribí 22:00 o 22:00-07:00");
+                                return Err(tr!("Escribí 22:00 o 22:00-07:00"));
                             }
                             r.value = text.trim().into()
                         }
@@ -245,7 +251,7 @@ impl Field {
             Self::Name(key) => {
                 c.names.insert(key.clone(), text.into());
             }
-            Self::Size(k) => k.set(c, k.read(text).ok_or("Escribí un número")?),
+            Self::Size(k) => k.set(c, k.read(text).ok_or(tr!("Escribí un número"))?),
             Self::Hour(i) => {
                 let at = hour()?;
                 if let Some(m) = c.wallpapers.times.get_mut(*i) {
@@ -266,7 +272,7 @@ impl Field {
                 if let Some((i, o)) = widget_option(c, widget, id) {
                     let date = o.kind == "date" && !text.is_empty();
                     if date && crate::desk::day(text).is_none() {
-                        return Err("Escribí una fecha como 2027-01-31");
+                        return Err(tr!("Escribí una fecha como 2027-01-31"));
                     }
                     c.desk[i].put(&o, &text.into())
                 }
@@ -346,7 +352,7 @@ impl Row {
         Self::new(label, "", Kind::Button(text.into(), a))
     }
     pub(super) fn words(mut self, words: &'static str) -> Self {
-        self.words = words;
+        self.words = tr!(words);
         self
     }
     pub(super) fn unless(mut self, blocked: bool, why: &'static str) -> Self {
@@ -440,148 +446,174 @@ impl Panel {
                 .collect::<Options>()
         };
         let isolated = crate::paths::isolated();
-        let trial = "No disponible en la prueba";
+        let trial = tr!("No disponible en la prueba");
         let mut rows = match section {
             section::HOME => self.home_rows(c),
             section::LOOK => self.look_rows(c, t),
             section::DOCK => {
                 let ends = if crate::dock::Edge::of(c).tall() {
-                    ["Arriba", "Abajo"]
+                    [
+                        crate::lang::pick("Arriba", "Top"),
+                        crate::lang::pick("Abajo", "Bottom"),
+                    ]
                 } else {
-                    ["Izquierda", "Derecha"]
+                    [tr!("Izquierda"), tr!("Derecha")]
                 };
-                let align = [(ends[0], "left"), ("Centro", "center"), (ends[1], "right")];
+                let align = [
+                    (ends[0], "left"),
+                    (tr!("Centro"), "center"),
+                    (ends[1], "right"),
+                ];
                 let align = align
                     .into_iter()
                     .map(|(l, v)| (l, Action::Align(v), c.alignment == v))
                     .collect();
-                let quick = [("Mini", 28), ("Normal", 39), ("Grande", 52), ("Enorme", 68)];
+                let quick = [
+                    ("Mini", 28),
+                    ("Normal", 39),
+                    (tr!("Grande"), 52),
+                    (tr!("Enorme"), 68),
+                ];
                 let quick = quick
                     .map(|(l, size)| (l, Action::Preset(size), c.size == size))
                     .to_vec();
                 let mut rows = vec![
-                    Row::title("Medidas"),
-                    Row::new("Tamaños rápidos", "", Kind::Choice(quick)),
-                    Row::toggle(Toggle::Link, c).words("proporción medidas juntas"),
+                    Row::title(tr!("Medidas")),
+                    Row::new(tr!("Tamaños rápidos"), "", Kind::Choice(quick)),
                 ];
+                if let Some((n, size)) = self.squeezed {
+                    rows.push(Row::note(
+                        &say!("Con {n} iconos no entran más grandes que {size}. Quitá del dock los que no uses y crecen solos.", "With {n} icons, {size} is as large as they can be. Remove the ones you don’t use from the dock and they grow by themselves."),
+                        2,
+                    ))
+                }
+                rows.push(Row::toggle(Toggle::Link, c).words(tr!("proporción medidas juntas")));
                 rows.extend(knob::DOCK.map(|k| {
                     Row::knob(k).unless(
                         k == Knob::Opacity && t.glass,
-                        "Con el cristal manda el tinte",
+                        tr!("Con el cristal manda el tinte"),
                     )
                 }));
-                rows.push(Row::title("Lugar"));
+                rows.push(Row::title(tr!("Lugar")));
                 let mut edges = vec![
-                    ("Abajo", "bottom"),
-                    ("Izquierda", "left"),
-                    ("Derecha", "right"),
+                    (crate::lang::pick("Abajo", "Bottom"), "bottom"),
+                    (tr!("Izquierda"), "left"),
+                    (tr!("Derecha"), "right"),
                 ];
                 // Arriba está la barra: solo se ofrece cuando no hay ninguna.
                 if !c.bar || c.dock_edge == "top" {
-                    edges.push(("Arriba", "top"))
+                    edges.push((crate::lang::pick("Arriba", "Top"), "top"))
                 }
                 let edges = set("dock_edge", &c.dock_edge, &edges);
                 rows.push(
-                    choice("Borde de la pantalla", "dock_edge", edges)
-                        .words("posición lado vertical"),
+                    choice(tr!("Borde de la pantalla"), "dock_edge", edges)
+                        .words(tr!("posición lado vertical")),
                 );
-                rows.push(choice("Alineación", "alignment", align).words("posición lado"));
+                rows.push(
+                    choice(tr!("Alineación"), "alignment", align).words(tr!("posición lado")),
+                );
                 rows.push(
                     Row::toggle(Toggle::DockReserve, c)
-                        .words("maximizadas espacio lugar")
+                        .words(tr!("maximizadas espacio lugar"))
                         .unless(isolated, trial)
-                        .unless(c.auto_hide, "Se oculta solo: no hace falta"),
+                        .unless(c.auto_hide, tr!("Se oculta solo: no hace falta")),
                 );
-                rows.push(Row::title("Iconos"));
+                rows.push(Row::title(tr!("Iconos")));
                 rows.push(
                     choice(
-                        "Estilo de iconos",
+                        tr!("Estilo de iconos"),
                         "icon_style",
                         set(
                             "icon_style",
                             &c.icon_style,
                             &[
                                 ("Original", "original"),
-                                ("Un color", "mono"),
-                                ("Con placa", "plate"),
+                                (tr!("Un color"), "mono"),
+                                (tr!("Con placa"), "plate"),
                             ],
                         ),
                     )
-                    .words("monocromo fondo"),
+                    .words(tr!("monocromo fondo")),
                 );
                 rows.push(
                     Row::button(
-                        "Icono y nombre",
-                        "Elegir aplicación",
+                        tr!("Icono y nombre"),
+                        tr!("Elegir aplicación"),
                         Action::Pick(Pick::App),
                     )
-                    .words("propio cambiar imagen"),
+                    .words(tr!("propio cambiar imagen")),
                 );
-                rows.push(Row::title("Carpetas, Papelera y accesos"));
+                rows.push(Row::title(tr!("Carpetas, Papelera y accesos")));
                 let new = crate::extras::NEW;
-                let new = new.map(|(title, _, what)| (title.into(), Action::Extra(what), false));
+                let new =
+                    new.map(|(title, _, what)| (tr!(title).into(), Action::Extra(what), false));
                 rows.push(
-                    Row::new("Agregar al dock", "", Kind::Names(new.into()))
-                        .words("descargas separador acción carpeta papelera"),
+                    Row::new(tr!("Agregar al dock"), "", Kind::Names(new.into()))
+                        .words(tr!("descargas separador acción carpeta papelera")),
                 );
                 for e in c.pinned.iter().filter_map(|p| crate::extras::entry(p)) {
                     let drop = Action::Extra(crate::extras::Do::Drop(e.path));
-                    rows.push(Row::button(&e.name, "Quitar", drop))
+                    rows.push(Row::button(&e.name, tr!("Quitar"), drop))
                 }
-                rows.push(Row::title("Comportamiento"));
-                rows.push(Row::toggle(Toggle::Hide, c).words("esconder automático"));
+                rows.push(Row::title(tr!("Comportamiento")));
+                rows.push(Row::toggle(Toggle::Hide, c).words(tr!("esconder automático")));
                 rows.push(Row::toggle(Toggle::Group, c));
                 rows.push(Row::toggle(Toggle::Clock, c).words("hora"));
-                rows.push(Row::toggle(Toggle::Touch, c).words("dedo grande"));
-                rows.push(Row::toggle(Toggle::Sync, c).words("fijados aplicaciones"));
+                rows.push(Row::toggle(Toggle::Touch, c).words(tr!("dedo grande")));
+                rows.push(Row::toggle(Toggle::Sync, c).words(tr!("fijados aplicaciones")));
                 rows
             }
             section::BAR => {
-                let shape = [("Curva", "curve"), ("Flotante", "float"), ("Recta", "flat")];
+                let shape = [
+                    (tr!("Curva"), "curve"),
+                    (tr!("Flotante"), "float"),
+                    (tr!("Recta"), "flat"),
+                ];
                 let shape = shape
                     .into_iter()
                     .map(|(l, v)| (l, Action::Shape(v), c.bar_shape == v))
                     .collect();
                 let mut rows = vec![
-                    Row::toggle(Toggle::Bar, c).words("mostrar ocultar"),
-                    choice("Forma", "bar_shape", shape),
+                    Row::toggle(Toggle::Bar, c).words(tr!("mostrar ocultar")),
+                    choice(tr!("Forma"), "bar_shape", shape),
                 ];
                 rows.extend(knob::BAR.map(|k| {
                     Row::knob(k).unless(
                         k == Knob::BarCurve && c.bar_shape == "flat",
-                        "La forma recta no tiene curva",
+                        tr!("La forma recta no tiene curva"),
                     )
                 }));
                 rows.push(Row::toggle(Toggle::Reserve, c).unless(isolated, trial));
                 rows.push(Row::toggle(Toggle::Taskbar, c).unless(isolated, trial));
                 rows.push(
                     Row::new(
-                        "Que Windows la oculte sola",
+                        tr!("Que Windows la oculte sola"),
                         "",
                         Kind::Switch(Action::Windows(compat::Do::AutoHide), self.compat.auto),
                     )
-                    .words("autoocultar barra tareas")
+                    .words(tr!("autoocultar barra tareas"))
                     .unless(isolated, trial)
-                    .unless(c.replace_taskbar, "VEIL ya la oculta"),
+                    .unless(c.replace_taskbar, tr!("VEIL ya la oculta")),
                 );
                 rows.push(Row::button(
-                    "Barra de Windows",
-                    "Volver a mostrarla",
+                    tr!("Barra de Windows"),
+                    tr!("Volver a mostrarla"),
                     Action::ShowTaskbar,
                 ));
-                let mut modules = Row::title("Módulos");
+                let mut modules = Row::title(tr!("Módulos"));
                 modules.keys = LISTS.to_vec();
                 rows.push(modules);
                 rows.push(
-                    Row::button("Orden y lugar", "Editar barra", Action::EditBar)
-                        .words("mover arrastrar módulos zonas"),
+                    Row::button(tr!("Orden y lugar"), tr!("Editar barra"), Action::EditBar)
+                        .words(tr!("mover arrastrar módulos zonas")),
                 );
                 let lists = modules::lists(c, "");
                 rows.extend(modules::all().map(|m| {
                     let on = lists.iter().flatten().any(|id| id == m.id());
-                    Row::new(m.name(), "", Kind::Module(m, on)).words("módulo clic icono texto")
+                    Row::new(m.name(), "", Kind::Module(m, on))
+                        .words(tr!("módulo clic icono texto"))
                 }));
-                rows.push(Row::title("Contenido"));
+                rows.push(Row::title(tr!("Contenido")));
                 rows.push(Row::toggle(Toggle::Date, c));
                 rows.push(Row::toggle(Toggle::Seconds, c));
                 rows.push(Row::toggle(Toggle::Clock12, c).words("am pm 24"));
@@ -589,64 +621,72 @@ impl Panel {
                     .zones
                     .iter()
                     .find(|z| z.0 == c.second_zone)
-                    .map_or("Elegir", |z| &z.1);
-                let mut zone = Row::button("Segunda zona horaria", zone, Action::Pick(Pick::Zone));
+                    .map_or(tr!("Elegir"), |z| &z.1);
+                let mut zone =
+                    Row::button(tr!("Segunda zona horaria"), zone, Action::Pick(Pick::Zone));
                 zone.keys = vec!["second_zone"];
-                rows.push(zone.words("país ciudad utc"));
-                rows.push(Row::new("Texto fijo", "bar_text", Kind::Input(Field::Bar)));
+                rows.push(zone.words(tr!("país ciudad utc")));
+                rows.push(Row::new(
+                    tr!("Texto fijo"),
+                    "bar_text",
+                    Kind::Input(Field::Bar),
+                ));
                 rows.push(choice(
-                    "Idioma",
+                    tr!("Idioma"),
                     "bar_language",
                     set(
                         "bar_language",
                         &c.bar_language,
-                        &[("Si hay varios", "auto"), ("Siempre", "always")],
+                        &[(tr!("Si hay varios"), "auto"), (tr!("Siempre"), "always")],
                     ),
                 ));
                 rows.push(choice(
-                    "Batería",
+                    tr!("Batería"),
                     "bar_battery",
                     set(
                         "bar_battery",
                         &c.bar_battery,
-                        &[("Si tiene", "auto"), ("Siempre", "always")],
+                        &[(tr!("Si tiene"), "auto"), (tr!("Siempre"), "always")],
                     ),
                 ));
                 rows
             }
             section::MENUS => {
                 let (kind, name) = menus::KINDS[self.menu.min(menus::KINDS.len() - 1)];
+                let name = tr!(name);
                 let kinds = menus::KINDS
                     .iter()
                     .enumerate()
-                    .map(|(i, k)| (k.1, Action::MenuKind(i), k.0 == kind))
+                    .map(|(i, k)| (tr!(k.1), Action::MenuKind(i), k.0 == kind))
                     .collect();
                 let mut rows = vec![
                     choice(
-                        "Densidad",
+                        tr!("Densidad"),
                         "menus.density",
                         set(
                             "menus.density",
                             &c.menus.density,
                             &[
-                                ("Compacta", "compact"),
+                                (tr!("Compacta"), "compact"),
                                 ("Normal", "normal"),
-                                ("Amplia", "wide"),
+                                (tr!("Amplia"), "wide"),
                             ],
                         ),
                     )
-                    .unless(c.touch, "Manda el tamaño táctil")
-                    .words("filas alto espacio"),
+                    .unless(c.touch, tr!("Manda el tamaño táctil"))
+                    .words(tr!("filas alto espacio")),
                     Row::toggle(Toggle::MenuIcons, c),
                     Row::toggle(Toggle::MenuHints, c),
                     Row::knob(Knob::MenuDelay),
                     Row::knob(Knob::MenuRadius),
                     Row::toggle(Toggle::Recent, c).words("documentos"),
-                    Row::title("Contenido de cada menú"),
-                    Row::new("Menú", "", Kind::Grid(kinds)).words("clic derecho"),
+                    Row::title(tr!("Contenido de cada menú")),
+                    Row::new(tr!("Menú"), "", Kind::Grid(kinds)).words(tr!("clic derecho")),
                 ];
-                let mut title =
-                    Row::title(&format!("{name}: pulsá para ocultar, arrastrá para mover"));
+                let mut title = Row::title(&say!(
+                    "{name}: pulsá para ocultar, arrastrá para mover",
+                    "{name}: press to hide, drag to move"
+                ));
                 title.keys = vec![
                     [
                         "menus.dock",
@@ -672,44 +712,44 @@ impl Panel {
                 }));
                 for (i, custom) in c.menus.custom.iter().enumerate() {
                     if custom.menu == kind {
-                        rows.push(Row::button(&custom.title, "Quitar", Action::Forget(i)))
+                        rows.push(Row::button(&custom.title, tr!("Quitar"), Action::Forget(i)))
                     }
                 }
                 rows.push(Row::button(
-                    "Acción propia",
-                    "Agregar",
+                    tr!("Acción propia"),
+                    tr!("Agregar"),
                     Action::Pick(Pick::Menu),
                 ));
                 rows
             }
             section::MEDIA => {
                 let when = [
-                    ("Automático", "auto"),
-                    ("Siempre", "always"),
-                    ("Nunca", "never"),
+                    (tr!("Automático"), "auto"),
+                    (tr!("Siempre"), "always"),
+                    (tr!("Nunca"), "never"),
                 ];
                 let when = when
                     .into_iter()
                     .map(|(l, v)| (l, Preference(v), c.bar_media == v))
                     .collect();
                 let mut rows = vec![
-                    choice("Mostrar en la barra", "bar_media", when),
+                    choice(tr!("Mostrar en la barra"), "bar_media", when),
                     Row::knob(Knob::MediaRest)
-                        .unless(c.bar_media != "auto", "Solo con Mostrar automático"),
+                        .unless(c.bar_media != "auto", tr!("Solo con Mostrar automático")),
                     Row::knob(Knob::MediaTitle),
-                    Row::toggle(Toggle::Accent, c).words("carátula color"),
-                    Row::title("Aplicaciones que no se muestran"),
+                    Row::toggle(Toggle::Accent, c).words(tr!("carátula color")),
+                    Row::title(tr!("Aplicaciones que no se muestran")),
                 ];
                 if c.media_ignore.is_empty() {
                     rows.push(Row::note(
-                        "Ninguna. Se agregan desde el menú de la música, con «No mostrar».",
+                        tr!("Ninguna. Se agregan desde el menú de la música, con «No mostrar»."),
                         1,
                     ))
                 }
                 rows.extend(c.media_ignore.iter().enumerate().map(|(i, app)| {
                     Row::button(
                         &crate::shell::stem(app),
-                        "Volver a mostrar",
+                        tr!("Volver a mostrar"),
                         Action::Unignore(i),
                     )
                 }));
@@ -723,14 +763,14 @@ impl Panel {
                 let help = self.help_keys;
                 let mut rows = vec![Row::new(
                     if help {
-                        "Editar atajos"
+                        tr!("Editar atajos")
                     } else {
-                        "Ver atajos vigentes"
+                        tr!("Ver atajos vigentes")
                     },
                     "",
                     Kind::Wide(Action::Shortcuts),
                 )];
-                let mut title = Row::title("Acciones");
+                let mut title = Row::title(tr!("Acciones"));
                 title.keys = vec!["hotkeys"];
                 rows.push(title);
                 rows.extend(
@@ -740,7 +780,7 @@ impl Panel {
                         .map(|item| Row::new(item.title, "", Kind::Key(item.id)).words(item.words)),
                 );
                 if help && self.active_keys.is_empty() {
-                    rows.push(Row::note("Ningún atajo está activo ahora.", 1))
+                    rows.push(Row::note(tr!("Ningún atajo está activo ahora."), 1))
                 }
                 rows
             }
@@ -754,31 +794,33 @@ impl Panel {
                     .map(|(i, n)| (n, Action::Monitor(i), c.monitor == i))
                     .collect();
                 rows.push(
-                    choice("Dock en la pantalla", "monitor", list)
-                        .unless(self.screens.len() < 2, "Hay una sola pantalla"),
+                    choice(tr!("Dock en la pantalla"), "monitor", list)
+                        .unless(self.screens.len() < 2, tr!("Hay una sola pantalla")),
                 );
                 rows.push(
                     Row::toggle(Toggle::Displays, c)
-                        .words("monitores barra")
-                        .unless(!c.bar, "La barra está apagada"),
+                        .words(tr!("monitores barra"))
+                        .unless(!c.bar, tr!("La barra está apagada")),
                 );
-                rows.push(Row::title("Módulos propios en la barra de cada pantalla"));
+                rows.push(Row::title(tr!(
+                    "Módulos propios en la barra de cada pantalla"
+                )));
                 let own = |key: &str| c.screens.iter().any(|s| s.id == key);
                 rows.extend(self.screens.iter().map(|(key, name)| {
                     let kind = Kind::Switch(Action::OwnBar(key.clone()), own(key));
-                    Row::new(name, "", kind).words("monitor módulos")
+                    Row::new(name, "", kind).words(tr!("monitor módulos"))
                 }));
                 for s in &c.screens {
                     if !self.screens.iter().any(|(key, _)| *key == s.id) {
                         rows.push(Row::button(
-                            "Pantalla desconectada",
-                            "Olvidar",
+                            tr!("Pantalla desconectada"),
+                            tr!("Olvidar"),
                             Action::OwnBar(s.id.clone()),
                         ))
                     }
                 }
                 rows.push(Row::note(
-                    "Sin módulos propios, cada pantalla usa los de la sección Barra. Para cambiarlos, abrí el menú de esa barra y elegí Editar barra.",
+                    tr!("Sin módulos propios, cada pantalla usa los de la sección Barra. Para cambiarlos, abrí el menú de esa barra y elegí Editar barra."),
                     2,
                 ));
                 rows
@@ -787,31 +829,31 @@ impl Panel {
                 let login = Action::Welcome(crate::welcome::Do::Login(!self.login));
                 let mut rows = vec![
                     Row::toggle(Toggle::Widgets, c),
-                    Row::new("Abrir VEIL con Windows", "", Kind::Switch(login, self.login))
-                        .words("inicio arranque automático encender")
-                        .unless(crate::paths::isolated(), "No disponible en la prueba"),
+                    Row::new(tr!("Abrir VEIL con Windows"), "", Kind::Switch(login, self.login))
+                        .words(tr!("inicio arranque automático encender"))
+                        .unless(crate::paths::isolated(), tr!("No disponible en la prueba")),
                     Row::button(
-                        "Bienvenida",
-                        "Volver a verla",
+                        tr!("Bienvenida"),
+                        tr!("Volver a verla"),
                         Action::Welcome(crate::welcome::Do::Again),
                     )
-                    .words("primeros pasos tutorial empezar"),
-                    Row::button("Acerca de VEIL", "Ver", Action::About)
-                        .words("versión novedades ayuda licencias créditos qué cambió"),
-                    Row::button("Archivo de configuración", "Abrir", Action::Edit).words("toml"),
-                    Row::button("Diagnóstico", "Revisar y copiar", Action::Diagnostic)
-                        .words("versión error"),
-                    Row::button("Medidas originales", "Restablecer", Action::Reset),
-                    Row::button("VEIL", "Salir", Action::Exit).words("cerrar"),
+                    .words(tr!("primeros pasos tutorial empezar")),
+                    Row::button(tr!("Acerca de VEIL"), tr!("Ver"), Action::About)
+                        .words(tr!("versión novedades ayuda licencias créditos qué cambió")),
+                    Row::button(tr!("Archivo de configuración"), tr!("Abrir"), Action::Edit).words("toml"),
+                    Row::button(tr!("Diagnóstico"), tr!("Revisar y copiar"), Action::Diagnostic)
+                        .words(tr!("versión error")),
+                    Row::button(tr!("Medidas originales"), tr!("Restablecer"), Action::Reset),
+                    Row::button("VEIL", tr!("Salir"), Action::Exit).words("cerrar"),
                     Row::note(
-                        "El diagnóstico incluye la versión de Windows, las pantallas y opciones de VEIL. Podés revisarlo antes de copiarlo.",
+                        tr!("El diagnóstico incluye la versión de Windows, las pantallas y opciones de VEIL. Podés revisarlo antes de copiarlo."),
                         2,
                     ),
                 ];
                 rows.extend(self.windows_rows(c));
                 if crate::recovery::safe() {
                     rows.push(Row::note(
-                        "Modo seguro · reiniciá VEIL para guardar cambios",
+                        tr!("Modo seguro · reiniciá VEIL para guardar cambios"),
                         1,
                     ))
                 }
@@ -821,7 +863,7 @@ impl Panel {
         // Restablecer la privacidad volvería a encenderlo todo.
         if section != section::PRIVACY && rows.iter().any(|r| !r.keys.is_empty()) {
             rows.push(Row::new(
-                "Restablecer esta sección",
+                tr!("Restablecer esta sección"),
                 "",
                 Kind::Wide(Action::DefaultSection),
             ))
@@ -830,50 +872,55 @@ impl Panel {
     }
     fn privacy_rows(&self, c: &Config) -> Vec<Row> {
         use crate::privacy::{Do, Wipe, SOURCES};
-        let mut rows = vec![Row::title("Qué puede leer VEIL")];
+        let mut rows = vec![Row::title(tr!("Qué puede leer VEIL"))];
         rows.extend(SOURCES.map(|(toggle, name, place)| {
-            let kind = Kind::Part(Action::Toggle(toggle), toggle.get(c), place, false);
-            Row::new(name, toggle.key(), kind).words("privacidad datos leer")
+            let kind = Kind::Part(Action::Toggle(toggle), toggle.get(c), tr!(place), false);
+            Row::new(tr!(name), toggle.key(), kind).words(tr!("privacidad datos leer"))
         }));
         rows.push(Row::button(
-            "Todo a la vez",
-            "Apagar todo",
+            tr!("Todo a la vez"),
+            tr!("Apagar todo"),
             Action::Privacy(Do::Nothing),
         ));
         rows.push(Row::note(
-            "Nada sale de tu equipo: VEIL no tiene cuenta, no mide cómo lo usás y no se conecta a Internet. Lo que buscás en la web lo abre tu navegador.",
+            tr!("Nada sale de tu equipo: VEIL no tiene cuenta, no mide cómo lo usás y no se conecta a Internet. Lo que buscás en la web lo abre tu navegador."),
             2,
         ));
-        rows.push(Row::title("Lo que VEIL anotó"));
+        rows.push(Row::title(tr!("Lo que VEIL anotó")));
         let row = match self.wipe {
             Wipe::No => Row::button(
-                "Historial y notas",
-                "Borrar datos…",
+                tr!("Historial y notas"),
+                tr!("Borrar datos…"),
                 Action::Privacy(Do::Ask),
             ),
             Wipe::Ask => Row::new(
-                "¿También tus notas?",
+                tr!("¿También tus notas?"),
                 "",
                 Kind::Pair(
-                    "Sí, borrar todo".into(),
+                    tr!("Sí, borrar todo").into(),
                     Action::Privacy(Do::Wipe),
-                    "No".into(),
+                    tr!("No").into(),
                     Action::Privacy(Do::Keep),
                 ),
             ),
-            Wipe::Busy => Row::button("Historial y notas", "Borrando…", Action::Privacy(Do::Keep))
-                .unless(true, "Borrando…"),
+            Wipe::Busy => Row::button(
+                tr!("Historial y notas"),
+                tr!("Borrando…"),
+                Action::Privacy(Do::Keep),
+            )
+            .unless(true, tr!("Borrando…")),
         };
-        rows.push(row.words("privacidad eliminar limpiar"));
+        rows.push(row.words(tr!("privacidad eliminar limpiar")));
         rows.push(Row::note(
-            "Borra historial, notas, tareas, copias y registros. No se puede deshacer. Quedan tus ajustes, temas, perfiles, iconos y escenas.",
+            tr!("Borra historial, notas, tareas, copias y registros. No se puede deshacer. Quedan tus ajustes, temas, perfiles, iconos y escenas."),
             2,
         ));
         rows.push(
-            Row::button("Carpeta de datos", "Mostrar", Action::DataFolder).words("dónde archivos"),
+            Row::button(tr!("Carpeta de datos"), tr!("Mostrar"), Action::DataFolder)
+                .words(tr!("dónde archivos")),
         );
         rows.push(Row::note(
-            "El informe de un fallo no se envía: lo copiás vos desde Avanzado, y lo podés leer antes.",
+            tr!("El informe de un fallo no se envía: lo copiás vos desde Avanzado, y lo podés leer antes."),
             1,
         ));
         rows
@@ -881,7 +928,7 @@ impl Panel {
     /// Lo que VEIL usa de Windows sin garantía, con su reserva a mano si algo cambió.
     fn windows_rows(&self, c: &Config) -> Vec<Row> {
         let seen = &self.compat;
-        let mut rows = vec![Row::title("Lo que depende de Windows por dentro")];
+        let mut rows = vec![Row::title(tr!("Lo que depende de Windows por dentro"))];
         for (i, part) in Piece::ALL.into_iter().enumerate() {
             let (toggle, bad) = (part.toggle(), seen.trouble[i]);
             let kind = Kind::Part(
@@ -893,27 +940,27 @@ impl Panel {
             let trial = part == Piece::Taskbar && crate::paths::isolated();
             rows.push(
                 Row::new(part.name(), toggle.key(), kind)
-                    .words("compatibilidad actualización")
-                    .unless(trial, "No disponible en la prueba"),
+                    .words(tr!("compatibilidad actualización"))
+                    .unless(trial, tr!("No disponible en la prueba")),
             );
             if bad {
                 let (text, action) = match part {
                     Piece::Taskbar if seen.auto => continue,
                     Piece::Taskbar => (
-                        "Que Windows la oculte",
+                        tr!("Que Windows la oculte"),
                         Action::Windows(compat::Do::AutoHide),
                     ),
-                    Piece::Tray => ("Abrir la de Windows", Action::System(Cmd::Tray)),
-                    Piece::Pins => ("Elegir aplicaciones", Action::Page(Page::Apps)),
-                    Piece::Scenes => ("Elegir un fondo", Action::Page(Page::Backgrounds)),
+                    Piece::Tray => (tr!("Abrir la de Windows"), Action::System(Cmd::Tray)),
+                    Piece::Pins => (tr!("Elegir aplicaciones"), Action::Page(Page::Apps)),
+                    Piece::Scenes => (tr!("Elegir un fondo"), Action::Page(Page::Backgrounds)),
                 };
                 rows.push(Row::button(part.backup(), text, action))
             }
         }
         let text = if seen.checking {
-            "Comprobando…"
+            tr!("Comprobando…")
         } else {
-            "Comprobar otra vez"
+            tr!("Comprobar otra vez")
         };
         let build = format!("Windows {}", compat::build());
         rows.push(Row::button(
@@ -922,7 +969,7 @@ impl Panel {
             Action::Windows(compat::Do::Again),
         ));
         rows.push(Row::note(
-            "Windows no garantiza estas cuatro. Si una actualización cambia alguna, VEIL usa su reserva y avisa una sola vez.",
+            tr!("Windows no garantiza estas cuatro. Si una actualización cambia alguna, VEIL usa su reserva y avisa una sola vez."),
             2,
         ));
         rows
@@ -937,68 +984,84 @@ impl Panel {
             };
         let l = &c.launcher;
         let mut rows = vec![
-            Row::title("Lanzador"),
+            Row::title(tr!("Lanzador")),
             choice(
-                "Al tocar la flor",
+                tr!("Al tocar el logo"),
                 "launcher.flower",
                 &l.flower,
                 &[
-                    ("Lanzador", "launcher"),
-                    ("Vista general", "overview"),
-                    ("Ajustes", "settings"),
+                    (tr!("Lanzador"), "launcher"),
+                    (tr!("Vista general"), "overview"),
+                    (tr!("Ajustes"), "settings"),
                 ],
             ),
             choice(
-                "Estilo",
+                tr!("Estilo"),
                 "launcher.style",
                 &l.style,
-                &[("Tarjeta", "card"), ("Completo", "full"), ("Lista", "list")],
+                &[
+                    (tr!("Tarjeta"), "card"),
+                    (tr!("Completo"), "full"),
+                    (tr!("Lista"), "list"),
+                ],
             ),
             choice(
-                "Lugar",
+                tr!("Lugar"),
                 "launcher.position",
                 &l.position,
                 &[
-                    ("Centro", "center"),
-                    ("Junto al dock", "dock"),
-                    ("Esquina", "corner"),
+                    (tr!("Centro"), "center"),
+                    (tr!("Junto al dock"), "dock"),
+                    (tr!("Esquina"), "corner"),
                 ],
             )
-            .unless(l.style == "full", "Ocupa toda la pantalla"),
+            .unless(l.style == "full", tr!("Ocupa toda la pantalla")),
         ];
         rows.extend(knob::LAUNCHER.map(|k| {
             let side = matches!(k, Knob::LaunchWidth | Knob::LaunchHeight);
             Row::knob(k)
-                .unless(side && l.style == "full", "Ocupa toda la pantalla")
+                .unless(side && l.style == "full", tr!("Ocupa toda la pantalla"))
                 .unless(
                     k == Knob::LaunchColumns && l.style == "list",
-                    "La lista tiene una sola",
+                    tr!("La lista tiene una sola"),
                 )
         }));
         rows.extend([
             Row::toggle(Toggle::Labels, c)
                 .words("texto")
-                .unless(l.style == "list", "La lista siempre los muestra"),
+                .unless(l.style == "list", tr!("La lista siempre los muestra")),
             Row::toggle(Toggle::Latest, c).words("recientes"),
             Row::toggle(Toggle::Letters, c).words("alfabeto"),
-            Row::new("Atajo del lanzador", "", Kind::Key("lanzador.abrir")),
-            Row::title("Buscador"),
-            Row::toggle(Toggle::Previews, c).words("vista general ventanas"),
-            Row::new("Atajo de la vista general", "", Kind::Key("vista.general")),
+            Row::new(tr!("Atajo del lanzador"), "", Kind::Key("lanzador.abrir")),
+            Row::title(tr!("Buscador")),
+            Row::toggle(Toggle::Previews, c).words(tr!("vista general ventanas")),
+            Row::new(
+                tr!("Atajo de la vista general"),
+                "",
+                Kind::Key("vista.general"),
+            ),
             choice(
-                "Buscar en la web con",
+                tr!("Buscar en la web con"),
                 "search.web",
                 &c.search.web,
                 &crate::search::ENGINES.map(|e| (e.1, e.0)),
             ),
-            Row::toggle(Toggle::History, c).words("historial uso orden"),
-            Row::button("Historial de lo que abriste", "Borrar", Action::ForgetUse),
-            Row::title("Archivos"),
-            Row::toggle(Toggle::Files, c).words("índice documentos carpetas"),
-            Row::note("Usa el índice de Windows. No sale de tu equipo.", 1),
+            Row::toggle(Toggle::History, c).words(tr!("historial uso orden")),
+            Row::button(
+                tr!("Historial de lo que abriste"),
+                tr!("Borrar"),
+                Action::ForgetUse,
+            ),
+            Row::title(tr!("Archivos")),
+            Row::toggle(Toggle::Files, c).words(tr!("índice documentos carpetas")),
+            Row::note(tr!("Usa el índice de Windows. No sale de tu equipo."), 1),
         ]);
-        let mut add = Row::button("Carpetas que no se buscan", "Agregar…", Action::AddFolder)
-            .unless(!c.search.files, "La búsqueda de archivos está apagada");
+        let mut add = Row::button(
+            tr!("Carpetas que no se buscan"),
+            tr!("Agregar…"),
+            Action::AddFolder,
+        )
+        .unless(!c.search.files, tr!("La búsqueda de archivos está apagada"));
         add.keys = vec!["search.skip_folders"];
         rows.push(add);
         rows.extend(
@@ -1006,43 +1069,45 @@ impl Panel {
                 .skip_folders
                 .iter()
                 .enumerate()
-                .map(|(i, path)| Row::button(path, "Volver a buscar", Action::DropFolder(i))),
+                .map(|(i, path)| Row::button(path, tr!("Volver a buscar"), Action::DropFolder(i))),
         );
         rows.extend([
-            Row::title("Portapapeles"),
-            Row::toggle(Toggle::Clipboard, c).words("historial copiar"),
+            Row::title(tr!("Portapapeles")),
+            Row::toggle(Toggle::Clipboard, c).words(tr!("historial copiar")),
             Row::note(
-                "Guarda hasta 50 textos en memoria y los borra al bloquear la sesión. Windows \
-                 tiene el suyo con Win + V.",
+                tr!(
+                    "Guarda hasta 50 textos en memoria y los borra al bloquear la sesión. Windows \
+                 tiene el suyo con Win + V."
+                ),
                 2,
             ),
             Row::new(
-                "Atajo del portapapeles",
+                tr!("Atajo del portapapeles"),
                 "",
                 Kind::Key("portapapeles.abrir"),
             ),
             Row::new(
-                "No guardar lo que copia",
+                tr!("No guardar lo que copia"),
                 "search.skip_apps",
                 Kind::Input(Field::Skip),
             )
-            .words("excluir programa aplicación"),
+            .words(tr!("excluir programa aplicación")),
         ]);
         rows.extend(
             c.search
                 .skip_apps
                 .iter()
                 .enumerate()
-                .map(|(i, name)| Row::button(name, "Volver a guardar", Action::HearApp(i))),
+                .map(|(i, name)| Row::button(name, tr!("Volver a guardar"), Action::HearApp(i))),
         );
         rows.extend([
-            Row::title("Ventanas"),
-            Row::toggle(Toggle::Switcher, c).words("cambiador alt tab"),
+            Row::title(tr!("Ventanas")),
+            Row::toggle(Toggle::Switcher, c).words(tr!("cambiador alt tab")),
             Row::note(
                 if self.alt_taken {
-                    "Otra aplicación ya usa Alt + Espacio. Alt + Tab sigue siendo de Windows."
+                    tr!("Otra aplicación ya usa Alt + Espacio. Alt + Tab sigue siendo de Windows.")
                 } else {
-                    "Mantené Alt y tocá Espacio; al soltar Alt se elige. Alt + Tab no cambia."
+                    tr!("Mantené Alt y tocá Espacio; al soltar Alt se elige. Alt + Tab no cambia.")
                 },
                 1,
             ),
@@ -1074,7 +1139,8 @@ impl Panel {
         let query = crate::search::fold(&self.find);
         let catalog = catalog::all();
         let mut out = vec![];
-        for (s, (name, _)) in section::NAMES.iter().enumerate() {
+        for s in 0..section::NAMES.len() {
+            let name = section::name(s);
             for (i, row) in self.rows(s, c, t).into_iter().enumerate() {
                 if !row.listed() {
                     continue;
@@ -1105,12 +1171,12 @@ impl Panel {
         let mut out: Vec<(String, String, &'static str)> = vec![];
         match pick {
             Pick::Zone => {
-                out.push((String::new(), "Ninguna".into(), ""));
+                out.push((String::new(), tr!("Ninguna").into(), ""));
                 out.extend(self.zones.iter().map(|z| (z.0.clone(), z.1.clone(), "")))
             }
             Pick::App => out.extend(self.apps.iter().map(|(key, name, _)| {
                 let own = self.dressed.contains(key);
-                let detail = if own { "Cambiado" } else { "" };
+                let detail = if own { tr!("Cambiado") } else { "" };
                 (key.clone(), name.clone(), detail)
             })),
             Pick::Widget => out.extend(self.widget_choices(c)),
@@ -1121,17 +1187,17 @@ impl Panel {
                 out.extend(free.map(|a| (a.0.clone(), a.1.clone(), "")))
             }
             Pick::RestNote => {
-                out.push((String::new(), "La primera".into(), ""));
+                out.push((String::new(), tr!("La primera").into(), ""));
                 let list = crate::desk::notes().into_iter();
-                out.extend(list.map(|id| (id.clone(), id, "Nota")))
+                out.extend(list.map(|id| (id.clone(), id, tr!("Nota"))))
             }
             _ => {
                 let wheel = matches!(pick, Pick::Click(_, Button::Wheel));
                 if matches!(pick, Pick::Click(..)) {
-                    out.push((String::new(), "Como viene de fábrica".into(), ""))
+                    out.push((String::new(), tr!("Como viene de fábrica").into(), ""))
                 }
                 if matches!(pick, Pick::Corner(_)) {
-                    out.push((String::new(), "Nada".into(), ""))
+                    out.push((String::new(), tr!("Nada").into(), ""))
                 }
                 out.extend(
                     catalog::all()
@@ -1149,17 +1215,17 @@ impl Panel {
                         .map(|item| {
                             let title = match item.action {
                                 Action::Step(k, _) if wheel => k.label(),
-                                Action::Volume(_) if wheel => "Volumen",
+                                Action::Volume(_) if wheel => tr!("Volumen"),
                                 _ => item.title,
                             };
-                            (item.id.into(), title.into(), "Acción")
+                            (item.id.into(), title.into(), tr!("Acción"))
                         }),
                 );
                 if pick == Pick::Menu {
                     out.extend(
                         self.links
                             .iter()
-                            .map(|(name, path)| (path.clone(), name.clone(), "Aplicación")),
+                            .map(|(name, path)| (path.clone(), name.clone(), tr!("Aplicación"))),
                     )
                 }
             }
@@ -1220,7 +1286,7 @@ impl Painter<'_> {
         }
         self.push(
             value,
-            &format!("Escribir {}", k.label().to_lowercase()),
+            &say!("Escribir {}", "Type {}", k.label().to_lowercase()),
             Action::Write(Field::Size(k)),
         );
         let now = self.typed(&Field::Size(k)).unwrap_or_else(|| k.text(c));
@@ -1253,8 +1319,8 @@ impl Painter<'_> {
         b.rect(x + at - r, mid - r, r * 2, r * 2, r, t.fg);
         self.p.tracks.push(([x - 9, y, w + 18, h], slider));
         for (x, g, name, delta) in [
-            (CONTROL, "\u{e738}", "Reducir", -1),
-            (x + w + 12, "\u{e710}", "Aumentar", 1),
+            (CONTROL, "\u{e738}", tr!("Reducir"), -1),
+            (x + w + 12, "\u{e710}", tr!("Aumentar"), 1),
         ] {
             let area = [x, y, 32, h];
             self.glow(area, t.inner);
@@ -1285,10 +1351,14 @@ impl Painter<'_> {
             }
             self.push(
                 area,
-                &format!("Volver al valor de fábrica: {}", row.label),
+                &say!(
+                    "Volver al valor de fábrica: {}",
+                    "Back to the default: {}",
+                    row.label
+                ),
                 Action::Default(row.keys.clone()),
             );
-            self.tip(area, "Volver al valor de fábrica", Action::Close)
+            self.tip(area, tr!("Volver al valor de fábrica"), Action::Close)
         }
         if let Some(why) = row.why {
             if visible {
@@ -1322,14 +1392,14 @@ impl Painter<'_> {
         if let Kind::Switch(a, on) = &row.kind {
             let area = [LEFT + 24, y, EDGE - LEFT - 24, h];
             self.glow(area, t.inner);
-            let state = if *on { "sí" } else { "no" };
+            let state = if *on { tr!("sí") } else { "no" };
             self.push(area, &format!("{}: {state}", row.label), a.clone());
             self.toggles(*on, &row.label, "")
         }
         if let Kind::Part(a, on, now, bad) = &row.kind {
             let area = [LEFT + 24, y, EDGE - LEFT - 24, h];
             self.glow(area, t.inner);
-            let state = if *on { "sí" } else { "no" };
+            let state = if *on { tr!("sí") } else { "no" };
             let name = format!("{}: {state}. {now}", row.label);
             self.push(area, &name, a.clone());
             self.toggles(*on, &row.label, now);
@@ -1387,7 +1457,7 @@ impl Painter<'_> {
                     }
                     self.push(
                         area,
-                        &format!("Acento {color}"),
+                        &say!("Acento {color}", "Accent {color}"),
                         Action::Accent(color.into()),
                     );
                     self.option(true, own_accent(c, color))
@@ -1438,7 +1508,7 @@ impl Painter<'_> {
                     }
                     self.push(
                         area,
-                        &format!("Acento {text}"),
+                        &say!("Acento {text}", "Accent {text}"),
                         Action::Accent(text.clone()),
                     );
                     self.option(true, own_accent(c, &text))
@@ -1479,7 +1549,9 @@ impl Painter<'_> {
             Field::Name(key) => self.p.apps.iter().find(|a| a.0 == *key).map(|a| &a.1),
             _ => None,
         };
-        let hint = hint.map_or("Escribir…", |name| name.as_str()).to_owned();
+        let hint = hint
+            .map_or(tr!("Escribir…"), |name| name.as_str())
+            .to_owned();
         if show {
             let [x, y, w, h] = area;
             b.rect(x, y, w, h, t.inner.min(10), self.surface);
@@ -1493,7 +1565,7 @@ impl Painter<'_> {
                 b.outline(area, t.inner.min(10), t.accent)
             }
         }
-        let name = format!("Escribir: {}", label.to_lowercase());
+        let name = say!("Escribir: {}", "Type: {}", label.to_lowercase());
         let now = text.unwrap_or_else(|| field.read(c));
         self.target(area, &name, Action::Write(field));
         self.says(Role::Edit, State::Text(now), label, "")
@@ -1512,7 +1584,9 @@ impl Painter<'_> {
     fn key(&mut self, id: &'static str, title: &str, y: i32, h: i32, c: &Config) {
         let current = self.p.active_keys.get(id).or_else(|| c.hotkeys.get(id));
         let active = self.p.active_keys.contains_key(id);
-        let label = current.filter(|v| !v.is_empty()).cloned();
+        let label = current
+            .filter(|v| !v.is_empty())
+            .map(|v| crate::hotkey::shown(v));
         if self.p.help_keys && self.p.section == section::KEYS {
             let label = label.unwrap_or_default();
             let area = [EDGE - 230, y, 226, h];
@@ -1521,9 +1595,9 @@ impl Painter<'_> {
         }
         let wide = if label.is_some() { 180 } else { 224 };
         let text = if self.p.recording == Some(id) {
-            "Pulsá las teclas"
+            tr!("Pulsá las teclas")
         } else {
-            label.as_deref().unwrap_or("Grabar")
+            label.as_deref().unwrap_or(tr!("Grabar"))
         };
         self.named(
             [EDGE - 224, y + 1, wide, h - 2],
@@ -1536,7 +1610,10 @@ impl Painter<'_> {
             self.icon(
                 [EDGE - 38, y + 1, 38, h - 2],
                 "\u{e74d}",
-                &format!("Quitar el atajo de {title}"),
+                &say!(
+                    "Quitar el atajo de {title}",
+                    "Remove the shortcut from {title}"
+                ),
                 Action::ClearKey(id),
                 false,
             )
@@ -1551,7 +1628,7 @@ impl Painter<'_> {
             b.glyph(m.icon(), [TEXT - 4, y, 28, h], 14, col);
             b.text(m.name(), [TEXT + 26, y, 150, h], 13, col, false, false);
         }
-        let state = if on { "sí" } else { "no" };
+        let state = if on { tr!("sí") } else { "no" };
         self.push(
             area,
             &format!("{}: {state}", m.name()),
@@ -1560,9 +1637,13 @@ impl Painter<'_> {
         self.toggles(on, m.name(), "");
         if m.looks() {
             let now = crate::bar::look(c, m);
-            let items = [("Icono", "icon"), ("Texto", "text"), ("Ambos", "both")]
-                .map(|(l, v)| (l, Action::Look(m, v), now == v))
-                .to_vec();
+            let items = [
+                (tr!("Icono"), "icon"),
+                (tr!("Texto"), "text"),
+                (tr!("Ambos"), "both"),
+            ]
+            .map(|(l, v)| (l, Action::Look(m, v), now == v))
+            .to_vec();
             self.segments([CONTROL, y + 1, 206, h - 2], m.name(), items)
         }
         if !matches!(m, Module::Space | Module::Rule | Module::Text) {
@@ -1574,7 +1655,11 @@ impl Painter<'_> {
             self.icon(
                 [EDGE - 88, y + 1, 36, h - 2],
                 "\u{e962}",
-                &format!("Elegir qué hace cada clic en {}", m.name()),
+                &say!(
+                    "Elegir qué hace cada clic en {}",
+                    "Choose what each click on {} does",
+                    m.name()
+                ),
                 Action::Clicks(m),
                 own,
             )
@@ -1627,7 +1712,7 @@ impl Painter<'_> {
         if self.shown(y, h) {
             if fixed {
                 let area = [TEXT + 312, y, 140, h];
-                b.text("Siempre visible", area, 12, t.muted, false, false)
+                b.text(tr!("Siempre visible"), area, 12, t.muted, false, false)
             } else {
                 let x = EDGE - 92;
                 let top = y + (h - 20) / 2;
@@ -1636,18 +1721,22 @@ impl Painter<'_> {
             b.glyph("\u{e76f}", [EDGE - 40, y, 36, h], 14, t.muted);
             self.p.handles.push(([EDGE - 44, y, 44, h], i));
         }
-        let state = if on { "sí" } else { "no" };
+        let state = if on { tr!("sí") } else { "no" };
         self.push(
             area,
-            &format!("{}: {state}. Alt y flechas para mover", item.title),
+            &say!(
+                "{}: {state}. Alt y flechas para mover",
+                "{}: {state}. Alt and arrows to move",
+                item.title
+            ),
             Action::MenuRow(i),
         );
-        self.toggles(on, &item.title, "Alt y flechas para mover")
+        self.toggles(on, &item.title, tr!("Alt y flechas para mover"))
     }
     fn broken(&mut self) {
         let (b, t) = (self.b, self.t);
         b.text(
-            "Revisá la configuración",
+            tr!("Revisá la configuración"),
             [164, 96, 432, 42],
             18,
             t.fg,
@@ -1655,7 +1744,7 @@ impl Painter<'_> {
             false,
         );
         b.text(
-            "Guardaremos el archivo dañado antes de reemplazarlo.",
+            tr!("Guardaremos el archivo dañado antes de reemplazarlo."),
             [164, 138, 432, 36],
             13,
             t.muted,
@@ -1663,11 +1752,11 @@ impl Painter<'_> {
             false,
         );
         for (i, (name, a)) in [
-            ("Ver el error", Action::Error),
-            ("Editar configuración", Action::Edit),
-            ("Volver a la última válida", Action::Recover(false)),
-            ("Empezar de nuevo", Action::Recover(true)),
-            ("Salir de VEIL", Action::Exit),
+            (tr!("Ver el error"), Action::Error),
+            (tr!("Editar configuración"), Action::Edit),
+            (tr!("Volver a la última válida"), Action::Recover(false)),
+            (tr!("Empezar de nuevo"), Action::Recover(true)),
+            (tr!("Salir de VEIL"), Action::Exit),
         ]
         .into_iter()
         .enumerate()
@@ -1685,8 +1774,8 @@ impl Painter<'_> {
         }
         b.glyph("\u{e721}", [16, TOP, 30, 34], 12, t.muted);
         let hint = match self.p.view {
-            View::Pick(_) => "Filtrar",
-            _ => "Buscar un ajuste",
+            View::Pick(_) => tr!("Filtrar"),
+            _ => tr!("Buscar un ajuste"),
         };
         let text = if empty {
             hint.to_owned()
@@ -1696,13 +1785,13 @@ impl Painter<'_> {
         let col = if empty { t.muted } else { t.fg };
         b.text(&text, [46, TOP, 118, 34], 13, col, false, false);
         if empty {
-            self.target(area, "Buscar un ajuste", Action::Find);
+            self.target(area, tr!("Buscar un ajuste"), Action::Find);
             self.says(Role::Edit, State::Text(String::new()), "", "")
         } else {
             self.icon(
                 [162, TOP, 34, 34],
                 "\u{e711}",
-                "Borrar la búsqueda",
+                tr!("Borrar la búsqueda"),
                 Action::Find,
                 false,
             )
@@ -1710,7 +1799,8 @@ impl Painter<'_> {
         // Con poca altura las secciones se aprietan antes que quedar afuera.
         let n = section::NAMES.len() as i32;
         let unit = unit.min((self.p.tall - 12 - 34 - 8 - TOP - 42) / n);
-        for (i, (name, icon)) in section::NAMES.into_iter().enumerate() {
+        for (i, (_, icon)) in section::NAMES.into_iter().enumerate() {
+            let name = section::name(i);
             let area = [12, TOP + 42 + i as i32 * unit, 184, unit - 2];
             let on = self.p.section == i && (empty || self.p.view != View::Rows);
             let [x, y, w, h] = area;
@@ -1728,8 +1818,8 @@ impl Painter<'_> {
         let (undo, redo) = self.p.undo;
         let tall = 34;
         for (x, icon, name, action, on) in [
-            (12, "\u{e7a7}", "Deshacer", Action::Undo, undo),
-            (60, "\u{e7a6}", "Rehacer", Action::Redo, redo),
+            (12, "\u{e7a7}", tr!("Deshacer"), Action::Undo, undo),
+            (60, "\u{e7a6}", tr!("Rehacer"), Action::Redo, redo),
         ] {
             let area = [x, self.p.tall - 12 - tall, 44, tall];
             if on {
@@ -1741,7 +1831,7 @@ impl Painter<'_> {
         self.icon(
             [152, self.p.tall - 12 - tall, 44, tall],
             "\u{e7e8}",
-            "Salir de VEIL",
+            tr!("Salir de VEIL"),
             Action::Exit,
             false,
         );
@@ -1791,7 +1881,7 @@ impl Painter<'_> {
         if notice {
             self.button(
                 [EDGE - 130, self.p.tall - 47, 130, 34],
-                "Deshacer",
+                tr!("Deshacer"),
                 Action::Undo,
                 true,
             )
@@ -1833,10 +1923,10 @@ impl Painter<'_> {
         let found = self.p.found(c, t);
         if found.is_empty() {
             let area = [LEFT, 200, EDGE - LEFT, 40];
-            b.text("Ningún ajuste coincide", area, 17, t.fg, true, true);
+            b.text(tr!("Ningún ajuste coincide"), area, 17, t.fg, true, true);
             self.button(
                 [LEFT + 148, 250, 240, 38],
-                "Buscar en todo VEIL",
+                tr!("Buscar en todo VEIL"),
                 Action::Page(Page::Overview),
                 false,
             );
@@ -1844,10 +1934,10 @@ impl Painter<'_> {
         }
         self.begin_list(TOP, self.p.room(), found.len() as i32 * unit);
         for (i, (section, row, label)) in found.into_iter().enumerate() {
-            let name = section::NAMES[section].0;
+            let name = section::name(section);
             let y = TOP + i as i32 * unit - self.p.scroll;
             self.line(y, unit, &label, name, Action::Jump(section, row), i == 0);
-            let name = format!("{label}, en {name}");
+            let name = say!("{label}, en {name}", "{label}, in {name}");
             self.says(Role::Button, State::Plain, &name, "")
         }
         self.end_list();
@@ -1871,7 +1961,7 @@ impl Painter<'_> {
         self.icon(
             [LEFT, TOP, 36, 34],
             "\u{e72b}",
-            "Volver",
+            tr!("Volver"),
             Action::Back,
             false,
         );
@@ -1879,19 +1969,20 @@ impl Painter<'_> {
         self.b.text(title, area, 14, self.t.fg, true, false)
     }
     fn clicks(&mut self, m: Module, unit: i32, c: &Config) {
-        self.heading(&format!("Clics en {}", m.name()));
+        self.heading(&say!("Clics en {}", "Clicks on {}", m.name()));
         let mut own = c.modules.get(m.id()).cloned().unwrap_or_default();
         for (i, (button, name)) in Button::ALL.into_iter().enumerate() {
+            let name = tr!(name);
             let y = TOP + 46 + i as i32 * (unit + 4);
             let id = button.field(&mut own).clone();
             let now = catalog::all().into_iter().find(|item| item.id == id);
             let text = match &now {
                 Some(item) => match (button, &item.action) {
                     (Button::Wheel, Action::Step(k, _)) => k.label(),
-                    (Button::Wheel, Action::Volume(_)) => "Volumen",
+                    (Button::Wheel, Action::Volume(_)) => tr!("Volumen"),
                     _ => item.title,
                 },
-                None => "De fábrica",
+                None => tr!("De fábrica"),
             };
             let area = [TEXT, y, 170, unit];
             self.b.text(name, area, 13, self.t.fg, false, false);
@@ -1906,19 +1997,19 @@ impl Painter<'_> {
     }
     fn picker(&mut self, pick: Pick, unit: i32, c: &Config) {
         let title = match pick {
-            Pick::Menu => "Agregar al menú".to_owned(),
-            Pick::Zone => "Segunda zona horaria".into(),
-            Pick::App => "Icono y nombre de una aplicación".into(),
+            Pick::Menu => tr!("Agregar al menú").to_owned(),
+            Pick::Zone => tr!("Segunda zona horaria").into(),
+            Pick::App => tr!("Icono y nombre de una aplicación").into(),
             Pick::Widget => self.p.picked(c).map_or(String::new(), |o| o.label),
-            Pick::RestScene => "Escena de reposo".into(),
-            Pick::RestNote => "Nota de reposo".into(),
+            Pick::RestScene => tr!("Escena de reposo").into(),
+            Pick::RestNote => tr!("Nota de reposo").into(),
             Pick::Rule(i) => c.rules.get(i).map(|r| r.name.clone()).unwrap_or_default(),
-            Pick::Extra => "Acción para el dock".into(),
-            Pick::Corner(i) => crate::corners::NAMES[i].into(),
-            Pick::Quiet => "Aplicación con la que VEIL se calla".into(),
+            Pick::Extra => tr!("Acción para el dock").into(),
+            Pick::Corner(i) => tr!(crate::corners::NAMES[i]).into(),
+            Pick::Quiet => tr!("Aplicación con la que VEIL se calla").into(),
             Pick::Click(m, b) => {
-                let name = Button::ALL.iter().find(|v| v.0 == b).unwrap().1;
-                format!("{name} en {}", m.name())
+                let name = tr!(Button::ALL.iter().find(|v| v.0 == b).unwrap().1);
+                say!("{name} en {}", "{name} on {}", m.name())
             }
         };
         self.heading(&title);
@@ -1928,9 +2019,9 @@ impl Painter<'_> {
             let area = [LEFT, 200, EDGE - LEFT, 40];
             let bare = self.p.find.is_empty();
             let text = if bare {
-                "Todavía no hay nada para elegir"
+                tr!("Todavía no hay nada para elegir")
             } else {
-                "Nada coincide"
+                tr!("Nada coincide")
             };
             self.b.text(text, area, 17, self.t.fg, true, true);
             if bare {
@@ -1938,7 +2029,7 @@ impl Painter<'_> {
             }
             self.button(
                 [LEFT + 148, 250, 240, 38],
-                "Borrar la búsqueda",
+                tr!("Borrar la búsqueda"),
                 Action::Find,
                 false,
             );
@@ -2044,16 +2135,16 @@ fn search_and_jump() {
         p.found(&c, &t)
     };
     for (text, section, label) in [
-        ("separacion", section::DOCK, "Separación"),
-        ("vidrio", section::LOOK, "Desenfocar el fondo"),
-        ("tapiz", section::LOOK, "Fondo del escritorio"),
+        ("separacion", section::DOCK, tr!("Separación")),
+        ("vidrio", section::LOOK, tr!("Desenfocar el fondo")),
+        ("tapiz", section::LOOK, tr!("Fondo del escritorio")),
         (
             "documentos",
             section::MENUS,
-            "Archivos recientes en los menús",
+            tr!("Archivos recientes en los menús"),
         ),
-        ("flotante", section::BAR, "Forma"),
-        ("minutos", section::MEDIA, "Minutos en pausa"),
+        ("flotante", section::BAR, tr!("Forma")),
+        ("minutos", section::MEDIA, tr!("Minutos en pausa")),
     ] {
         let found = look(text);
         assert!(

@@ -32,12 +32,12 @@ pub enum Grant {
 impl Grant {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Mouse => "ratón",
-            Self::Clicks => "clics",
-            Self::Theme => "tema",
-            Self::Media => "música",
-            Self::System => "sistema",
-            Self::Spectrum => "ritmo",
+            Self::Mouse => tr!("ratón"),
+            Self::Clicks => tr!("clics"),
+            Self::Theme => tr!("tema"),
+            Self::Media => tr!("música"),
+            Self::System => tr!("sistema"),
+            Self::Spectrum => tr!("ritmo"),
         }
     }
     /// Mensaje que hace falta este permiso para recibir. Lo comprueba `veil-scene`.
@@ -199,9 +199,19 @@ pub fn inside(path: &str) -> Option<PathBuf> {
         .then(|| path.to_owned())
 }
 impl Scene {
+    /// Nombre y opciones de una escena de fábrica en el idioma elegido.
+    #[allow(dead_code)]
+    pub fn translate(&mut self) {
+        let own = |s: &mut String| *s = tr!(s).to_owned();
+        own(&mut self.name);
+        for o in &mut self.options {
+            own(&mut o.label);
+            o.items.iter_mut().for_each(|i| own(&mut i.label))
+        }
+    }
     pub fn parse(text: &str) -> Result<Self, String> {
-        let s: Self =
-            toml::from_str(text).map_err(|e| format!("Ficha inválida: {}", e.message()))?;
+        let s: Self = toml::from_str(text)
+            .map_err(|e| say!("Ficha inválida: {}", "Invalid manifest: {}", e.message()))?;
         let html = |p: &PathBuf| {
             p.extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("html"))
@@ -210,20 +220,20 @@ impl Scene {
         ids.sort();
         ids.dedup();
         let problem = if s.format != 1 {
-            "Esta escena es de una versión más nueva de VEIL"
+            tr!("Esta escena es de una versión más nueva de VEIL")
         } else if !name(&s.id) {
-            "El identificador lleva minúsculas, números y guiones"
+            tr!("El identificador lleva minúsculas, números y guiones")
         } else if !short(&s.name, 60) || s.author.chars().count() > 60 || s.version.len() > 20 {
-            "El nombre, el autor o la versión son demasiado largos"
+            tr!("El nombre, el autor o la versión son demasiado largos")
         } else if !inside(&s.entry).is_some_and(|p| html(&p)) {
-            "La página de entrada tiene que ser un HTML de la carpeta"
+            tr!("La página de entrada tiene que ser un HTML de la carpeta")
         } else if !matches!(s.fps, 15 | 30 | 60) {
-            "Los cuadros por segundo pueden ser 15, 30 o 60"
+            tr!("Los cuadros por segundo pueden ser 15, 30 o 60")
         } else if s.options.len() > 24
             || ids.len() != s.options.len()
             || !s.options.iter().all(Opt::valid)
         {
-            "Hay una opción mal escrita"
+            tr!("Hay una opción mal escrita")
         } else {
             return Ok(s);
         };
@@ -234,12 +244,13 @@ impl Scene {
         let file = dir.join(FILE);
         let small = fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() <= 64 << 10);
         if !small {
-            return Err(format!("Falta {FILE}"));
+            return Err(say!("Falta {FILE}", "{FILE} is missing"));
         }
-        let text = fs::read_to_string(file).map_err(|_| format!("No se pudo leer {FILE}"))?;
+        let text = fs::read_to_string(file)
+            .map_err(|_| say!("No se pudo leer {FILE}", "Couldn’t read {FILE}"))?;
         let s = Self::parse(&text)?;
         if !dir.join(&s.entry).is_file() {
-            return Err(format!("Falta {}", s.entry));
+            return Err(say!("Falta {}", "{} is missing", s.entry));
         }
         Ok(s)
     }
@@ -276,16 +287,20 @@ fn survey(dir: &Path) -> Result<Vec<PathBuf>, String> {
     ) -> Result<(), String> {
         use std::os::windows::fs::MetadataExt;
         if depth > DEPTH {
-            return Err("Hay demasiadas carpetas anidadas".into());
+            return Err(tr!("Hay demasiadas carpetas anidadas").into());
         }
-        let list = fs::read_dir(at).map_err(|_| "No se pudo leer la carpeta".to_owned())?;
+        let list = fs::read_dir(at).map_err(|_| tr!("No se pudo leer la carpeta").to_owned())?;
         for f in list {
-            let f = f.map_err(|_| "No se pudo leer la carpeta".to_owned())?;
+            let f = f.map_err(|_| tr!("No se pudo leer la carpeta").to_owned())?;
             let (path, name) = (f.path(), f.file_name().to_string_lossy().into_owned());
-            let m = fs::symlink_metadata(&path).map_err(|_| format!("No se pudo leer {name}"))?;
+            let m = fs::symlink_metadata(&path)
+                .map_err(|_| say!("No se pudo leer {name}", "Couldn’t read {name}"))?;
             // 0x400: enlaces, uniones y archivos que viven en otro lado.
             if m.file_type().is_symlink() || m.file_attributes() & 0x400 != 0 {
-                return Err(format!("«{name}» es un enlace a otro lugar"));
+                return Err(say!(
+                    "«{name}» es un enlace a otro lugar",
+                    "“{name}” is a link to somewhere else"
+                ));
             }
             if m.is_dir() {
                 walk(root, &path, depth + 1, size, out)?;
@@ -293,12 +308,15 @@ fn survey(dir: &Path) -> Result<Vec<PathBuf>, String> {
             }
             let kind = path.extension().unwrap_or_default().to_string_lossy();
             if !KINDS.contains(&kind.to_lowercase().as_str()) {
-                return Err(format!("«{name}» no es un tipo de archivo admitido"));
+                return Err(say!(
+                    "«{name}» no es un tipo de archivo admitido",
+                    "“{name}” isn’t a supported file type"
+                ));
             }
             *size += m.len();
             out.push(path.strip_prefix(root).unwrap_or(&path).to_owned());
             if *size > BYTES || out.len() > FILES {
-                return Err("La escena supera los 200 MB o los 2000 archivos".into());
+                return Err(tr!("La escena supera los 200 MB o los 2000 archivos").into());
             }
         }
         Ok(())
@@ -317,11 +335,18 @@ pub fn import(
 ) -> Result<Scene, String> {
     let s = Scene::read(from)?;
     if taken.contains(&s.id.as_str()) {
-        return Err(format!("«{}» ya es una escena de VEIL", s.id));
+        return Err(say!(
+            "«{}» ya es una escena de VEIL",
+            "“{}” is already a VEIL scene",
+            s.id
+        ));
     }
     let picture = fs::read(from.join(PICTURE)).unwrap_or_default();
     if jpeg(&picture) != Some([640, 360]) {
-        return Err(format!("Falta {PICTURE} de 640 × 360"));
+        return Err(say!(
+            "Falta {PICTURE} de 640 × 360",
+            "{PICTURE} is missing (640 × 360)"
+        ));
     }
     let files = survey(from)?;
     let new = into.join(format!(".{}-nueva", s.id));
@@ -334,13 +359,13 @@ pub fn import(
         }
         let place = into.join(&s.id);
         if place.exists() && !retire(&place) {
-            return Err(std::io::Error::other("la que ya tenías está en uso"));
+            return Err(std::io::Error::other(tr!("la que ya tenías está en uso")));
         }
         fs::rename(&new, place)
     };
     copy().map_err(|e| {
         let _ = fs::remove_dir_all(&new);
-        format!("No se pudo copiar: {e}")
+        say!("No se pudo copiar: {e}", "Couldn’t copy: {e}")
     })?;
     Ok(s)
 }

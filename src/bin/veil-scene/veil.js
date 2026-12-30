@@ -4,6 +4,7 @@
   if (!port || window.veil) return
   const last = {}, subs = {}
   let fps = FPS, quiet = QUIET
+  const language = LANGUAGE
   const tell = (kind, data) => {
     for (const fn of subs[kind] || []) {
       try { fn(data) } catch (e) { console.error(e) }
@@ -28,6 +29,7 @@
       return veil
     },
     get quieto() { return quiet },
+    get idioma() { return language },
     get cuadros() { return fps }
   }
   Object.defineProperty(window, 'veil', { value: Object.freeze(veil) })

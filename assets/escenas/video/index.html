@@ -7,17 +7,20 @@ video,#s,#v{position:absolute;inset:0;width:100%;height:100%}#s{background:#000;
 #v i::after{content:"";margin-left:.8vmin;border:solid transparent;border-width:2vmin 0 2vmin 3.2vmin;border-left-color:currentColor}
 #v span{opacity:.75}</style>
 <video muted loop autoplay playsinline disablepictureinpicture></video><div id="s"></div>
-<div id="v"><i></i><span id="t">Elegí un video en las opciones</span></div>
+<div id="v"><i></i><span id="t"></span></div>
 <script>
 const video = document.querySelector('video'), empty = document.getElementById('v'), text = document.getElementById('t')
+const [vacio, roto] = veil.idioma === 'en' ? ['Choose a video in the options', 'Windows can’t play that video']
+  : ['Elegí un video en las opciones', 'Windows no puede reproducir ese video']
+text.textContent = vacio
 const still = veil.quieto || matchMedia('(prefers-reduced-motion: reduce)').matches
 video.style.objectFit = 'cover'
 video.oncanplay = () => { empty.style.display = 'none'; if (!still) video.play().catch(() => {}) }
-video.onerror = () => { empty.style.display = ''; text.textContent = 'Windows no puede reproducir ese video' }
+video.onerror = () => { empty.style.display = ''; text.textContent = roto }
 veil.on('opcion', m => {
   if (m.id === 'archivo') {
     if (m.value) video.src = m.value
-    else { video.removeAttribute('src'); video.load(); empty.style.display = ''; text.textContent = 'Elegí un video en las opciones' }
+    else { video.removeAttribute('src'); video.load(); empty.style.display = ''; text.textContent = vacio }
   }
   if (m.id === 'ajuste') video.style.objectFit = m.value
   if (m.id === 'sombra') document.getElementById('s').style.opacity = m.value / 100

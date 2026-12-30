@@ -187,6 +187,9 @@ impl Ui {
             let r = e.CurrentBoundingRectangle()?;
             let all: Result<Vec<_>, _> = children(a, h).iter().map(|e| look(a, e)).collect();
             let title = e.CurrentName()?.to_string();
+            if e.CurrentBoundingRectangle()? != r {
+                return Err(windows::core::Error::empty());
+            }
             Ok::<_, windows::core::Error>((title, [r.left, r.top, r.right, r.bottom], all?))
         };
         let read = (0..6).find_map(|_| {
@@ -421,7 +424,7 @@ impl Ui {
         assert!(self.menu.opened());
         let hwnd = self.menu.hwnd;
         FRONT.set(Some(hwnd as isize));
-        let all = self.audit("Menú de la flor", hwnd);
+        let all = self.audit("Menú del logo", hwnd);
         assert!(all.iter().all(|s| s.kind != UIA_ButtonControlTypeId));
         self.key(hwnd, VK_DOWN);
         self.hear(ear, "foco ");

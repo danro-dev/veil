@@ -117,7 +117,7 @@ impl Ui {
     }
     fn quiet_begin(&mut self) {
         self.quiet.on = true;
-        self.halt("En pausa por pantalla completa");
+        self.halt(tr!("En pausa por pantalla completa"));
         events::pause(events::Pause::Quiet);
         self.pill.hide();
         self.menu.hide(false);

@@ -110,7 +110,7 @@ impl Ui {
                 let c = panel::dressed(&c, &id, c.theme_shape);
                 self.replace(c);
                 if self.t.tuned {
-                    self.panel.status = "Ajusté el acento para que se lea".into();
+                    self.panel.status = tr!("Ajusté el acento para que se lea").into();
                     self.panel()
                 }
             }
@@ -132,7 +132,7 @@ impl Ui {
             }
             Action::Profile(id) => {
                 let Some(next) = profiles::apply(&c, &id) else {
-                    self.panel.status = "No se pudo leer el perfil".into();
+                    self.panel.status = tr!("No se pudo leer el perfil").into();
                     self.panel();
                     return None;
                 };
@@ -174,7 +174,7 @@ impl Ui {
                     self.save(c)
                 }
                 self.fill_settings();
-                self.panel.status = "Perfil borrado".into();
+                self.panel.status = tr!("Perfil borrado").into();
                 self.panel()
             }
             Action::DropTheme(id) => {
@@ -185,9 +185,9 @@ impl Ui {
                 let done = themes::forget(&id);
                 self.fill_settings();
                 self.panel.status = if done {
-                    "Tema borrado"
+                    tr!("Tema borrado")
                 } else {
-                    "No se pudo borrar"
+                    tr!("No se pudo borrar")
                 }
                 .into();
                 self.panel()
@@ -204,7 +204,8 @@ impl Ui {
                         self.panel.section = panel::section::LOOK;
                         self.panel.scroll = 0;
                         self.replace(c);
-                        self.panel.status = format!("Tema «{}» guardado", file.name);
+                        self.panel.status =
+                            say!("Tema «{}» guardado", "Theme “{}” saved", file.name);
                     }
                     Err(e) => self.panel.status = e,
                 }
@@ -216,7 +217,7 @@ impl Ui {
                 }
                 let text = field.read(&c);
                 self.panel.editing = Some((field, text));
-                self.panel.status = "Enter guarda, Esc cancela".into();
+                self.panel.status = tr!("Enter guarda, Esc cancela").into();
                 self.panel()
             }
             other => return Some(other),
@@ -295,8 +296,8 @@ impl Ui {
         }
         let status = match purpose {
             Purpose::ExportTheme => match self.export_theme(&path) {
-                Ok(()) => "Tema exportado".into(),
-                Err(e) => format!("No se pudo exportar: {e}"),
+                Ok(()) => tr!("Tema exportado").into(),
+                Err(e) => say!("No se pudo exportar: {e}", "Couldn’t export: {e}"),
             },
             Purpose::ImportTheme => match read_theme(&path) {
                 Ok(new) => {
@@ -304,7 +305,7 @@ impl Ui {
                     self.open(Page::Settings);
                     self.panel.incoming = Some(new);
                     self.panel.view = View::Incoming;
-                    self.panel.status = "Todavía no cambió nada".into();
+                    self.panel.status = tr!("Todavía no cambió nada").into();
                     self.panel();
                     return false;
                 }
@@ -320,7 +321,7 @@ impl Ui {
                         let mut c = self.c.clone();
                         c.icons.insert(key, file);
                         self.save(c);
-                        "Icono cambiado".into()
+                        tr!("Icono cambiado").into()
                     }
                     Err(e) => e,
                 };
@@ -335,7 +336,7 @@ impl Ui {
                     c.search.skip_folders.push(path)
                 }
                 self.save(c);
-                "Esa carpeta ya no aparece en el buscador".into()
+                tr!("Esa carpeta ya no aparece en el buscador").into()
             }
             _ => return false,
         };
@@ -365,7 +366,7 @@ impl Ui {
                     c.profile = id;
                     self.save(c);
                     self.fill_settings();
-                    "Perfil guardado".into()
+                    tr!("Perfil guardado").into()
                 }
                 Err(e) => e,
             };
@@ -392,7 +393,7 @@ fn read_theme(path: &Path) -> Result<Incoming, String> {
     // Un byte de más alcanza para saber que se pasa, sin leer un archivo enorme.
     fs::File::open(path)
         .and_then(|f| f.take(themes::LIMIT as u64 + 1).read_to_string(&mut text))
-        .map_err(|_| "No se pudo leer el archivo".to_owned())?;
+        .map_err(|_| tr!("No se pudo leer el archivo").to_owned())?;
     let (file, fixed) = themes::parse(&text)?;
     Ok(Incoming { file, fixed })
 }

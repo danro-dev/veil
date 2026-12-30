@@ -27,9 +27,9 @@ pub struct Photos {
 }
 pub fn options() -> Vec<Opt> {
     vec![
-        option("folder", "Carpeta", "folder", "".into()),
-        range("minutes", "Cambiar cada (min)", [1., 60.], 10.),
-        toggle("shuffle", "En cualquier orden", true),
+        option("folder", tr!("Carpeta"), "folder", "".into()),
+        range("minutes", tr!("Cambiar cada (min)"), [1., 60.], 10.),
+        toggle("shuffle", tr!("En cualquier orden"), true),
     ]
 }
 /// Orden al azar que no necesita una biblioteca: alcanza con que no se note el patrón.
@@ -100,10 +100,10 @@ impl Widget for Photos {
             p.target(
                 [8, 8, p.w - 16, p.h - 16],
                 12,
-                "Elegir una carpeta",
+                tr!("Elegir una carpeta"),
                 Act::Options,
             );
-            p.note("Elegir una carpeta…", "\u{eb9f}");
+            p.note(tr!("Elegir una carpeta…"), "\u{eb9f}");
             return Ok(());
         }
         if self.list.is_none() && self.wait.is_none() {
@@ -124,21 +124,23 @@ impl Widget for Photos {
         }
         let Some((path, (size, pixels))) = &self.shown else {
             match &self.list {
-                Some(l) if l.is_empty() => p.note("Sin imágenes en la carpeta", "\u{eb9f}"),
-                Some(_) if self.wait.is_none() => p.note("No se pudo abrir la foto", "\u{eb9f}"),
-                _ => p.note("Buscando fotos…", "\u{eb9f}"),
+                Some(l) if l.is_empty() => p.note(tr!("Sin imágenes en la carpeta"), "\u{eb9f}"),
+                Some(_) if self.wait.is_none() => {
+                    p.note(tr!("No se pudo abrir la foto"), "\u{eb9f}")
+                }
+                _ => p.note(tr!("Buscando fotos…"), "\u{eb9f}"),
             }
             return Ok(());
         };
         self.next.get_or_insert(now + gap);
         let area = [0, 0, p.w, p.h];
         p.b.photo(pixels, *size, area, p.t.radius.min(24));
-        p.hits.push((area, "Otra foto".into(), Act::Own(0)));
+        p.hits.push((area, tr!("Otra foto").into(), Act::Own(0)));
         if p.over.is_some() {
             let at = [p.w - 44, p.h - 44, 34, 34];
             p.b.rect(at[0], at[1], 34, 34, 17, crate::theme::alpha(p.t.bg, 0.72));
             let open = Act::Run(Action::Launch(path.clone()));
-            p.hits.push((at, "Abrir la foto".into(), open));
+            p.hits.push((at, tr!("Abrir la foto").into(), open));
             p.b.glyph("\u{e8a7}", at, 14, p.t.fg)
         }
         Ok(())

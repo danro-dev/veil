@@ -193,7 +193,12 @@ fn store(path: &Path, s: &State) -> std::result::Result<(), String> {
     let new = path.with_extension("nuevo.toml");
     fs::write(&new, text)
         .and_then(|()| fs::rename(&new, path))
-        .map_err(|e| format!("No se pudo guardar el fondo actual: {e}"))
+        .map_err(|e| {
+            say!(
+                "No se pudo guardar el fondo actual: {e}",
+                "Couldn’t save the current wallpaper: {e}"
+            )
+        })
 }
 /// Guarda lo que hay antes de tocarlo. Si ya había una copia y el fondo sigue siendo
 /// el que puso VEIL, la copia sigue valiendo.
@@ -274,13 +279,19 @@ pub fn leave(dir: &Path) -> Vec<PathBuf> {
     under(&d, dir)
 }
 fn restore(d: &IDesktopWallpaper, path: &Path) -> std::result::Result<String, String> {
-    let old = load(path).ok_or("No hay un fondo anterior guardado")?;
+    let old = load(path).ok_or(tr!("No hay un fondo anterior guardado"))?;
     bring_back(d, &old)?;
     let _ = fs::remove_file(path);
-    Ok("Volvió el fondo que tenías".into())
+    Ok(tr!("Volvió el fondo que tenías").into())
 }
 fn bring_back(d: &IDesktopWallpaper, old: &State) -> std::result::Result<(), String> {
-    let failed = |e: windows::core::Error| format!("Windows no aceptó el fondo: {}", e.message());
+    let failed = |e: windows::core::Error| {
+        say!(
+            "Windows no aceptó el fondo: {}",
+            "Windows didn’t accept the wallpaper: {}",
+            e.message()
+        )
+    };
     unsafe {
         let _ = d.SetPosition(DESKTOP_WALLPAPER_POSITION(old.fit));
     }
@@ -302,9 +313,15 @@ fn bring_back(d: &IDesktopWallpaper, old: &State) -> std::result::Result<(), Str
 fn apply(d: &IDesktopWallpaper, order: &Order) -> std::result::Result<String, String> {
     // Una prueba nunca toca el escritorio de la persona.
     if paths::isolated() {
-        return Err("En modo de prueba no se cambia el fondo".into());
+        return Err(tr!("En modo de prueba no se cambia el fondo").into());
     }
-    let failed = |e: windows::core::Error| format!("Windows no aceptó el fondo: {}", e.message());
+    let failed = |e: windows::core::Error| {
+        say!(
+            "Windows no aceptó el fondo: {}",
+            "Windows didn’t accept the wallpaper: {}",
+            e.message()
+        )
+    };
     let path = record();
     if *order == Order::Restore {
         return restore(d, &path);
@@ -314,7 +331,7 @@ fn apply(d: &IDesktopWallpaper, order: &Order) -> std::result::Result<String, St
             file, blur, dim, ..
         } => library::ready(Path::new(file), *blur, *dim, &library::folder())?,
         Order::Slides { folder, .. } if !Path::new(folder).is_dir() => {
-            return Err("Esa carpeta ya no está".into())
+            return Err(tr!("Esa carpeta ya no está").into())
         }
         _ => PathBuf::new(),
     };
@@ -333,13 +350,13 @@ fn apply(d: &IDesktopWallpaper, order: &Order) -> std::result::Result<String, St
             if let Some(fit) = fit.filter(|f| *f != now.fit) {
                 unsafe { d.SetPosition(DESKTOP_WALLPAPER_POSITION(fit)) }.map_err(failed)?
             }
-            "Fondo cambiado"
+            tr!("Fondo cambiado")
         }
         Order::Freeze => {
             for s in now.screens.iter().filter(|s| !s.file.is_empty()) {
                 put(d, &s.id, &s.file).map_err(failed)?
             }
-            "Presentación detenida"
+            tr!("Presentación detenida")
         }
         Order::Slides {
             folder,
@@ -352,7 +369,7 @@ fn apply(d: &IDesktopWallpaper, order: &Order) -> std::result::Result<String, St
                 shuffle: *shuffle,
             };
             start(d, &s).map_err(failed)?;
-            "Presentación en marcha. Sigue aunque cierres VEIL"
+            tr!("Presentación en marcha. Sigue aunque cierres VEIL")
         }
         Order::Read | Order::Restore | Order::Lend(_) => "",
     };
@@ -397,7 +414,7 @@ pub fn other() -> Option<String> {
     let path = (owner != 0).then(|| crate::shell::program(owner))?;
     let name = Path::new(&path).file_stem()?.to_string_lossy().into_owned();
     Some(if name.is_empty() {
-        "Otro programa".into()
+        tr!("Otro programa").into()
     } else {
         name
     })
@@ -444,6 +461,9 @@ impl Desk {
         while self.answers.recv_timeout(wait).is_ok() {}
     }
     pub fn ask(&self, order: Order) {
+        if crate::paths::tame() {
+            return;
+        }
         let _ = self.send.send(order);
     }
     pub fn answer(&self) -> Option<Answer> {

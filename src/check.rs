@@ -3,6 +3,8 @@ mod control;
 mod desk;
 mod last;
 mod long;
+mod mono;
+pub use mono::refuses;
 mod walls;
 use crate::{
     active, dock::Hit, modules, overview::Target, panel::section, theme::Config, visible, Action,
@@ -13,7 +15,7 @@ use windows_sys::Win32::{
     Foundation::{HWND, POINT},
     Graphics::{
         Dwm::DwmFlush,
-        Gdi::{GetDC, GetPixel, ReleaseDC},
+        Gdi::{GetDC, GetPixel, ReleaseDC, CLR_INVALID},
     },
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
@@ -21,6 +23,11 @@ use windows_sys::Win32::{
 thread_local! {
     static POINTER: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     static FRONT: Cell<Option<isize>> = const { Cell::new(None) };
+    static HELD: Cell<Option<Option<&'static str>>> = const { Cell::new(None) };
+}
+/// La tecla que la prueba finge tener apretada, o que no hay ninguna.
+pub fn held() -> Option<Option<&'static str>> {
+    HELD.get()
 }
 /// La ventana que la prueba finge tener al frente.
 pub fn front() -> Option<isize> {
@@ -62,6 +69,14 @@ fn parts_reach_the_window() {
         })
     };
     let (base, left, right) = (0xa0_6030, 0x30_80e0, 0x60_d020);
+    if seen() == [CLR_INVALID; 3] {
+        // Un escritorio que no está a la vista no se dibuja: no hay píxeles que leer.
+        println!("Píxeles: sin mirar, el escritorio de la prueba no se muestra");
+        unsafe {
+            DestroyWindow(hwnd);
+        }
+        return;
+    }
     assert_eq!(seen(), [base; 3]);
     b.rect(20, 10, 60, 50, 8, 0xffe0_8030);
     b.rect(300, 10, 60, 50, 8, 0xff20_d060);
@@ -131,16 +146,38 @@ impl Ui {
         crate::show_bar(&self.metrics(self.scale), bars, true);
         self.check_menus();
         self.check_bar();
+        self.check_clicks();
         self.check_settings();
         self.check_editor();
         self.check_edges();
         self.check_shadow();
         self.check_themes();
+        self.check_language();
         assert!(self.c == factory);
         POINTER.set(None);
         crate::show_bar(&self.metrics(self.scale), bars, false);
         visible(self.dock, false);
         println!("Controles: {} ms", start.elapsed().as_millis());
+    }
+    /// El idioma cambia con el programa andando, desde su propio control, y queda guardado.
+    fn check_language(&mut self) {
+        let before = self.c.clone();
+        let logo = self.l.slot(&self.m, Hit::Logo).unwrap();
+        for (id, quit) in [("en", "Quit VEIL"), ("es", "Salir de VEIL")] {
+            self.open(Page::Settings);
+            self.action(Action::Section(crate::panel::section::HOME));
+            self.press_panel(&Action::Set("language", id));
+            assert_eq!(self.c.language, id);
+            assert_eq!(Config::load().unwrap().language, id);
+            assert_eq!(crate::lang::spanish(), id == "es");
+            self.dismiss(false);
+            let (o, [x, y, w, h]) = (self.dock_origin, logo);
+            self.right(self.dock, middle([o.x + x, o.y + y, w, h]));
+            self.menu_row(quit);
+            self.menu.hide(false);
+        }
+        assert!(self.c == before);
+        println!("Idioma: a inglés y de vuelta, sin reiniciar");
     }
     fn check_menus(&mut self) {
         let before = self.c.clone();
@@ -266,7 +303,7 @@ impl Ui {
                 }
                 assert_ne!(pid, std::process::id(), "la sombra {shadow} recibe clics");
             }
-            // El relleno entre la flor y los iconos: solo cristal.
+            // El relleno entre el logo y los iconos: solo cristal.
             let [x, _, w, _] = self.l.slot(&self.m, Hit::Logo).unwrap();
             let x = self.dock_origin.x + x + w + 3;
             seen.push(unsafe {
@@ -352,6 +389,63 @@ impl Ui {
         self.send(menu, WM_KEYDOWN, VK_ESCAPE as usize);
         self.menu.hide(false);
         assert!(self.c == before);
+    }
+    /// El mismo botón cierra lo que abrió, un clic en un lugar vacío también, y con una tecla
+    /// apretada los atajos de Windows esperan sin abrir ningún cartel.
+    fn check_clicks(&mut self) {
+        let before = self.c.clone();
+        let (at, _) = self.bar_place(self.top).unwrap();
+        let y = at.y + self.metrics(self.scale).face() / 2;
+        let t = self.targets.list.iter();
+        let clock = t.clone().find(|t| t.module == modules::Module::Clock);
+        let clock = clock.map(|t| (at.x + t.x + t.w / 2, y)).unwrap();
+        let free = t.filter(|t| t.x < self.bar.w / 3).map(|t| t.x + t.w).max();
+        let free = (at.x + free.unwrap_or(0) + 40, y);
+        for _ in 0..3 {
+            self.press(self.top, clock);
+            self.play();
+            assert!(self.opened() && self.panel.page == Page::Calendar);
+            self.press(self.top, clock);
+            self.play();
+            assert!(!self.opened(), "el reloj no cierra su calendario");
+        }
+        self.action(Action::Page(Page::Controls));
+        self.play();
+        assert!(self.opened());
+        self.press(self.top, free);
+        self.play();
+        assert!(
+            !self.opened(),
+            "un clic en la barra vacía no cierra el panel"
+        );
+        // El logo y Buscar abren el lanzador y el buscador, y el segundo clic los cierra.
+        let (x, y) = middle(self.l.slot(&self.m, Hit::Logo).unwrap());
+        let logo = (self.dock_origin.x + x, self.dock_origin.y + y);
+        let find = self.targets.list.iter();
+        let find = find.clone().find(|t| t.module == modules::Module::Search);
+        let find = find.map(|t| (at.x + t.x + t.w / 2, at.y + 12)).unwrap();
+        for (hwnd, at) in [(self.dock, logo), (self.top, find)] {
+            for _ in 0..3 {
+                self.press(hwnd, at);
+                self.play();
+                assert!(self.opened(), "{at:?} no abre nada");
+                self.press(hwnd, at);
+                self.play();
+                assert!(!self.opened(), "{at:?} no cierra lo que abrió")
+            }
+        }
+        HELD.set(Some(Some("Alt")));
+        self.action(Action::System(crate::system::Command::Tasks));
+        assert!(self.waiting.is_some());
+        self.send(self.dock, WM_TIMER, crate::system::HELD);
+        assert!(self.waiting.is_some(), "tiene que esperar a que se suelte");
+        crate::paths::calm();
+        HELD.set(Some(None));
+        self.send(self.dock, WM_TIMER, crate::system::HELD);
+        assert!(self.waiting.is_none());
+        HELD.set(None);
+        assert!(self.c == before);
+        println!("Clics: abrir y cerrar con el mismo botón, afuera, y espera de la tecla");
     }
     fn check_settings(&mut self) {
         let before = self.c.clone();

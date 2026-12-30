@@ -4,21 +4,8 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let d = system::now();
         let (year, m, days, first) = system::month(d.wYear.into(), d.wMonth.into(), self.p.month);
-        let day = [
-            "Domingo",
-            "Lunes",
-            "Martes",
-            "Miércoles",
-            "Jueves",
-            "Viernes",
-            "Sábado",
-        ][d.wDayOfWeek as usize];
         b.text(
-            &format!(
-                "{day} {} de {}",
-                d.wDay,
-                system::MONTHS[d.wMonth as usize - 1].to_lowercase()
-            ),
+            &crate::desk::long_date(&d),
             [19, 10, 270, 34],
             15,
             t.accent,
@@ -26,7 +13,7 @@ impl Painter<'_> {
             false,
         );
         b.text(
-            &format!("{}  {year}", system::MONTHS[m]),
+            &format!("{}  {year}", tr!(system::MONTHS[m])),
             [19, 51, 180, 36],
             20,
             t.fg,
@@ -36,21 +23,29 @@ impl Painter<'_> {
         self.icon(
             [204, 53, 34, 32],
             "\u{e76b}",
-            "Anterior",
+            tr!("Anterior"),
             Action::Month(-1),
             false,
         );
-        self.button([241, 53, 56, 32], "Hoy", Action::Month(0), true);
+        self.button([241, 53, 56, 32], tr!("Hoy"), Action::Month(0), true);
         self.icon(
             [302, 53, 34, 32],
             "\u{e76c}",
-            "Siguiente",
+            tr!("Siguiente"),
             Action::Month(1),
             false,
         );
-        for (i, name) in ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"]
-            .iter()
-            .enumerate()
+        for (i, name) in [
+            tr!("Lu"),
+            tr!("Ma"),
+            tr!("Mi"),
+            tr!("Ju"),
+            tr!("Vi"),
+            tr!("Sá"),
+            tr!("Do"),
+        ]
+        .iter()
+        .enumerate()
         {
             b.text(
                 name,
@@ -102,21 +97,21 @@ impl Painter<'_> {
         self.icon(
             [16, 352, 36, 34],
             "\u{e823}",
-            "Fecha y hora",
+            tr!("Fecha y hora"),
             settings("dateandtime"),
             false,
         );
         self.icon(
             [267, 352, 34, 34],
             "\u{e708}",
-            "Concentración",
+            tr!("Concentración"),
             settings("quiethours"),
             false,
         );
         self.icon(
             [304, 352, 34, 34],
             "\u{e7f4}",
-            "Notificaciones",
+            tr!("Notificaciones"),
             settings("notifications"),
             false,
         );

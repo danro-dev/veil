@@ -1,14 +1,14 @@
-# VEIL 1.0 · Contrato de uso
+# VEIL 1.1 · Contrato de uso
 
 **Condición de uso:** ocultamiento de la barra nativa opcional y reversible. [Funciones y pruebas de aceptación](BARRA-WINDOWS.md).
 
 ## Componentes
 
-1. **Dock.** Una instancia por sesión. Centrado por defecto en el monitor elegido. Ocultar en pantalla completa si la ventana activa detectada coincide con los límites del monitor. Con `auto_hide`, se aparta cuando una ventana visible de cualquier aplicación ocupa el sitio del dock en reposo durante 220 ms, y vuelve 100 ms después de quedar libre. No cuentan las minimizadas, las de otro escritorio virtual, las capas que dejan pasar los clics ni un roce de 4 unidades. El puntero lo recupera al quedarse 100 ms en su borde, o 450 ms con un botón pulsado o si del otro lado sigue otra pantalla. Permanece mientras se usa: puntero encima, miniaturas, reordenado, su panel o Personalización.
+1. **Dock.** Una instancia por sesión: abrir la misma versión muestra el dock 5 s, y abrir otra le pide salir a la anterior y ocupa su lugar. Centrado por defecto en el monitor elegido. Ocultar en pantalla completa si la ventana activa detectada coincide con los límites del monitor. Con `auto_hide`, se aparta cuando una ventana visible de cualquier aplicación ocupa el sitio del dock en reposo durante 220 ms, y vuelve 100 ms después de quedar libre. No cuentan las minimizadas, las de otro escritorio virtual, las capas que dejan pasar los clics ni un roce de 4 unidades. El puntero lo recupera al quedarse 100 ms en su borde, o 450 ms con un botón pulsado o si del otro lado sigue otra pantalla. Permanece mientras se usa: puntero encima, miniaturas, reordenado, su panel o Personalización.
    - `dock_edge` lo lleva abajo, a la izquierda, a la derecha o arriba. Arriba solo mientras no haya barra superior; con ella vuelve abajo. Los iconos no giran, la hora va en dos líneas y nombres, menús y miniaturas salen hacia el centro.
    - Con `dock_reserve` las ventanas maximizadas le dejan lugar. No reserva si se oculta solo ni en la copia de prueba. El lugar no cambia al abrir aplicaciones.
 2. **Anclados.** Leer los accesos de Windows en orden, aplicar las preferencias locales y sumar las aplicaciones abiertas. Al pasar el puntero se muestra el nombre. Un punto significa una ventana, una línea corta varias y la línea de acento marca la activa.
-3. **Ajustes.** Cristal, Material y Minimal; claro, oscuro, como Windows o por horario; color del fondo, hasta cinco colores sacados de él, cinco de fábrica o uno propio. Los botones guardan al pulsarlos. Los deslizadores aplican la medida durante el arrastre y guardan al soltar; Esc o perder el foco devuelve el valor guardado. Ante un error durante la edición conservar los últimos valores válidos y marcar la flor. Si hay un error al iniciar, usar la última copia válida o la plantilla y marcar la flor. Desde Personalización se puede revisar el error, editar el archivo, recuperar la copia o empezar de nuevo.
+3. **Ajustes.** Cristal, Material y Minimal; claro, oscuro, como Windows o por horario; color del fondo, hasta cinco colores sacados de él, cinco de fábrica o uno propio. Los botones guardan al pulsarlos. Los deslizadores aplican la medida durante el arrastre y guardan al soltar; Esc o perder el foco devuelve el valor guardado. Ante un error durante la edición conservar los últimos valores válidos y marcar el logo. Si hay un error al iniciar, usar la última copia válida o la plantilla y marcar el logo. Desde Personalización se puede revisar el error, editar el archivo, recuperar la copia o empezar de nuevo.
    - Personalización ocupa 760 × 600 unidades, con las secciones a la izquierda y un buscador que salta al ajuste y lo marca un segundo. Escribir en cualquier momento busca.
    - Un punto marca cada ajuste distinto del valor de fábrica; pulsarlo lo devuelve. Cada sección se puede restablecer entera.
    - `Ctrl+Z` y `Ctrl+Y` recorren hasta 20 cambios. Tras restablecer se ofrece Deshacer durante 6 s. Editar el archivo por fuera vacía esa lista.
@@ -18,7 +18,7 @@
    - **Compartir.** Exportar escribe un `.veiltema` sin anclados, pantallas ni rutas. Importar admite hasta 64 KB, rechaza cualquier clave que no sea de aspecto, muestra antes y después con la lista de diferencias y no aplica nada hasta aceptar.
    - **Perfiles.** Impulso, Cristal, Concentración, Táctil y los propios. Cambian aspecto, medidas, módulos y comportamiento; conservan anclados, orden, atajos, pantallas, iconos, nombres y la barra de Windows. Al cambiar se nombra lo que se modificó.
    - **Iconos y nombres.** Cada aplicación admite un PNG, JPG, BMP o ICO y un nombre. VEIL guarda una copia de 256 píxeles en `iconos/` y no recuerda la ruta original. Sin archivo vuelve el de Windows. Un color y Con placa se aplican a todos los iconos del dock.
-   - **Tamaños rápidos.** 28, 39, 52 y 68 ajustan icono, separación, redondeo y relleno. Con `link_sizes`, mover el tamaño arrastra a los otros en proporción.
+   - **Tamaños rápidos.** 28, 39, 52 y 68 ajustan icono, separación, redondeo y relleno. Si hay más iconos que lugar, primero ceden la separación y el relleno, y la fila lo explica. Con `link_sizes`, mover el tamaño arrastra a los otros en proporción.
 4. **Búsqueda unificada.** Combinar ventanas, aplicaciones instaladas, acciones, ajustes, archivos y cuentas. Tab cambia la categoría. Si desaparece la selección, exigir otra selección explícita para confirmar.
    - **Orden.** Palabra completa, comienzo, iniciales, letras salteadas y un error de tipeo, en ese orden. Lo que más abrís sube, con la mitad de peso cada 14 días. Sin distinguir mayúsculas ni acentos. Las letras que coinciden se marcan.
    - **Prefijos.** `=` calcula y convierte medidas, `>` acciones, `/` archivos y `//` su contenido, `@` ventanas por pantalla con su miniatura, `:` emojis y `?` la web. Nada de lo escrito se ejecuta como comando.
@@ -27,15 +27,19 @@
    - **Más acciones.** →, `Ctrl+Enter`, la tecla de menú o el clic derecho abren el menú de la fila. `Supr` pide el cierre normal de una ventana o quita una copia.
    - **Portapapeles.** Apagado de fábrica. Guarda hasta 50 textos en memoria y los borra al salir y al bloquear. Omite lo que una aplicación marca como privado y los programas excluidos. Se puede pausar diez minutos, fijar y borrar.
    - **Cambiador.** `Alt+Espacio` sostenido, apagado de fábrica: empieza en la ventana anterior y cambia al soltar Alt. Si otra aplicación usa la combinación, Personalización lo dice. Nunca toma `Alt+Tab` ni la tecla Windows.
-5. **Vista general.** Ctrl+Alt+O, Buscar en la barra o en el menú de la flor. Seis tarjetas por página, agrupadas por pantalla tras la ventana de origen. DWM cuando se admite, iconos para minimizadas o sin miniatura. Esc intenta restaurar la ventana anterior. Si Windows deniega el foco inicial, se ofrece activar la vista con un clic durante seis segundos. La cuadrícula no reproduce la geometría del escritorio ni cambia de espacio virtual.
-   - **Lanzador.** Clic en la flor, un atajo que le asignes o el menú de la flor. Fijadas, usadas últimamente y todas, en tarjeta, pantalla completa o lista. Escribir busca y borrar vuelve a la misma ficha. Flechas, Inicio, Fin, Re Pág, Av Pág y `Alt` con una letra. Soltar una aplicación sobre otra crea una carpeta y pide el nombre; soltarla en el dock la fija. Suspender y Apagar piden una segunda pulsación en 4 s.
+5. **Vista general.** Ctrl+Alt+O, Buscar en la barra o en el menú del logo. Seis tarjetas por página, agrupadas por pantalla tras la ventana de origen. DWM cuando se admite, iconos para minimizadas o sin miniatura. Esc intenta restaurar la ventana anterior. Si Windows deniega el foco inicial, se ofrece activar la vista con un clic durante seis segundos. La cuadrícula no reproduce la geometría del escritorio ni cambia de espacio virtual.
+   - **Lanzador.** Clic en el logo, un atajo que le asignes o el menú del logo. Fijadas, usadas últimamente y todas, en tarjeta, pantalla completa o lista. Escribir busca y borrar vuelve a la misma ficha. Flechas, Inicio, Fin, Re Pág, Av Pág y `Alt` con una letra. Soltar una aplicación sobre otra crea una carpeta y pide el nombre; soltarla en el dock la fija. Suspender y Apagar piden una segunda pulsación en 4 s.
    - La lista de aplicaciones se guarda y se muestra al instante mientras se actualiza en otro hilo. Se renueva al instalar o quitar algo.
 6. **Controles y accesos.** Mosaicos de radios, aspecto, avisos, temporizador y accesos; deslizadores de volumen y de brillo por pantalla. VEIL enumera redes al abrir o actualizar el panel. Windows administra las claves y la configuración avanzada.
-   - El cuerpo del mosaico cambia el estado y la flecha abre el detalle. El interruptor muestra lo que Windows dice, no lo pedido: queda en curso y, si a los 3 s no cambió, vuelve y lo explica.
+   - El cuerpo del mosaico cambia el estado y la flecha abre el detalle. El interruptor muestra lo que Windows dice, no lo pedido: queda en curso y, si a los 5 s no cambió, vuelve y lo explica.
    - Apagar Wi-Fi o Bluetooth con algo en uso pide confirmación. Lo que el equipo no tiene no se dibuja.
-   - Modo avión, luz nocturna, salida de audio y transmitir no tienen una vía pública: llevan ↗ y abren Windows. No se simula un interruptor.
+   - **Modo avión** apaga y vuelve a encender las radios que estaban encendidas. Con red o algo conectado pide confirmación.
+   - **Luz nocturna** cambia el estado guardado por Windows. Si el formato no es el conocido no se escribe nada y el mosaico abre Windows.
+   - **Bluetooth.** Lista los dispositivos vinculados, con batería si Windows la publica. Conecta y desconecta los de audio; busca durante 40 s, vincula comparando el número y olvida con confirmación. Se lee solo con la página abierta y no se guarda.
+   - **Salida y micrófono.** La página elige el dispositivo predeterminado. Si Windows no lo acepta, vuelve al que estaba y lo dice.
+   - Transmitir, pantalla y energía llevan ↗ y abren Windows. No se simula un interruptor.
    - «Editar controles» cambia orden, tamaño y cuáles se ven, con ratón o teclado.
-   - **Mezclador.** Una fila por aplicación que suena, con nivel, silencio y medidor. El medidor corre solo con la página abierta. La salida se cambia en Windows.
+   - **Mezclador.** Una fila por aplicación que suena, con nivel, silencio y medidor. El medidor corre solo con la página abierta.
 7. **Barra superior.** De borde a borde, con alto configurable y reservado por defecto. En la forma curva, las esquinas inferiores cuelgan sobre las ventanas sin recibir clics. Los iconos se centran por su trazo visible y el texto por la altura de las cifras, con un píxel de diferencia como máximo. Inicio, Buscar, Sistema, aplicación activa, multimedia, ventanas, reloj, idioma, conectividad, volumen, energía, bandeja y ajustes. Los paneles de la barra se abren debajo del control en su monitor. El centro muestra hasta nueve ventanas; la vista general permite encontrar las demás.
    - Cada control es un módulo de la izquierda, el centro o la derecha. Además de los de fábrica hay segunda hora, CPU y memoria, separador, espacio y texto fijo.
    - Si no entran, se ocultan por prioridad sin superponerse. Un identificador desconocido se conserva en el archivo.
@@ -43,13 +47,13 @@
    - Cada módulo puede cambiar lo que hacen el clic, el clic derecho, el central y la rueda, solo con acciones del catálogo.
    - Cada pantalla puede tener su propia lista.
 8. **Grupos.** Miniaturas tras 460 ms, hasta cuatro por página. Clic activa; × solicita cierre mediante WM_CLOSE. Cierre colectivo con confirmación. En arrastre OLE, solicitar foco tras mantener el elemento sobre una app abierta, sin aceptar ni leer el contenido.
-9. **Paneles.** Tab, Mayús+Tab, flechas, Enter, Espacio y Esc. F6 abre un menú nativo con lo mismo. Calendario mensual con rueda, anterior, siguiente y hoy. Los controles de volumen usan el dispositivo multimedia predeterminado.
+9. **Paneles.** El botón que abrió un panel lo cierra, igual que un clic en un lugar vacío de la barra. Tab, Mayús+Tab, flechas, Enter, Espacio y Esc. F6 abre un menú nativo con lo mismo. Calendario mensual con rueda, anterior, siguiente y hoy. Los controles de volumen usan el dispositivo multimedia predeterminado.
 10. **Movimiento.** Entrada de 170 ms y salida de 110 ms para el dock; entrada para paneles, vista general y ayudas, que se cierran sin espera. Una transición interrumpida continúa desde su posición. Las aplicaciones nuevas crecen en su sitio y la que se abre rebota una vez. El cambio de tema se funde en 170 ms. Con `motion = false`, o con las animaciones de Windows desactivadas, todo cambia de inmediato. En pantalla completa el dock desaparece sin transición.
 11. **Desenfoque.** Con `blur`, el dock, la barra superior y los paneles muestran desenfocado lo que tienen detrás, con su misma silueta y el tinte de `tint`. Los paneles suman la mitad del tinte que falta hasta el fondo opaco, porque llevan texto pequeño. Con el tinte por defecto, el texto principal de la barra y el secundario de los paneles mantienen al menos 4,5:1 sobre una ventana blanca o negra; con el mínimo, 3:1. El cristal no recibe clics. Menús, vista general, miniaturas y ayudas lo llevan con el tinte de los paneles; las miniaturas de DWM quedan por encima. Fondo opaco si Windows apaga la transparencia, activa el ahorro de energía o el contraste alto, o si la composición falla; se comprueba cada dos segundos.
    - **Bordes y sombra.** Un solo contorno, con grosor, intensidad y color, para dock, barra, paneles, menús y miniaturas. La sombra va en una ventana aparte que deja pasar los clics y no pinta detrás de la silueta, para no ensuciar el cristal. La barra curva no lleva sombra. Con contraste alto: borde de 2 píxeles del sistema y sin sombra.
    - **Texto.** `text_scale` se multiplica por el tamaño de texto de Windows y agranda el panel o el menú entero. Si no entra en la pantalla, Personalización se acorta y se desplaza antes de achicar la letra.
 12. **Música.** Prioridad para la sesión elegida, la que empezó a sonar más recientemente y la actual de Windows. La tarjeta conserva la sesión al cambiar la reproducción en otra aplicación. Si desaparece muestra «Nada en reproducción» tres segundos. Los botones dependen de las capacidades publicadas. El avance se confirma al soltar, Esc cancela. El volumen corresponde a la aplicación y la rueda lo cambia en pasos del 2 %. Títulos, artistas y portadas permanecen en memoria.
-13. **Menús.** Propios de VEIL para aplicación, fondo del dock, flor, barra, música, sonido y reloj. Salen junto al control pulsado, dentro de su monitor y sin tapar el dock.
+13. **Menús.** Propios de VEIL para aplicación, fondo del dock, logo, barra, música, sonido y reloj. Salen junto al control pulsado, dentro de su monitor y sin tapar el dock.
    - Flechas, Inicio, Fin, Enter, Esc y la primera letra de cada fila. Se cierran al perder el foco o al cerrarse la aplicación.
    - El menú del fondo del dock se abre con clic derecho en los extremos o en el separador.
    - Cerrar todas, reiniciar y apagar piden confirmación en la misma fila durante 4 s.
@@ -78,12 +82,13 @@
    - Con `Win + D` siguen a la vista y al volver las ventanas quedan otra vez debajo.
    - No toman el teclado hasta que se pulsa para escribir. Esc termina. Lo escrito se guarda a los 500 ms, y siempre al salir de la nota, bloquear o cerrar.
    - Si falta la pantalla de un widget, o su celda está ocupada, se muestra en el hueco más cercano sin cambiar lo guardado: al volver la pantalla vuelve solo.
-   - **Editar escritorio**: arrastrar desde la bandeja, mover, cambiar el tamaño desde la esquina y quitar. Con teclado: Tab para elegir, flechas para mover, Ctrl y flechas para el tamaño, Supr para quitar, Enter para guardar y Esc para cancelar. Pasar a otra ventana guarda.
+   - Se agregan con un clic desde Personalización → Widgets o el menú del logo, en el primer hueco.
+   - **Mover y ordenar**: arrastrar desde la bandeja, mover, cambiar el tamaño desde la esquina y quitar. Con teclado: Tab para elegir, flechas para mover, Ctrl y flechas para el tamaño, Supr para quitar, Enter para guardar y Esc para cancelar. Pasar a otra ventana guarda.
    - Un widget que falla muestra «Tuvo un problema» con Reintentar y Quitar. Los demás siguen.
    - Los tapados no se dibujan. Con ahorro de energía, Sistema pasa de medir cada 2 s a cada 60.
    - «Solo texto» elige letra clara u oscura según el fondo que tiene debajo, con sombra.
    - Hasta dos escenas a la vez en recuadros, sin clics.
-18. **Vista de reposo.** Hora, fecha, música, una nota y batería sobre el fondo, un color, una carpeta o una escena. Se abre desde la flor, el buscador o un atajo, o sola después de `idle` minutos. De fábrica no entra sola.
+18. **Vista de reposo.** Hora, fecha, música, una nota y batería sobre el fondo, un color, una carpeta o una escena. Se abre desde el logo, el buscador o un atajo, o sola después de `idle` minutos. De fábrica no entra sola.
    - No entra sola con algo a pantalla completa, un video o una llamada que mantienen la pantalla encendida, ni otro protector.
    - Se cierra con una tecla, un clic o un movimiento de más de 12 píxeles. Los botones de la música no la cierran.
    - **No protege la sesión.** Para eso está `lock`: al volver, si pasaron los segundos de gracia, o apenas pasan. Bloquea Windows, con su propia pantalla; VEIL no dibuja ningún campo de contraseña.
@@ -115,7 +120,7 @@
 25. **Juegos y presentaciones.** Después de un segundo con algo a pantalla completa en la pantalla del dock, un juego en exclusiva, el modo de presentación de Windows o una aplicación elegida al frente, VEIL oculta el dock y las barras, cierra escenas y suelta sus relojes e hilos: cero repintados. Al terminar, vuelve todo.
    - Quedan solo el fin de «mantener despierto» y la alarma del temporizador, que se cuenta al volver. Un atajo de VEIL lo interrumpe.
 26. **Lo que Windows no garantiza.** Ocultar la barra, leer la bandeja, leer los anclados y poner escenas detrás de los iconos usan partes de Windows sin contrato público. Al iniciar y cada vez que Explorer se reinicia, VEIL comprueba en otro hilo que sigan como las conoce.
-   - Si una cambió, usa su reserva, marca la flor y lo explica una vez en Avanzado: la barra queda a la vista, la bandeja se abre desde Windows, quedan los últimos anclados leídos o el escritorio vuelve al fondo fijo.
+   - Si una cambió, usa su reserva, marca el logo y lo explica una vez en Avanzado: la barra queda a la vista, la bandeja se abre desde Windows, quedan los últimos anclados leídos o el escritorio vuelve al fondo fijo.
    - Con un Windows nuevo la barra no se oculta hasta terminar la comprobación. Avanzado muestra el estado de cada función, con su interruptor.
    - Si se cierra VEIL o su auxiliar por cualquier motivo, el otro devuelve la barra enseguida. Si se cierran los dos a la vez, vuelve al abrir VEIL o con `Restaurar barra.cmd`.
 27. **Instalar, actualizar y quitar.** `VEIL-<versión>.exe`, sin permisos de administrador, o la carpeta portable.
@@ -128,11 +133,15 @@
 29. **Teclado y lector de pantalla.** `Ctrl + Alt + F6` entra en la barra; otra vez, o Tab, pasa al dock. Flechas, Enter, tecla Menú y Esc, que devuelve el foco a la ventana anterior.
    - La barra, el dock, los paneles, los menús, el buscador y los widgets publican nombre, tipo, estado y acción de cada control por UI Automation. Sin un lector abierto no se publica nada.
    - Con contraste alto se usan los colores del sistema y el estado apagado se distingue por el contorno.
-   - **Límites.** Los widgets se operan desde el lector, pero no toman el foco del teclado. El lienzo de «Editar escritorio» y la vista de reposo no se exponen.
+   - **Límites.** Los widgets se operan desde el lector, pero no toman el foco del teclado. El lienzo de «Mover y ordenar» y la vista de reposo no se exponen.
 30. **Privacidad.** Una página con cada cosa que VEIL lee, dónde queda y su interruptor. **Apagar todo** detiene las ocho a la vez. Nada sale del equipo: no hay cuenta, medición de uso ni conexión propia.
    - **Borrar datos** pide confirmación y avisa que incluye las notas. Borra uso, registros, copias, caché, notas y tareas. Conserva ajustes, temas, perfiles, iconos, escenas, el protector de pantalla y lo que no es de VEIL. Si el fondo puesto salió de VEIL, conserva esa imagen y la anterior.
    - **Diagnóstico.** Versión, compilación de Windows, pantallas, estado de lo que depende de Windows por dentro y atajos ocupados. Se lee antes de copiarlo y no incluye títulos, rutas ni aplicaciones.
 31. **Acerca de.** Versión, compilación de Windows, qué cambió, ayuda sin conexión y licencias de las bibliotecas incluidas.
+32. **Idiomas.** Inglés de fábrica y español con `language = "es"`. Se elige en el primer paso de la bienvenida o en Personalización → Inicio, y cambia todo VEIL sin reiniciar.
+   - Alcanza a menús, paneles, widgets, ayudas, lector de pantalla, ayuda sin conexión, plantilla de escenas, escenas de fábrica e instalador. Fechas, decimales, porcentajes y unidades siguen al idioma elegido y no al de Windows.
+   - No se traduce lo que viene de afuera: nombres de aplicaciones, husos horarios, distribuciones de teclado, ni temas, perfiles y reglas propios.
+   - Una configuración sin `language` abre en inglés. Los identificadores de `config.toml`, las carpetas y las funciones de `veil.js` no cambian con el idioma.
 
 ## Configuración
 
@@ -140,6 +149,7 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 
 | Clave | Valores |
 |---|---|
+| `language` | `en` o `es`. Por defecto `en`. |
 | version | 2. Los archivos sin versión se migran con una copia en copias/. Los números fuera del rango se acotan con aviso. |
 | `size`, `gap`, `margin`, `radius` | 18–72, 0–32, 0–180, 0–80. `margin` es la distancia real al borde del dock. |
 | recent_files | Mostrar hasta ocho documentos recientes en el menú de cada aplicación si Windows lo permite. Activado por defecto. |
@@ -226,4 +236,4 @@ El TOML se relee cada dos segundos, salvo durante el arrastre de un deslizador o
 
 ## Pruebas manuales pendientes
 
-Lo que falta comprobar con la persona o con otro equipo está en [Recorrido](ROADMAP.md), en cada versión. Lo principal de la 1.0: instalación, actualización y desinstalación reales, Narrador, dos monitores con escalas distintas, una suspensión de verdad y tres juegos a pantalla completa.
+Lo que falta comprobar con la persona o con otro equipo está en [Recorrido](ROADMAP.md), en cada versión. Lo principal: instalación, actualización y desinstalación reales, Narrador, dos monitores con escalas distintas, una suspensión de verdad y tres juegos a pantalla completa.

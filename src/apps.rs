@@ -352,9 +352,9 @@ fn unwanted_links() {
         ("Desinstalar Editor", None),
         ("Readme", Some(r"C:\Git\leer.exe")),
         ("Manual", Some(r"C:\Git\manual.pdf")),
-        ("Ayuda", Some(r"C:\Git\ayuda.chm")),
-        ("Sitio web", Some("https://ejemplo.com")),
-        ("Carpeta", Some(r"C:\Git")),
+        (tr!("Ayuda"), Some(r"C:\Git\ayuda.chm")),
+        (tr!("Sitio web"), Some("https://ejemplo.com")),
+        (tr!("Carpeta"), Some(r"C:\Git")),
         (
             "Notas",
             Some(r"{6D809377-6AF0-444B-8957-A3773F02200E}\Git\notas.html"),
@@ -364,13 +364,13 @@ fn unwanted_links() {
     }
     for (name, target) in [
         ("Git Bash", Some(r"C:\Git\git-bash.exe")),
-        ("Panel de control", None),
-        ("Servicios", Some(r"C:\Windows\System32\services.msc")),
+        (tr!("Panel de control"), None),
+        (tr!("Servicios"), Some(r"C:\Windows\System32\services.msc")),
         (
             "Terminal",
             Some("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"),
         ),
-        ("Explorador", Some("Microsoft.Windows.Explorer")),
+        (tr!("Explorador"), Some("Microsoft.Windows.Explorer")),
     ] {
         assert!(wanted(name, target), "{name}");
     }

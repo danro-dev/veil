@@ -266,12 +266,14 @@ fn date(c: &Config, wide: bool) -> String {
     let d = system::now();
     let mut s = hour(c, d.wHour, d.wMinute, c.seconds.then_some(d.wSecond));
     if wide && c.show_date {
-        s += &format!(
-            "  ·  {} {:02}/{:02}",
-            ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"][d.wDayOfWeek as usize],
-            d.wDay,
-            d.wMonth
-        )
+        let days = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+        s += &if crate::lang::spanish() {
+            let day = days[d.wDayOfWeek as usize];
+            format!("  ·  {day} {:02}/{:02}", d.wDay, d.wMonth)
+        } else {
+            // Con números, el orden del día y el mes cambia según el país.
+            format!("  ·  {}", crate::desk::short_date(&d))
+        }
     }
     s
 }
@@ -333,7 +335,7 @@ impl Facts<'_> {
                 let w = b.measure(&s.status.language, k.text, true) + px(10);
                 (w, w, 0)
             }
-            Module::Network => labelled(s.status.net),
+            Module::Network => labelled(tr!(s.status.net)),
             Module::Sound => labelled(&self.sound),
             Module::Battery if c.bar_battery != "always" && s.status.power == "CA" => (0, 0, 0),
             Module::Battery => labelled(self.battery),
@@ -414,14 +416,14 @@ pub fn paint(
             .apps
             .iter()
             .find(|a| a.windows.iter().any(|v| v.id.hwnd == s.active))
-            .map_or("Escritorio", |a| &a.name),
+            .map_or(tr!("Escritorio"), |a| &a.name),
         long: date(c, true),
         short: date(c, false),
         zone: s
             .zone
             .map_or_else(String::new, |(h, n)| hour(c, h, n, None)),
         battery: s.status.power.trim_start_matches("⚡ "),
-        sound: s.status.sound.trim_start_matches("Vol ").into(),
+        sound: tr!(s.status.sound.trim_start_matches("Vol ")).into(),
         load: format!("{}%  {}%", s.status.cpu, s.status.memory),
         windows,
         buttons: can.previous as i32 + central as i32 + can.next as i32,
@@ -540,7 +542,7 @@ fn module(
             };
             let col = if offline { t.accent } else { t.muted };
             p.target(x, w, Open(Page::Network), Open(Page::Controls));
-            p.labelled(icon, s.status.net, x, w, slot, col)
+            p.labelled(icon, tr!(s.status.net), x, w, slot, col)
         }
         Module::Sound => {
             p.target(x, w, Action::Volume(0), Open(Page::Controls));
@@ -871,7 +873,7 @@ fn any_order_fits() {
             let mut c = base.clone();
             c.bar_height = height;
             c.bar_icons = icons;
-            c.bar_text = "Texto propio".into();
+            c.bar_text = tr!("Texto propio").into();
             c.bar_battery = "always".into();
             let m = Metrics::new(&c, scale);
             let b = Canvas::new(width, m.surface());

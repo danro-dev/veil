@@ -139,7 +139,7 @@ impl Pane {
                     | WS_EX_LAYERED
                     | WS_EX_TRANSPARENT,
                 wide("VeilNative").as_ptr(),
-                wide("VEIL · Cristal").as_ptr(),
+                wide(tr!("VEIL · Cristal")).as_ptr(),
                 WS_POPUP,
                 0,
                 0,
@@ -336,6 +336,11 @@ pub fn show(over: HWND, show: bool) {
     shade::show(over, pane.unwrap_or(over), show)
 }
 /// Vuelve a poner el cristal y la sombra debajo de su ventana cuando esta cambió de orden.
+/// Las ventanas que llevan cristal, para las comprobaciones.
+#[cfg(debug_assertions)]
+pub fn dressed() -> Vec<isize> {
+    STATE.with_borrow(|s| s.panes.keys().map(|k| *k as isize).collect())
+}
 pub fn restack(over: HWND) {
     let pane = STATE.with_borrow(|s| s.panes.get(&(over as usize)).map(|p| p.hwnd));
     if let Some(pane) = pane {

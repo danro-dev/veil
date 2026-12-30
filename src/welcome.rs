@@ -10,21 +10,26 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
 pub const STEPS: usize = 4;
 /// Lo nuevo de esta versión: icono, título y explicación. Tres como máximo.
-pub const NEWS: [(&str, &str, &str); 3] = [
+pub const NEWS: [(&str, &str, &str); 4] = [
     (
-        "\u{e896}",
-        "Se instala y se quita como cualquier programa",
-        "Con bienvenida, ayuda y tus ajustes a salvo al actualizar.",
+        "\u{e774}",
+        "En inglés y en español",
+        "Se cambia en Personalización → Inicio, sin reiniciar.",
     ),
     (
-        "\u{e72e}",
-        "Privacidad en una sola página",
-        "Qué lee VEIL, un interruptor para cada cosa y un botón para borrar lo guardado.",
+        "\u{e702}",
+        "Bluetooth, sonido y luz nocturna, sin salir",
+        "Conectá tus auriculares y elegí por dónde suena desde Controles.",
     ),
     (
-        "\u{e765}",
-        "Con teclado y con Narrador",
-        "Ctrl + Alt + F6 entra en la barra, y otra vez en el dock.",
+        "\u{e80a}",
+        "Widgets con un clic",
+        "En Personalización → Widgets, o con clic derecho en el logo.",
+    ),
+    (
+        "\u{e945}",
+        "Logo nuevo, y todo más rápido",
+        "Cambiar de tema ya no traba el dock. Una versión nueva releva a la anterior.",
     ),
 ];
 /// Los cuatro estilos del primer paso y cómo se cuentan.
@@ -187,7 +192,7 @@ impl Ui {
             bar: now,
             now,
             fixed: !self.compat.good(Part::Taskbar),
-            key: key.unwrap_or_default().replace('+', " + "),
+            key: crate::hotkey::shown(&key.unwrap_or_default()).replace('+', " + "),
             ..Default::default()
         };
         self.panel.thumbs = Default::default();
@@ -320,7 +325,7 @@ impl Ui {
             return true;
         }
         if paths::isolated() {
-            self.panel.status = "En modo de prueba no se cambia la barra de Windows".into();
+            self.panel.status = tr!("En modo de prueba no se cambia la barra de Windows").into();
             self.panel.welcome.bar = now;
             return false;
         }
@@ -328,7 +333,7 @@ impl Ui {
             let on = bar == Bar::Hide;
             if !taskbar::auto_hide(on) {
                 self.panel.status =
-                    "Windows no aceptó el cambio. Tu barra quedó como estaba".into();
+                    tr!("Windows no aceptó el cambio. Tu barra quedó como estaba").into();
                 self.panel.welcome.bar = now;
                 return false;
             }
@@ -341,7 +346,7 @@ impl Ui {
     }
     fn login(&mut self, on: bool) {
         let done = if paths::isolated() {
-            Err("En modo de prueba no se cambia".into())
+            Err(tr!("En modo de prueba no se cambia").into())
         } else if on == setup::starts_with_windows() {
             Ok(())
         } else {
@@ -355,8 +360,8 @@ impl Ui {
             }
         } else {
             self.panel.status = match done {
-                Ok(()) if on => "VEIL se va a abrir con Windows".into(),
-                Ok(()) => "VEIL ya no se abre con Windows".into(),
+                Ok(()) if on => tr!("VEIL se va a abrir con Windows").into(),
+                Ok(()) => tr!("VEIL ya no se abre con Windows").into(),
                 Err(e) => e,
             }
         }

@@ -7,16 +7,21 @@ impl Painter<'_> {
                 for (i, (label, key)) in crate::catalog::LINKS.into_iter().enumerate() {
                     let r = [17 + i as i32 % 3 * 163, 94 + i as i32 / 3 * 50, 157, 43];
                     if key == Cmd::Widgets && !c.widgets {
-                        self.button(r, "Calendario", Action::Page(Page::Calendar), false)
+                        self.button(r, tr!("Calendario"), Action::Page(Page::Calendar), false)
                     } else {
-                        self.button(r, label, Action::System(key), false)
+                        self.button(r, tr!(label), Action::System(key), false)
                     }
                 }
-                self.button([343, 394, 157, 43], "Configuración", settings(""), false);
+                self.button(
+                    [343, 394, 157, 43],
+                    tr!("Configuración"),
+                    settings(""),
+                    false,
+                );
                 for (i, (label, path)) in [
                     ("VPN", "network-vpn"),
-                    ("Concentración", "quiethours"),
-                    ("Seguridad", "windowsdefender"),
+                    (tr!("Concentración"), "quiethours"),
+                    (tr!("Seguridad"), "windowsdefender"),
                 ]
                 .into_iter()
                 .enumerate()
@@ -31,16 +36,16 @@ impl Painter<'_> {
             }
             Page::Sidebar => {
                 for (i, (name, icon, path)) in [
-                    ("Archivos", "\u{e8b7}", "explorer.exe"),
-                    ("Notas", "\u{e70f}", "notepad.exe"),
-                    ("Calculadora", "\u{e8ef}", "calc.exe"),
-                    ("Captura", "\u{e722}", "ms-screenclip:"),
+                    (tr!("Archivos"), "\u{e8b7}", "explorer.exe"),
+                    (tr!("Notas"), "\u{e70f}", "notepad.exe"),
+                    (tr!("Calculadora"), "\u{e8ef}", "calc.exe"),
+                    (tr!("Captura"), "\u{e722}", "ms-screenclip:"),
                     (
-                        "Fondo",
+                        tr!("Fondo"),
                         "\u{e790}",
                         "ms-settings:personalization-background",
                     ),
-                    ("Papelera", "\u{e74d}", "shell:RecycleBinFolder"),
+                    (tr!("Papelera"), "\u{e74d}", "shell:RecycleBinFolder"),
                 ]
                 .into_iter()
                 .enumerate()
@@ -65,7 +70,7 @@ impl Painter<'_> {
                 );
                 self.button(
                     [18, 366, 376, 36],
-                    "Sistema y escritorio",
+                    tr!("Sistema y escritorio"),
                     Action::Page(Page::System),
                     false,
                 );

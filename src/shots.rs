@@ -1,6 +1,8 @@
 //! Las seis capturas del README, con fondo, tapa, notas y aplicaciones inventados o de Windows.
 //! Se rehacen con `build.cmd run --locked -- --preview --aislado <carpeta> --capturas`, que las deja
-//! en `<carpeta>\capturas`; las que se publican van en `docs/capturas`.
+//! en `<carpeta>\capturas`; las que se publican van en `docs/capturas`. Con `--movimiento` salen los
+//! cuadros de las animadas, que arma `docs/desarrollo/plan/recetas/portada.py`.
+use crate::lang::pick;
 use crate::{
     apps::App,
     desk::{self, under, Spot},
@@ -21,6 +23,19 @@ const ALL: RECT = RECT {
     right: SIZE[0],
     bottom: SIZE[1],
 };
+/// Cómo se llaman en inglés las que Windows traduce.
+fn called(name: &'static str) -> String {
+    let english = match name {
+        "Explorador de archivos" => "File Explorer",
+        "Bloc de notas" => "Notepad",
+        "Calculadora" => "Calculator",
+        "Reproductor multimedia" => "Media Player",
+        "Reloj" => "Clock",
+        "Configuración" => "Settings",
+        name => name,
+    };
+    pick(name, english).into()
+}
 /// Aplicaciones que trae Windows: nombre, identificador y si está abierta.
 const APPS: [(&str, &str, bool); 9] = [
     ("Explorador de archivos", "Microsoft.Windows.Explorer", true),
@@ -140,6 +155,13 @@ impl Sheet {
         self.frost([x, y, from.w, from.h], r);
         self.put(from, [x, y])
     }
+    /// Solo una parte, para los cuadros de una animación.
+    fn save_part(&self, name: &str, [x, y, w, h]: [i32; 4]) {
+        let part = Canvas::new(w, h);
+        part.place(&self.all, [-x, -y, SIZE[0], SIZE[1]]);
+        let file = paths::root().join("capturas").join(format!("{name}.png"));
+        part.export(&file).unwrap()
+    }
     fn save(&self, name: &str) {
         let file = paths::root().join("capturas").join(format!("{name}.png"));
         self.all.export(&file).unwrap();
@@ -196,6 +218,9 @@ impl Ui {
         sheet.put(&self.bar, [0, 0]);
         self.m.hover = hover;
         self.l.tick(&mut self.m, &self.c, 1.);
+        self.shot_dock(sheet)
+    }
+    fn shot_dock(&mut self, sheet: &Sheet) {
         self.render();
         let mut o = self.dock_origin;
         o.y += SIZE[1] - self.work.bottom;
@@ -227,19 +252,20 @@ impl Ui {
         let folder = desk::notes_folder();
         std::fs::create_dir_all(&folder).unwrap();
         for (id, text) in [
-            ("notes", "Ideas para el fin de semana\n\nProbar la escena nueva y ordenar las fotos del viaje."),
-            ("tasks", "- [x] Llamar al taller\n- [ ] Comprar pan y café\n- [ ] Regar las plantas\n- [ ] Terminar el libro\n"),
+            ("notes", pick("Ideas para el fin de semana\n\nProbar la escena nueva y ordenar las fotos del viaje.", "Weekend ideas\n\nTry the new scene and sort the photos from the trip.")),
+            ("tasks", pick("- [x] Llamar al taller\n- [ ] Comprar pan y café\n- [ ] Regar las plantas\n- [ ] Terminar el libro\n", "- [x] Call the garage\n- [ ] Buy bread and coffee\n- [ ] Water the plants\n- [ ] Finish the book\n")),
         ] {
             std::fs::write(folder.join(format!("{id}.txt")), text).unwrap()
         }
         self.c = Config::parse(include_str!("../config.example.toml")).unwrap();
+        self.c.language = pick("es", "en").into();
         self.cache = Cache::default();
         let path = |id: &str| format!(r"shell:AppsFolder\{id}");
         self.apps = APPS
             .iter()
             .enumerate()
             .map(|(i, (name, id, open))| Entry {
-                name: (*name).into(),
+                name: called(name),
                 path: path(id),
                 key: id.to_lowercase(),
                 windows: open
@@ -261,16 +287,16 @@ impl Ui {
         self.active = 2;
         self.panel.system = system::Status {
             sound: "64%".into(),
-            network: "Casa".into(),
+            network: pick("Casa", "Home").into(),
             power: "82%".into(),
-            language: "ES".into(),
+            language: pick("ES", "EN").into(),
             layouts: 1,
             cpu: 14,
             memory: 46,
             ..self.panel.system.clone()
         };
         let mut song = media::sample();
-        song.title = "Cerros a la tarde".into();
+        song.title = pick("Cerros a la tarde", "Hills at Dusk").into();
         song.cover = Some(std::sync::Arc::new(cover()));
         self.panel.song_id = Some(song.id.clone());
         let level = crate::mixer::Level {
@@ -282,6 +308,9 @@ impl Ui {
         self.sync_music();
         self.sample_control();
         self.desk.pretend();
+        if std::env::args().any(|a| a == "--movimiento") {
+            return self.take_motion();
+        }
 
         let night = self.shot_ground(false);
         let ground = || Sheet::new(&night[0], &night[1]);
@@ -304,7 +333,7 @@ impl Ui {
         let list: Vec<_> = APPS
             .iter()
             .map(|(name, id, _)| App {
-                name: (*name).into(),
+                name: called(name),
                 path: path(id),
                 key: id.to_lowercase(),
                 folder: String::new(),
@@ -313,7 +342,7 @@ impl Ui {
         self.view.search.set_apps(&list);
         self.view.search.finder.files = false;
         self.show_page(Page::Launcher);
-        self.view.search.write("con", &self.apps);
+        self.view.search.write(pick("con", "set"), &self.apps);
         self.view.fill(&self.c, &self.apps, false);
         self.view.render(&mut self.cache, &self.t, &self.c, false);
         let (v, mut o) = (&self.view.canvas, self.view.origin);
@@ -335,7 +364,7 @@ impl Ui {
         self.panel.section = section::LOOK;
         self.panel.open(Page::Settings);
         self.panel.view = View::Rows;
-        self.panel.binding = "Buscar · Ctrl + Alt + O".into();
+        self.panel.binding = pick("Buscar · Ctrl + Alt + O", "Search · Ctrl + Alt + O").into();
         self.fill_settings();
         self.shot_card(&sheet, false);
         sheet.save("personalizacion");
@@ -357,5 +386,46 @@ impl Ui {
         self.panel.open(Page::Controls);
         self.shot_card(&sheet, true);
         sheet.save("claro")
+    }
+    /// El mismo escritorio con cada tema de fábrica, y el puntero recorriendo el dock.
+    fn take_motion(&mut self) {
+        const WIDGETS: [(&str, [i32; 2], &str); 4] = [
+            ("clock", [0, 0], "large"),
+            ("calendar", [-1, 0], "medium"),
+            ("tasks", [0, 2], "medium"),
+            ("music", [-1, 2], "medium"),
+        ];
+        let base = self.c.clone();
+        for (id, file) in crate::themes::list() {
+            self.c = crate::panel::dressed(&base, &id, true);
+            self.c.mode = if file.dark.is_some() { "dark" } else { "light" }.into();
+            let [clear, soft] = self.shot_ground(!self.c.dark());
+            self.layout();
+            let sheet = Sheet::new(&clear, &soft);
+            self.shot_widgets(&sheet, &WIDGETS);
+            self.shot_frame(&sheet, None);
+            sheet.save(&format!("tema-{id}"))
+        }
+        self.c = base;
+        let [clear, soft] = self.shot_ground(false);
+        self.layout();
+        // Entra por la izquierda, recorre los iconos, vuelve hasta la mitad y se va.
+        let path = |at: f32| match at {
+            t if t < 0.55 => Some(8.6 * (1. - (t / 0.55 * std::f32::consts::PI).cos()) / 2. + 0.6),
+            t if t < 0.8 => {
+                let back = (1. - ((t - 0.55) / 0.25 * std::f32::consts::PI).cos()) / 2.;
+                Some(9.2 - 5.2 * back)
+            }
+            _ => None,
+        };
+        const FRAMES: i32 = 90;
+        for i in 0..FRAMES {
+            self.m.hover = path(i as f32 / FRAMES as f32);
+            self.l.tick(&mut self.m, &self.c, 1. / 30.);
+            let sheet = Sheet::new(&clear, &soft);
+            self.shot_dock(&sheet);
+            sheet.save_part(&format!("dock-{i:03}"), [420, 840, 1080, 240])
+        }
+        println!("Dock: {FRAMES} cuadros")
     }
 }

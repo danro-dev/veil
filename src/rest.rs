@@ -272,11 +272,11 @@ impl Show<'_> {
         }
         if let Some(percent) = charge {
             let state = if self.charge.plugged {
-                " · Cargando"
+                tr!(" · Cargando")
             } else {
                 ""
             };
-            let line = format!("Batería {percent} %{state}");
+            let line = say!("Batería {percent} %{state}", "Battery {percent}%{state}");
             text(&p, &line, y, 26, 17, t.muted, false);
             y += 34
         }
@@ -505,7 +505,7 @@ impl Ui {
                 r.left
             };
             self.rest.screens.push(Screen {
-                hwnd: crate::window("VEIL · Reposo", true, true),
+                hwnd: crate::window(tr!("VEIL · Reposo"), true, true),
                 at: [x, r.top, w, h],
                 canvas: Canvas::new(w.max(1), h.max(1)),
                 ground: vec![],
@@ -641,6 +641,7 @@ impl Ui {
             clicks: false,
             rhythm: self.c.scenes.spectrum && k.scene.may(Grant::Spectrum),
             quiet: !motion::allowed(&self.c),
+            english: !crate::lang::spanish(),
             develop: false,
         };
         let options = stage::options(&self.c.scenes, &k.scene);
@@ -672,7 +673,7 @@ impl Ui {
         if let Some(t) = self.rest.locking {
             if now.duration_since(t).as_secs() >= 3 {
                 self.rest_end();
-                self.announce("Windows no bloqueó la sesión")
+                self.announce(tr!("Windows no bloqueó la sesión"))
             }
             return;
         }
@@ -710,7 +711,7 @@ impl Ui {
         if let Some(done) = self.rest.ready.as_ref().and_then(|r| r.try_recv().ok()) {
             self.rest.ready = None;
             let text = match done {
-                Ok(()) => "Elegilo en el panel de Windows".into(),
+                Ok(()) => tr!("Elegilo en el panel de Windows").into(),
                 Err(e) => e,
             };
             if self.opened() {
@@ -755,7 +756,7 @@ impl Ui {
         }
         if unsafe { LockWorkStation() } == 0 {
             self.rest_end();
-            return self.announce("Windows no dejó bloquear la sesión");
+            return self.announce(tr!("Windows no dejó bloquear la sesión"));
         }
         // Sigue tapando el escritorio hasta que aparece la pantalla de Windows.
         self.rest.locking = Some(Instant::now())
@@ -883,7 +884,7 @@ impl Ui {
                     plugged: false,
                     left: None,
                 },
-                note: "Llamar al taller\nComprar pan y café\nPagar la luz antes del viernes",
+                note: tr!("Llamar al taller\nComprar pan y café\nPagar la luz antes del viernes"),
                 behind: tone(&picture.1),
                 ..self.rest_show()
             };
@@ -911,7 +912,12 @@ pub fn shot(ui: &Ui, b: &Canvas, picture: &Picture) {
 fn copy_saver() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let to = paths::root().join("VEIL reposo.scr");
-    std::fs::copy(exe, &to).map_err(|e| format!("No se pudo preparar el protector: {e}"))?;
+    std::fs::copy(exe, &to).map_err(|e| {
+        say!(
+            "No se pudo preparar el protector: {e}",
+            "Couldn’t prepare the screen saver: {e}"
+        )
+    })?;
     if paths::isolated() {
         return Ok(());
     }
@@ -921,7 +927,12 @@ fn copy_saver() -> Result<(), String> {
         .arg(to)
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("No se pudo abrir el panel de Windows: {e}"))
+        .map_err(|e| {
+            say!(
+                "No se pudo abrir el panel de Windows: {e}",
+                "Couldn’t open the Windows panel: {e}"
+            )
+        })
 }
 /// Cómo llamó Windows al protector.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -991,8 +1002,11 @@ pub fn explain() {
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
-            wide("Se ajusta en VEIL: Personalización → Escritorio → Vista de reposo.").as_ptr(),
-            wide("VEIL · Reposo").as_ptr(),
+            wide(tr!(
+                "Se ajusta en VEIL: Personalización → Widgets → Vista de reposo."
+            ))
+            .as_ptr(),
+            wide(tr!("VEIL · Reposo")).as_ptr(),
             MB_ICONINFORMATION,
         );
     }

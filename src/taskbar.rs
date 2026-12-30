@@ -359,7 +359,10 @@ pub fn status() {
     );
     unsafe {
         let mut r = RECT::default();
-        let top = FindWindowW(wide("VeilNative").as_ptr(), wide("VEIL · Barra").as_ptr());
+        let top = FindWindowW(
+            wide("VeilNative").as_ptr(),
+            wide(tr!("VEIL · Barra")).as_ptr(),
+        );
         GetWindowRect(top, &mut r);
         let screen = crate::display(0);
         println!(
@@ -391,7 +394,7 @@ pub fn status() {
                             if app.name.eq_ignore_ascii_case("chrome") {
                                 "Chrome"
                             } else {
-                                "Aplicación"
+                                tr!("Aplicación")
                             },
                             frame.top,
                             (r.bottom - frame.top).max(0)

@@ -44,11 +44,11 @@ La columna de partida describe 0.3. «Externo» indica que Windows u otra aplica
 | 22 | Bandeja visible | Falta | Identificar iconos reales, estados, tooltip, clic y menú original de la app; probar VPN y una app residente. |
 | 23 | Desbordamiento | Falta | Acceder a iconos ocultos, decidir cuáles mostrar y actualizar si una app termina. |
 | 24 | Hardware y seguridad | Externo | Acceder a USB, expulsión segura, seguridad, sincronización e indicadores de micrófono o ubicación sin falsear el estado. |
-| 25 | Red | Parcial | Distinguir sin conexión, local e Internet. Acceder a redes Wi-Fi, VPN y modo avión. |
+| 25 | Red | Parcial; Wi-Fi y modo avión desde VEIL | Distinguir sin conexión, local e Internet. Acceder a VPN. |
 | 26 | Volumen y silencio | Parcial | Mostrar porcentaje real. Rueda, clic y cambios con teclado físico se reflejan en ambos sentidos. |
 | 27 | Sonido | Parcial | Abrir selector de salida, mezclador por app y micrófono. Validar al cambiar de auriculares. |
 | 28 | Energía | Parcial | Batería, cargando, alimentación externa y equipo sin batería; acceso a ahorro energético. |
-| 29 | Ajustes rápidos | Parcial | Llegar a Bluetooth, brillo, accesibilidad, proyección, transmisión y luz nocturna. |
+| 29 | Ajustes rápidos | Parcial; en la 1.1, Bluetooth, brillo, salida de audio y luz nocturna sin salir de VEIL | Accesibilidad, proyección y transmisión todavía abren Windows. |
 | 30 | Entrada | Falta | Mostrar distribución activa y cambiar idioma; abrir teclado táctil, emojis y accesibilidad cuando existan. |
 | 31 | Fecha y hora | Parcial | Día, mes, hora, segundos opcionales, cambio de fecha y zona horaria. |
 | 32 | Calendario | Falta | Hoy, navegación por meses, años bisiestos y acceso al calendario de Windows. |

@@ -119,9 +119,9 @@ impl Ui {
         if key != self.told {
             if let Some((h, _, n)) = now {
                 let text = match n {
-                    0 => "Sin resultados".into(),
-                    1 => "1 resultado".into(),
-                    n => format!("{n} resultados"),
+                    0 => tr!("Sin resultados").into(),
+                    1 => tr!("1 resultado").into(),
+                    n => say!("{n} resultados", "{n} results"),
                 };
                 uia::say(h as isize, text)
             }
@@ -153,7 +153,7 @@ impl Ui {
             } else {
                 [12, 56, 150, 34]
             };
-            let mut n = Node::new(Kind::Edit, "Buscar", area, FIND);
+            let mut n = Node::new(Kind::Edit, tr!("Buscar"), area, FIND);
             n.state = State::Text(p.find.clone());
             n.focus = p.keyboard.is_none() && p.editing.is_none();
             nodes.push(n)
@@ -220,17 +220,26 @@ impl Ui {
                 let s = p.song()?;
                 let at = p.destination.unwrap_or_else(|| s.at(Instant::now()));
                 let range = [at.round().clamp(0., s.length), 0., s.length, 10.];
-                ("Posición en segundos".into(), range)
+                (tr!("Posición en segundos").into(), range)
             }
-            Slider::App => ("Volumen del reproductor".into(), percent(self.level_of(k)?)),
-            Slider::Volume => ("Volumen".into(), percent(self.level_of(k)?)),
+            Slider::App => (
+                tr!("Volumen del reproductor").into(),
+                percent(self.level_of(k)?),
+            ),
+            Slider::Volume => (tr!("Volumen").into(), percent(self.level_of(k)?)),
             Slider::Light(i) => {
                 let name = &p.quick.reading.lights.get(i)?.name;
-                (format!("Brillo de {name}"), percent(self.level_of(k)?))
+                (
+                    say!("Brillo de {name}", "{name} brightness"),
+                    percent(self.level_of(k)?),
+                )
             }
             Slider::Mix(i) => {
                 let name = &p.mix.get(i)?.1;
-                (format!("Volumen de {name}"), percent(self.level_of(k)?))
+                (
+                    say!("Volumen de {name}", "{name} volume"),
+                    percent(self.level_of(k)?),
+                )
             }
             Slider::Option(i) => {
                 let (o, now) = self.option_now(i)?;
@@ -255,7 +264,7 @@ impl Ui {
         Some((o, now))
     }
     fn bar_surface(&self, h: HWND) -> Surface {
-        let mut s = Surface::new("Barra de VEIL");
+        let mut s = Surface::new(tr!("Barra de VEIL"));
         let Some((at, scale)) = self.bar_place(h) else {
             return s;
         };
@@ -306,14 +315,14 @@ impl Ui {
     pub fn dock_name(&self, hit: Hit) -> String {
         let app = match hit {
             Hit::Logo if self.compat.marked() => {
-                return "Flor de VEIL. Windows cambió algo que VEIL usa: abre Avanzado".into()
+                return tr!("Logo de VEIL. Windows cambió algo que VEIL usa: abre Avanzado").into()
             }
-            Hit::Logo => return "Flor de VEIL".into(),
+            Hit::Logo => return tr!("Logo de VEIL").into(),
             Hit::App(i) => self.apps.get(i),
             _ => None,
         };
         let Some(a) = app else {
-            return format!("{}. Calendario", crate::dock::time());
+            return say!("{}. Calendario", "{}. Calendar", crate::dock::time());
         };
         let mut name = a.name.clone();
         if a.path == extras::BIN {
@@ -322,17 +331,17 @@ impl Ui {
         match a.windows.as_slice() {
             [] => {}
             [one] if one.title != name => name = format!("{name}: {}", one.title),
-            [_] => name += ", abierta",
-            all => name = format!("{name}, {} ventanas", all.len()),
+            [_] => name += tr!(", abierta"),
+            all => name = say!("{name}, {} ventanas", "{name}, {} windows", all.len()),
         }
         match self.m.counts.get(&a.key) {
-            Some(1) => name + ", 1 aviso",
-            Some(n) => format!("{name}, {n} avisos"),
+            Some(1) => name + tr!(", 1 aviso"),
+            Some(n) => say!("{name}, {n} avisos", "{name}, {n} notifications"),
             None => name,
         }
     }
     fn dock_surface(&self) -> Surface {
-        let mut s = Surface::new("Dock de VEIL");
+        let mut s = Surface::new(tr!("Dock de VEIL"));
         for (i, hit) in self.dock_stops().into_iter().enumerate() {
             let area = self.dock_area(hit);
             let mut n = Node::new(
@@ -353,10 +362,10 @@ impl Ui {
     fn view_surface(&self) -> Surface {
         let v = &self.view;
         let mut s = Surface::new(match v.search.home {
-            Home::Windows => "Vista general",
-            Home::Clips => "Lo que copiaste",
-            Home::Switch => "Cambiar de ventana",
-            Home::Launcher => "Buscar en VEIL",
+            Home::Windows => tr!("Vista general"),
+            Home::Clips => tr!("Lo que copiaste"),
+            Home::Switch => tr!("Cambiar de ventana"),
+            Home::Launcher => tr!("Buscar en VEIL"),
         });
         let place = |a: [i32; 4]| v.screen(a);
         let naming = v.board.naming.is_some();
@@ -367,7 +376,7 @@ impl Ui {
             v.search.selected.filter(|i| *i < v.search.rows.len())
         };
         if v.search.home != Home::Switch {
-            let mut n = Node::new(Kind::Edit, "Buscar", place(v.box_area()), FIND);
+            let mut n = Node::new(Kind::Edit, tr!("Buscar"), place(v.box_area()), FIND);
             n.state = State::Text(v.search.query.clone());
             n.focus = chosen.is_none() && !naming;
             s.add("buscar", n)
@@ -377,31 +386,40 @@ impl Ui {
         for (i, (area, target)) in spots.iter().enumerate() {
             let (kind, name, state) = match target {
                 Target::Filter(scope) => {
-                    let name = SCOPES.iter().find(|x| x.0 == *scope).map_or("", |x| x.1);
+                    let name = SCOPES
+                        .iter()
+                        .find(|x| x.0 == *scope)
+                        .map_or("", |x| tr!(x.1));
                     let on = State::Chosen(*scope == v.search.scope);
                     (Kind::Tab, name.to_owned(), on)
                 }
                 Target::Prefix(sign) => {
-                    let name = PREFIXES.iter().find(|p| p.0 == *sign).map_or("", |p| p.1);
+                    let name = PREFIXES
+                        .iter()
+                        .find(|p| p.0 == *sign)
+                        .map_or("", |p| tr!(p.1));
                     (Kind::Button, format!("{sign} {name}"), State::Plain)
                 }
                 Target::Rename => {
                     let now = v.board.naming.clone();
                     let state = now.map_or(State::Plain, State::Text);
                     let kind = if naming { Kind::Edit } else { Kind::Button };
-                    (kind, "Nombre de la carpeta".into(), state)
+                    (kind, tr!("Nombre de la carpeta").into(), state)
                 }
                 Target::Up => (
                     Kind::Button,
-                    "Volver a las aplicaciones".into(),
+                    tr!("Volver a las aplicaciones").into(),
                     State::Plain,
                 ),
                 Target::Power(n) => {
-                    let name = ["", "Suspender", "Reiniciar", "Apagar"];
+                    let name = ["", tr!("Suspender"), tr!("Reiniciar"), tr!("Apagar")];
                     let name = name.get(*n).unwrap_or(&"");
                     let asked = v.confirm.as_ref().is_some_and(|c| c.0 == *target);
                     let name = if asked {
-                        format!("¿{name}? Otra vez para confirmar")
+                        say!(
+                            "¿{name}? Otra vez para confirmar",
+                            "{name}? Again to confirm"
+                        )
                     } else {
                         name.to_string()
                     };
@@ -409,9 +427,9 @@ impl Ui {
                 }
                 Target::Run(a) if !rows.iter().any(|r| r.action == *a) => {
                     let name = match a {
-                        Action::Close => "Cerrar",
-                        Action::Page(Page::Settings) => "Ajustes",
-                        a => catalog::title(a).unwrap_or("Abrir"),
+                        Action::Close => tr!("Cerrar"),
+                        Action::Page(Page::Settings) => tr!("Ajustes"),
+                        a => catalog::title(a).unwrap_or(tr!("Abrir")),
                     };
                     (Kind::Button, name.into(), State::Plain)
                 }
@@ -438,7 +456,12 @@ impl Ui {
                 let name = match &t.kind {
                     Tile::App(_) => t.name.clone(),
                     Tile::Folder(_) => {
-                        format!("Carpeta {}, {} aplicaciones", t.name, t.inside.len())
+                        say!(
+                            "Carpeta {}, {} aplicaciones",
+                            "Folder {}, {} apps",
+                            t.name,
+                            t.inside.len()
+                        )
                     }
                 };
                 let target = Target::Tile(i, t.kind.clone());

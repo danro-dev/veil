@@ -6,8 +6,8 @@ pub const MOST: usize = 10;
 pub struct Links;
 pub fn options() -> Vec<Opt> {
     vec![
-        option("links", "Accesos", "links", Value::Array(vec![])),
-        toggle("names", "Mostrar los nombres", true),
+        option("links", tr!("Accesos"), "links", Value::Array(vec![])),
+        toggle("names", tr!("Mostrar los nombres"), true),
     ]
 }
 /// Nombre visible de un acceso.
@@ -31,10 +31,10 @@ impl Widget for Links {
             p.target(
                 [8, 8, p.w - 16, p.h - 16],
                 12,
-                "Agregar accesos",
+                tr!("Agregar accesos"),
                 Act::Options,
             );
-            p.note("Agregar accesos…", "\u{e71b}");
+            p.note(tr!("Agregar accesos…"), "\u{e71b}");
             return Ok(());
         }
         let (b, t) = (p.b, p.t);

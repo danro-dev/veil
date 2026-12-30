@@ -1,8 +1,9 @@
 //! Lo que hace la aplicación con los controles: abrirlos, obedecerlos y contar lo que cambió.
 use crate::{
     audio::{self, Audio},
-    light, mixer,
+    blue, light, mixer,
     osd::Show,
+    output,
     panel::{self, Action, Page, Slider, Tap},
     quick::{Draft, Order, Quick, Tile, Way, Worker, PATIENCE},
     shell, short, system, Ui,
@@ -60,6 +61,8 @@ pub struct Control {
     pub worker: Option<Worker>,
     mixer: Option<mixer::Watch>,
     glare: Option<Glare>,
+    pub blue: Option<blue::Blue>,
+    outputs: Option<output::Watch>,
     /// Último brillo cambiado desde VEIL: el aviso de Windows llega después.
     dimmed: Option<Instant>,
     /// Hay que mostrar el brillo cuando el hilo lo diga.
@@ -102,10 +105,18 @@ impl Ui {
     /// Una página recién elegida: pone en marcha lo que necesita y apaga lo de la anterior.
     pub fn enter_page(&mut self, page: Page) {
         let dock = self.dock as isize;
-        if page == Page::Controls {
+        if matches!(page, Page::Controls | Page::Bluetooth) {
             let worker = self.control.worker.get_or_insert_with(|| Worker::new(dock));
             worker.send(Order::Watch(true));
             self.panel.quick.fresh = true
+        }
+        if page == Page::Bluetooth {
+            let own = &mut self.control.blue;
+            own.get_or_insert_with(|| blue::Blue::new(dock));
+        }
+        if page == Page::Output {
+            let own = &mut self.control.outputs;
+            own.get_or_insert_with(|| output::Watch::new(dock));
         }
         if page == Page::Mixer {
             self.control
@@ -132,10 +143,21 @@ impl Ui {
         if self.panel.page == Page::Note && next != Some(Page::Note) {
             self.close_note()
         }
-        if next != Some(Page::Controls) {
+        if !matches!(next, Some(Page::Controls | Page::Bluetooth)) {
             if let Some(w) = &self.control.worker {
                 w.send(Order::Watch(false))
             }
+        }
+        if next != Some(Page::Bluetooth) {
+            self.control.blue = None;
+            self.panel.blue = Default::default();
+            self.panel.forget = None
+        }
+        if next != Some(Page::Output) {
+            self.control.outputs = None;
+            self.panel.outputs = Default::default()
+        }
+        if next != Some(Page::Controls) {
             self.panel.quick.draft = None;
             self.panel.quick.ask = None
         }
@@ -176,8 +198,24 @@ impl Ui {
                     *now = l
                 }
             }
-            if self.on_page(Page::Controls) {
+            if self.on_page(Page::Controls) || self.on_page(Page::Bluetooth) {
                 self.refit()
+            }
+        }
+        if let Some(now) = self.control.blue.as_ref().map(blue::Blue::state) {
+            if now != self.panel.blue {
+                self.panel.blue = now;
+                if self.on_page(Page::Bluetooth) {
+                    self.refit()
+                }
+            }
+        }
+        if let Some(now) = self.control.outputs.as_ref().map(output::Watch::state) {
+            if now != self.panel.outputs {
+                self.panel.outputs = now;
+                if self.on_page(Page::Output) {
+                    self.refit()
+                }
             }
         }
         if let Some(rows) = self.control.mixer.as_ref().map(mixer::Watch::rows) {
@@ -223,7 +261,7 @@ impl Ui {
     /// Nombre de una aplicación del mezclador.
     fn voice(&self, r: &mixer::Row) -> String {
         if r.path.is_empty() {
-            return "Sonidos de Windows".into();
+            return tr!("Sonidos de Windows").into();
         }
         let path = r.path.to_lowercase();
         let known = self.apps.iter().find(|a| a.key == r.key || a.key == path);
@@ -313,7 +351,7 @@ impl Ui {
             Tap::Flip(t) => return self.flip(t),
             Tap::Detail(t) => return self.detail(t),
             Tap::Yes => {
-                if let Some(Order::Radio(t, _)) = self.panel.quick.ask.take().map(|a| a.order) {
+                if let Some(Order::Turn(t, _)) = self.panel.quick.ask.take().map(|a| a.order) {
                     let order = self.panel.quick.start(t, now);
                     self.wait_for(order)
                 }
@@ -372,7 +410,40 @@ impl Ui {
             self.refit()
         }
     }
-    /// Manda un cambio de radio y pone el límite para que Windows lo confirme.
+    /// Lo que se le pide a un aparato Bluetooth desde su página.
+    pub fn blue(&mut self, what: panel::Blue) {
+        use panel::Blue as Do;
+        let Some(own) = &self.control.blue else {
+            return;
+        };
+        match what {
+            Do::Search(on) => {
+                own.send(blue::Order::Search(on));
+                self.panel.blue.searching = on
+            }
+            Do::Ask(id, blue::Work::Forget) if self.panel.forget.as_ref() != Some(&id) => {
+                self.panel.forget = Some(id)
+            }
+            Do::Ask(id, work) => {
+                self.panel.forget = None;
+                own.send(blue::Order::Ask(id.clone(), work));
+                self.panel.blue.busy = Some((id, work));
+                self.panel.blue.said.clear()
+            }
+            Do::Keep => self.panel.forget = None,
+            Do::Match(yes) => {
+                own.answer(yes);
+                self.panel.blue.pin = None
+            }
+        }
+        self.refit()
+    }
+    pub fn choose_output(&mut self, id: &str) {
+        if let Some(own) = &self.control.outputs {
+            own.choose(id)
+        }
+    }
+    /// Manda un cambio del equipo y pone el límite para que Windows lo confirme.
     fn wait_for(&mut self, order: Option<Order>) {
         if let (Some(order), Some(w)) = (order, &self.control.worker) {
             w.send(order);
@@ -389,13 +460,15 @@ impl Ui {
         if let Some(text) = self.panel.quick.late(Instant::now()) {
             self.panel.status = text
         }
-        if self.on_page(Page::Controls) {
+        if self.on_page(Page::Controls) || self.on_page(Page::Bluetooth) {
             self.refit()
         }
     }
     fn flip(&mut self, t: Tile) {
         match t {
-            Tile::Wifi | Tile::Bluetooth => {
+            Tile::Wifi | Tile::Bluetooth | Tile::Airplane | Tile::Night
+                if self.panel.quick.shown(t).is_some() =>
+            {
                 let online = self.panel.system.net == "Wi-Fi";
                 let order = self.panel.quick.press(t, online, Instant::now());
                 self.wait_for(order);
@@ -410,7 +483,12 @@ impl Ui {
     fn detail(&mut self, t: Tile) {
         self.action(match (t, t.way()) {
             (Tile::Wifi, _) => Action::Page(Page::Network),
-            (Tile::Bluetooth, _) => Action::Launch("ms-settings:bluetooth".into()),
+            (Tile::Bluetooth, _) => Action::Page(Page::Bluetooth),
+            (Tile::Output, _) => Action::Page(Page::Output),
+            (Tile::Airplane, _) => Action::Launch("ms-settings:network-airplanemode".into()),
+            (Tile::Night, _) => Action::Launch("ms-settings:nightlight".into()),
+            // Es la lista de pantallas de Windows, no su página de ajustes.
+            (Tile::Cast, _) => Action::System(system::Command::Cast),
             (Tile::Dark, _) => Action::Settings(panel::section::LOOK),
             (Tile::Mixer, _) => Action::Page(Page::Mixer),
             (Tile::Notices, _) => Action::Page(Page::Notices),
@@ -537,15 +615,23 @@ impl Ui {
             self.card.save(&format!("Notices-{name}.preview.png"))
         }
         self.c.notices.hide = false;
-        self.panel.rules = vec![(0, "Noche tranquila: perfil Concentración".into())];
+        self.panel.rules = vec![(0, tr!("Noche tranquila: perfil Concentración").into())];
         self.panel.open(Page::Spaces);
         self.card_layout();
         self.panel();
         self.card.save("Spaces-vacio.preview.png");
         self.sample_spaces();
         self.preview_short();
-        for page in [Page::Controls, Page::Mixer, Page::Notices, Page::Spaces] {
+        for page in [
+            Page::Controls,
+            Page::Mixer,
+            Page::Bluetooth,
+            Page::Output,
+            Page::Notices,
+            Page::Spaces,
+        ] {
             self.panel.open(page);
+            self.panel.settle(&self.c);
             self.card_layout();
             self.panel();
             self.card.save(&format!("{page:?}.preview.png"))
@@ -573,7 +659,8 @@ impl Ui {
                 }
                 // Se escribe en memoria: la vista previa no guarda nada.
                 "Note" => {
-                    let text = "Comprar pan\n[x] Llamar a la imprenta\n[ ] Enviar el presupuesto";
+                    let text =
+                        tr!("Comprar pan\n[x] Llamar a la imprenta\n[ ] Enviar el presupuesto");
                     let s = self.panel.sheet.as_mut().unwrap();
                     s.editor().paste(text);
                 }
@@ -596,7 +683,7 @@ impl Ui {
         self.apps.insert(2, extras::entry("separador:2").unwrap());
         self.apps
             .extend(own.iter().filter_map(|p| extras::entry(p)));
-        self.m.bin = Some("Papelera · 3 elementos".into());
+        self.m.bin = Some(tr!("Papelera · 3 elementos").into());
         self.dock_in.set(true, false);
         for edge in ["bottom", "left"] {
             self.c.dock_edge = edge.into();
@@ -641,8 +728,12 @@ impl Ui {
     fn sample_spaces(&mut self) {
         use crate::spaces::Space;
         for (name, profile, apps) in [
-            ("Trabajo", "cristal", "Editor, Terminal, Navegador"),
-            ("Música", "", "Reproductor, Notas"),
+            (
+                tr!("Trabajo"),
+                "cristal",
+                tr!("Editor, Terminal, Navegador"),
+            ),
+            (tr!("Música"), "", tr!("Reproductor, Notas")),
         ] {
             self.c.spaces.push(Space {
                 name: name.into(),
@@ -652,7 +743,7 @@ impl Ui {
             self.panel.space_apps.push(apps.into())
         }
         self.panel.profiles = crate::profiles::list();
-        self.panel.spaces.text = "«Trabajo» está listo".into();
+        self.panel.spaces.text = tr!("«Trabajo» está listo").into();
         self.panel.spaces.undo = true
     }
     /// Datos inventados para las vistas previas de los controles.
@@ -665,38 +756,47 @@ impl Ui {
         self.panel.quick.learn(Reading {
             wifi: Some(true),
             bluetooth: Some(true),
+            airplane: Some(false),
+            night: Some(false),
+            output: Some(tr!("Auriculares").into()),
             devices: vec![Device {
-                name: "Auriculares".into(),
+                name: tr!("Auriculares").into(),
                 battery: Some(80),
             }],
             lights: vec![light::Light {
                 id: "panel".into(),
-                name: "Brillo".into(),
+                name: tr!("Brillo").into(),
                 value: 80,
             }],
         });
-        self.panel.mix = [("Navegador", 82, 14), ("Reproductor", 40, 20), ("", 60, 0)]
-            .map(|(name, value, peak)| {
-                let row = mixer::Row {
-                    key: name.to_lowercase(),
-                    path: if name.is_empty() {
-                        String::new()
-                    } else {
-                        format!(r"C:\{name}.exe")
-                    },
-                    level: mixer::Level {
-                        value,
-                        muted: value == 40,
-                    },
-                    peak,
-                };
-                let name = if name.is_empty() {
-                    "Sonidos de Windows"
+        self.panel.blue = blue::sample();
+        self.panel.outputs = output::sample();
+        self.panel.mix = [
+            (tr!("Navegador"), 82, 14),
+            (tr!("Reproductor"), 40, 20),
+            ("", 60, 0),
+        ]
+        .map(|(name, value, peak)| {
+            let row = mixer::Row {
+                key: name.to_lowercase(),
+                path: if name.is_empty() {
+                    String::new()
                 } else {
-                    name
-                };
-                (row, name.to_owned())
-            })
-            .into();
+                    format!(r"C:\{name}.exe")
+                },
+                level: mixer::Level {
+                    value,
+                    muted: value == 40,
+                },
+                peak,
+            };
+            let name = if name.is_empty() {
+                tr!("Sonidos de Windows")
+            } else {
+                name
+            };
+            (row, name.to_owned())
+        })
+        .into();
     }
 }

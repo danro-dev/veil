@@ -117,8 +117,12 @@ impl Ui {
                 hold(true);
                 self.awake_wait();
                 let text = match m {
-                    Some(m) => format!("Despierto {}", minutes(Duration::from_secs(m as u64 * 60))),
-                    None => "Despierto hasta que lo apagues".into(),
+                    Some(m) => say!(
+                        "Despierto {}",
+                        "Awake {}",
+                        minutes(Duration::from_secs(m as u64 * 60))
+                    ),
+                    None => tr!("Despierto hasta que lo apagues").into(),
                 };
                 self.tell("\u{ec32}", &text, None)
             }
@@ -126,7 +130,7 @@ impl Ui {
                 self.short.awake = None;
                 hold(false);
                 self.awake_wait();
-                self.tell("\u{ec32}", "El equipo vuelve a suspenderse solo", None)
+                self.tell("\u{ec32}", tr!("El equipo vuelve a suspenderse solo"), None)
             }
             Do::Dropper => return self.start_dropper(),
             Do::Note if self.on_page(Page::Note) => return self.dismiss(true),
@@ -173,8 +177,12 @@ impl Ui {
         let notes = &mut self.panel.quick.notes;
         match self.short.awake {
             Some(end) => {
-                let text = end.map_or("Hasta apagarlo".into(), |e| {
-                    format!("Faltan {}", minutes(e.saturating_duration_since(now)))
+                let text = end.map_or(tr!("Hasta apagarlo").into(), |e| {
+                    say!(
+                        "Faltan {}",
+                        "{} left",
+                        minutes(e.saturating_duration_since(now))
+                    )
                 });
                 notes.insert(Tile::Awake, text)
             }

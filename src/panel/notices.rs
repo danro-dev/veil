@@ -28,24 +28,24 @@ impl Painter<'_> {
         let feed = self.p.notices.clone();
         let (title, text, button) = match feed.access {
             _ if !c.notices.on => (
-                "VEIL todavía no lee tus avisos",
-                "Los toma de Windows, los muestra acá y no los guarda en ningún lado.",
-                Some(("Mostrar avisos en VEIL", Action::Notice(Do::Start))),
+                tr!("VEIL todavía no lee tus avisos"),
+                tr!("Los toma de Windows, los muestra acá y no los guarda en ningún lado."),
+                Some((tr!("Mostrar avisos en VEIL"), Action::Notice(Do::Start))),
             ),
             Access::Denied => (
-                "Windows no permite leer los avisos",
-                "Se habilita en Privacidad y seguridad, en «Notificaciones».",
+                tr!("Windows no permite leer los avisos"),
+                tr!("Se habilita en Privacidad y seguridad, en «Notificaciones»."),
                 Some((
-                    "Abrir el permiso en Windows  \u{2197}",
+                    tr!("Abrir el permiso en Windows  \u{2197}"),
                     settings("privacy-notifications"),
                 )),
             ),
             Access::Broken => (
-                "Windows no está entregando los avisos",
-                "Podés verlos en su propio panel.",
+                tr!("Windows no está entregando los avisos"),
+                tr!("Podés verlos en su propio panel."),
                 None,
             ),
-            _ => ("No hay avisos", "", None),
+            _ => (tr!("No hay avisos"), "", None),
         };
         if feed.list.is_empty() || !c.notices.on {
             b.text(title, [LEFT, HEAD + 14, WIDE, 28], 15, t.fg, true, true);
@@ -55,7 +55,7 @@ impl Painter<'_> {
             }
             return self.button(
                 [LEFT, foot, WIDE, 38],
-                "Abrir los avisos de Windows",
+                tr!("Abrir los avisos de Windows"),
                 windows,
                 false,
             );
@@ -78,13 +78,13 @@ impl Painter<'_> {
             );
             self.target(
                 head,
-                &format!("Abrir {name}"),
+                &say!("Abrir {name}", "Open {name}"),
                 Action::Notice(Do::Open(app.into())),
             );
             self.icon(
                 [LEFT + WIDE - 34, y + 2, 34, 34],
                 "\u{e74d}",
-                &format!("Descartar los de {name}"),
+                &say!("Descartar los de {name}", "Dismiss the ones from {name}"),
                 Action::Notice(Do::DropApp(app.into())),
                 false,
             );
@@ -102,7 +102,7 @@ impl Painter<'_> {
                 let text = if seen {
                     &n.text
                 } else {
-                    "Pasá el puntero para leerlo"
+                    tr!("Pasá el puntero para leerlo")
                 };
                 b.paragraph(text, [LEFT + 12, y + 28, WIDE - 56, 38], 2, 12, t.muted);
                 self.target(
@@ -113,7 +113,7 @@ impl Painter<'_> {
                 self.icon(
                     [LEFT + WIDE - 34, y + 2, 32, 32],
                     "\u{e711}",
-                    &format!("Descartar {}", n.title),
+                    &say!("Descartar {}", "Dismiss {}", n.title),
                     Action::Notice(Do::Drop(n.id)),
                     false,
                 );
@@ -124,13 +124,13 @@ impl Painter<'_> {
         let half = (WIDE - 8) / 2;
         self.button(
             [LEFT, foot, half, 38],
-            "Descartar todos",
+            tr!("Descartar todos"),
             Action::Notice(Do::DropAll),
             false,
         );
         self.button(
             [LEFT + half + 8, foot, half, 38],
-            "Abrir en Windows",
+            tr!("Abrir en Windows"),
             windows,
             false,
         )

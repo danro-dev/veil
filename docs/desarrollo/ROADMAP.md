@@ -2,6 +2,14 @@
 
 Las nueve entregas del [plan de la 0.8 a la 1.0](plan/README.md) están hechas. Este documento conserva el recorrido.
 
+## 1.1 · Resolverlo adentro
+
+En inglés y en español, con el inglés de fábrica. Logo nuevo: un sol detrás de un velo de vidrio en diagonal. Bluetooth, salida de audio, micrófono, luz nocturna y modo avión desde los paneles de VEIL. Widgets con un clic desde el menú del logo y desde Personalización. Abrir otra versión releva a la que estaba. Los paneles se cierran con el mismo botón y con un clic en la barra. Tamaños rápidos que se notan aunque haya muchos iconos. Cambiar de tema dejó de congelar el dock.
+
+Probado acá: el relevo entre dos copias, los clics de abrir y cerrar, la espera de una tecla apretada y miles de pasos al azar, todo en un escritorio de Windows aparte.
+
+Falta, porque cambia el equipo de quien lo usa: conectar y vincular un Bluetooth de verdad, cambiar de salida, encender la luz nocturna y el modo avión.
+
 ## 1.0 · Versión final
 
 Instalador propio y versión portable, bienvenida, comprobación de lo que depende de Windows por dentro, lectores de pantalla y teclado en toda la interfaz, página de privacidad, ayuda y licencias sin conexión, y pruebas de aguante.

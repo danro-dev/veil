@@ -19,9 +19,9 @@ impl Ui {
             !self.invalid && Config::load().as_ref() == Ok(&own(&self.c)) && own(&c).save().is_ok();
         if done {
             self.apply(c);
-            self.panel.status = "Cambios guardados".into()
+            self.panel.status = tr!("Cambios guardados").into()
         } else {
-            self.panel.status = "No se pudo guardar. Revisá config.toml.".into()
+            self.panel.status = tr!("No se pudo guardar. Revisá config.toml.").into()
         }
         done
     }
@@ -62,7 +62,12 @@ impl Ui {
         };
         self.panel.notice = None;
         if self.store(c.clone()) {
-            self.panel.status = if back { "Deshecho" } else { "Rehecho" }.into()
+            self.panel.status = if back {
+                tr!("Deshecho")
+            } else {
+                tr!("Rehecho")
+            }
+            .into()
         } else {
             // No se aplicó: la pila vuelve a donde estaba.
             go(&mut self.history, &c, !back);
@@ -114,7 +119,7 @@ impl Ui {
                     d.bounds.right - d.bounds.left,
                     d.bounds.bottom - d.bounds.top,
                 );
-                let name = format!("Pantalla {} · {w} × {h}", i + 1);
+                let name = say!("Pantalla {} · {w} × {h}", "Display {} · {w} × {h}", i + 1);
                 (crate::monitor_key(d.id), name)
             })
             .collect()
@@ -143,7 +148,7 @@ impl Ui {
                 self.panel.find.clear();
                 self.panel.scroll = 0;
                 self.panel.keyboard = None;
-                self.panel.status = "Escribí para buscar".into();
+                self.panel.status = tr!("Escribí para buscar").into();
                 self.panel()
             }
             Action::Back => {
@@ -251,7 +256,7 @@ impl Ui {
                     menus::hide(&mut c, kind, row.id)
                 }
                 if c == self.c {
-                    self.panel.status = "Esta fila siempre se ve".into();
+                    self.panel.status = tr!("Esta fila siempre se ve").into();
                     self.panel()
                 } else {
                     self.save(c)

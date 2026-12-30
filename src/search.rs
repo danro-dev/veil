@@ -61,7 +61,7 @@ impl Finder {
         ENGINES
             .iter()
             .find(|e| e.0 == self.web)
-            .map_or("la web", |e| e.1)
+            .map_or(tr!("la web"), |e| e.1)
     }
     /// Dirección completa. Lo escrito va codificado: nunca puede cambiar el sitio.
     pub fn address(&self, text: &str) -> String {
@@ -178,11 +178,11 @@ impl Row {
     }
     pub fn verb(&self) -> &str {
         match self.action {
-            Action::Focus(_) => "Cambiar a",
-            Action::Launch(_) | Action::Settings(_) | Action::File(_) => "Abrir",
-            Action::Copy(_) | Action::Paste(_) => "Copiar",
-            Action::Web(_) | Action::Query(_) => "Buscar",
-            _ => "Acción",
+            Action::Focus(_) => tr!("Cambiar a"),
+            Action::Launch(_) | Action::Settings(_) | Action::File(_) => tr!("Abrir"),
+            Action::Copy(_) | Action::Paste(_) => tr!("Copiar"),
+            Action::Web(_) | Action::Query(_) => tr!("Buscar"),
+            _ => tr!("Acción"),
         }
     }
 }
@@ -221,7 +221,8 @@ pub struct Search {
     before_query: Option<Action>,
     pub known: Vec<Known>,
 }
-const EMOJIS: &str = include_str!("emojis.txt");
+/// Un signo y sus nombres por línea, en español y en inglés, en el mismo orden.
+const EMOJIS: [&str; 2] = [include_str!("emojis.txt"), include_str!("emojis.en.txt")];
 const NEW: &str = "\u{e8a5}";
 
 impl Search {
@@ -409,8 +410,8 @@ impl Search {
             self.nothing = true;
             rows = self.web(&text);
             rows.push(Row::new(
-                "Buscar en archivos",
-                "Con el índice de Windows",
+                tr!("Buscar en archivos"),
+                tr!("Con el índice de Windows"),
                 NEW,
                 Action::Query(format!("/{text}")),
             ))
@@ -435,8 +436,12 @@ impl Search {
             return vec![];
         }
         vec![Row::new(
-            &format!("Buscar «{text}» en {}", self.finder.engine()),
-            "Se abre en tu navegador",
+            &say!(
+                "Buscar «{text}» en {}",
+                "Search “{text}” in {}",
+                self.finder.engine()
+            ),
+            tr!("Se abre en tu navegador"),
             "\u{e774}",
             Action::Web(text.into()),
         )]
@@ -444,8 +449,8 @@ impl Search {
     fn found(&mut self, text: &str, inside: bool) -> Vec<Row> {
         if !self.finder.files {
             let mut row = Row::new(
-                "Encender la búsqueda de archivos",
-                PREFIXES[2].2,
+                tr!("Encender la búsqueda de archivos"),
+                tr!(PREFIXES[2].2),
                 NEW,
                 Action::Toggle(Toggle::Files),
             );
@@ -457,8 +462,8 @@ impl Search {
         self.finder.skip_folders = skip;
         if self.files.off {
             return vec![Row::new(
-                "La búsqueda de Windows está apagada",
-                "Abrir su configuración",
+                tr!("La búsqueda de Windows está apagada"),
+                tr!("Abrir su configuración"),
                 "\u{e7ba}",
                 Action::Launch("ms-settings:cortana-windowssearch".into()),
             )];
@@ -489,8 +494,8 @@ impl Search {
     fn copies(&self, text: &str) -> Vec<Row> {
         if !self.finder.clipboard {
             return vec![Row::new(
-                "Guardar lo que copiás",
-                "Está apagado. Los textos quedan en memoria hasta bloquear la sesión",
+                tr!("Guardar lo que copiás"),
+                tr!("Está apagado. Los textos quedan en memoria hasta bloquear la sesión"),
                 "\u{e8c8}",
                 Action::Toggle(Toggle::Clipboard),
             )];
@@ -506,8 +511,8 @@ impl Search {
             let lines = clip.text.lines().count();
             let size = clip.text.chars().count();
             let detail = match lines {
-                0 | 1 => format!("{size} letras"),
-                n => format!("{n} líneas"),
+                0 | 1 => say!("{size} letras", "{size} letters"),
+                n => say!("{n} líneas", "{n} lines"),
             };
             let icon = if clip.fixed { "\u{e718}" } else { "\u{e8c8}" };
             let mut row = Row::new(&short, &detail, icon, Action::Paste(clip.id));
@@ -601,7 +606,7 @@ impl Search {
                     continue;
                 }
                 let action = Action::Launch(e.path.clone());
-                let mut row = Row::new(&e.name, "Anclada", &e.path, action);
+                let mut row = Row::new(&e.name, tr!("Anclada"), &e.path, action);
                 let open = if e.windows.is_empty() { 0 } else { 30 };
                 row.points = points + open + self.usage.boost(&self.own_id(e), text, now);
                 row.marks = marks;
@@ -615,7 +620,7 @@ impl Search {
                     continue;
                 }
                 let detail = match k.app.folder.as_str() {
-                    "" => "Aplicación",
+                    "" => tr!("Aplicación"),
                     folder => folder,
                 };
                 let path = &k.app.path;
@@ -650,19 +655,19 @@ impl Search {
         if let Some(song) = &self.song {
             use crate::media::Order;
             let (can, verb) = if song.playing {
-                (song.can.pause, "Pausar")
+                (song.can.pause, tr!("Pausar"))
             } else {
-                (song.can.play, "Reanudar")
+                (song.can.play, tr!("Reanudar"))
             };
             if can {
                 let order = Action::Player(Order::Toggle(song.id.clone()));
                 let title = format!("{verb} {}", song.title);
-                add(Row::new(&title, "Música", "\u{e768}", order), "", 0)
+                add(Row::new(&title, tr!("Música"), "\u{e768}", order), "", 0)
             }
             if song.can.next {
                 let order = Action::Player(Order::Next(song.id.clone()));
                 add(
-                    Row::new("Siguiente canción", "Música", "\u{e893}", order),
+                    Row::new(tr!("Siguiente canción"), tr!("Música"), "\u{e893}", order),
                     "",
                     0,
                 )
@@ -678,7 +683,7 @@ impl Search {
                 catalog::Ready::Hidden => continue,
                 catalog::Ready::No(reason) => (Action::Disabled(reason), reason, -300),
                 catalog::Ready::Yes => match item.group {
-                    catalog::Group::Musica => (item.action, "Música", 0),
+                    catalog::Group::Musica => (item.action, tr!("Música"), 0),
                     _ => (item.action, "VEIL", 0),
                 },
             };
@@ -688,31 +693,38 @@ impl Search {
                 Action::Space(crate::spaces::Do::Open(i)) => self.spaces.get(*i),
                 _ => None,
             };
-            let title = own.map_or(item.title.into(), |name| format!("Abrir espacio {name}"));
+            let title = own.map_or(item.title.into(), |name| {
+                say!("Abrir espacio {name}", "Open space {name}")
+            });
             add(Row::new(&title, detail, item.icon, action), &words, bonus)
         }
         for (title, page, words) in catalog::PAGES {
             let action = Action::Launch(format!("ms-settings:{page}"));
             add(
-                Row::new(title, "Configuración de Windows", "\u{e713}", action),
-                words,
+                Row::new(
+                    tr!(title),
+                    tr!("Configuración de Windows"),
+                    "\u{e713}",
+                    action,
+                ),
+                tr!(words),
                 0,
             )
         }
     }
 }
 fn result(v: String) -> Row {
-    let detail = "Enter copia el resultado";
+    let detail = tr!("Enter copia el resultado");
     Row::new(&v, detail, "\u{e8ef}", Action::Copy(v.clone()))
 }
 fn sum(text: &str) -> Vec<Row> {
     match calc::answer(text) {
         Ok(v) => vec![result(v)],
         Err(calc::Fault::Impossible) => vec![Row::new(
-            "No se puede calcular",
-            "Revisá la división o el tamaño del número",
+            tr!("No se puede calcular"),
+            tr!("Revisá la división o el tamaño del número"),
             "\u{e8ef}",
-            Action::Disabled("No se puede calcular"),
+            Action::Disabled(tr!("No se puede calcular")),
         )],
         // Todavía se está escribiendo.
         Err(calc::Fault::Unclear) => vec![],
@@ -720,14 +732,19 @@ fn sum(text: &str) -> Vec<Row> {
 }
 fn emojis(text: &str) -> Vec<Row> {
     let q = Query::new(text);
-    let mut out: Vec<Row> = EMOJIS
+    let mut out: Vec<Row> = EMOJIS[usize::from(!crate::lang::spanish())]
         .lines()
         .filter_map(|line| line.split_once(' '))
         .filter_map(|(sign, names)| {
             let (points, marks) = rank::score(&q, &Name::new(names), "")?;
             // Letras salteadas entre varios nombres no dicen nada.
             (points > 350 || q.is_empty()).then(|| {
-                let mut row = Row::new(names, "Enter lo copia", sign, Action::Copy(sign.into()));
+                let mut row = Row::new(
+                    names,
+                    tr!("Enter lo copia"),
+                    sign,
+                    Action::Copy(sign.into()),
+                );
                 row.marks = marks;
                 row.points = points;
                 row
@@ -1034,14 +1051,22 @@ mod tests {
     }
     #[test]
     fn emoji_table() {
-        let mut signs = HashSet::new();
-        for line in EMOJIS.lines() {
-            let (sign, names) = line.split_once(' ').unwrap_or_else(|| panic!("{line}"));
-            assert!(signs.insert(sign), "{sign} repetido");
-            assert!(!names.trim().is_empty() && sign.chars().count() < 8);
-        }
-        assert!(signs.len() > 300);
+        let order = EMOJIS.map(|all| {
+            let mut signs = HashSet::new();
+            for line in all.lines() {
+                let (sign, names) = line.split_once(' ').unwrap_or_else(|| panic!("{line}"));
+                assert!(signs.insert(sign), "{sign} repetido");
+                assert!(!names.trim().is_empty() && sign.chars().count() < 8);
+            }
+            assert!(signs.len() > 300);
+            all.lines().map(|l| l.split(' ').next()).collect::<Vec<_>>()
+        });
+        assert_eq!(order[0], order[1]);
         for (text, sign) in [("fuego", "🔥"), ("pulgar arriba", "👍"), ("cafe", "☕")] {
+            assert_eq!(emojis(text)[0].icon, sign, "{text}");
+        }
+        crate::lang::set("en");
+        for (text, sign) in [("fire", "🔥"), ("thumbs up", "👍"), ("coffee", "☕")] {
             assert_eq!(emojis(text)[0].icon, sign, "{text}");
         }
     }

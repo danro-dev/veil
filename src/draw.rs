@@ -127,18 +127,7 @@ impl Icon {
                 .then(|| (192, 192, b.data()))
         });
         // Sin el archivo vuelve el de Windows.
-        let (w, h, mut data) = own.or_else(|| Self::windows(path))?;
-        match look.style.as_str() {
-            "mono" => ink(&mut data, look.ink),
-            "plate" => {
-                let b = Canvas::new(192, 192);
-                b.clear();
-                b.rect(0, 0, 192, 192, 46, look.plate);
-                b.pixels(&data, [w, h], [25, 25, 142, 142]);
-                return Self::new(192, 192, b.data());
-            }
-            _ => {}
-        }
+        let (w, h, data) = look.style(own.or_else(|| Self::windows(path))?);
         Self::new(w, h, data)
     }
     fn new(w: i32, h: i32, data: Vec<u8>) -> Option<Self> {
@@ -219,38 +208,64 @@ pub struct IconLook {
     /// Archivo propio por ruta de la aplicación.
     pub own: std::collections::BTreeMap<String, String>,
 }
+impl IconLook {
+    fn style(&self, (w, h, mut data): (i32, i32, Vec<u8>)) -> (i32, i32, Vec<u8>) {
+        match self.style.as_str() {
+            "mono" => ink(&mut data, self.ink),
+            "plate" => {
+                let b = Canvas::new(192, 192);
+                b.clear();
+                b.rect(0, 0, 192, 192, 46, self.plate);
+                b.pixels(&data, [w, h], [25, 25, 142, 142]);
+                return (192, 192, b.data());
+            }
+            _ => {}
+        }
+        (w, h, data)
+    }
+}
 const ICONS: usize = 600;
 struct Held {
     icon: Option<Icon>,
     used: u64,
     /// Se está leyendo en el otro hilo.
     waiting: bool,
+    /// Con qué aspecto se leyó o se pidió. Con uno viejo se sigue viendo hasta que llegue el nuevo.
+    turn: u64,
 }
 type Pixels = Option<(i32, i32, Vec<u8>)>;
 struct Worker {
-    ask: Sender<String>,
-    done: Receiver<(String, Pixels)>,
+    ask: Sender<(String, u64, IconLook)>,
+    done: Receiver<(String, u64, Pixels)>,
 }
 /// Iconos ya leídos. Al llenarse se descarta el que hace más que no se usa.
 #[derive(Default)]
 pub struct Cache {
     icons: HashMap<String, Held>,
     look: IconLook,
+    turn: u64,
     uses: u64,
     /// Con un hilo que lee, dibujar no espera a ningún icono.
     worker: Option<Worker>,
 }
 impl Cache {
-    /// Con otro estilo u otros archivos se vuelve a leer todo.
-    pub fn dress(&mut self, look: IconLook) {
+    /// Con otro estilo u otros archivos se vuelve a leer todo. Los colores del tema solo cuentan
+    /// para el estilo que los usa: con los iconos originales no cambia nada.
+    pub fn dress(&mut self, mut look: IconLook) {
+        if look.style != "mono" {
+            look.ink = 0
+        }
+        if look.style != "plate" {
+            look.plate = 0
+        }
         if self.look != look {
-            self.icons.clear();
+            self.turn += 1;
             self.look = look
         }
     }
     /// Lee desde ahora en otro hilo. Los iconos llegan con un aviso `RESULT`.
     pub fn lazy(&mut self, dock: isize) {
-        let (ask, asks) = channel::<String>();
+        let (ask, asks) = channel::<(String, u64, IconLook)>();
         let (reply, done) = channel();
         self.worker = Some(Worker { ask, done });
         std::thread::spawn(move || {
@@ -266,14 +281,16 @@ impl Cache {
                 let mut new: Vec<_> = asks.try_iter().collect();
                 if queue.is_empty() && new.is_empty() {
                     match asks.recv() {
-                        std::result::Result::Ok(path) => new.push(path),
+                        std::result::Result::Ok(one) => new.push(one),
                         Err(_) => break,
                     }
                 }
                 queue.extend(new.into_iter().rev());
-                let Some(path) = queue.pop() else { continue };
-                let pixels = Icon::windows(&path);
-                if reply.send((path, pixels)).is_err() {
+                let Some((path, turn, look)) = queue.pop() else {
+                    continue;
+                };
+                let pixels = Icon::windows(&path).map(|p| look.style(p));
+                if reply.send((path, turn, pixels)).is_err() {
                     break;
                 }
                 if queue.is_empty() || told.elapsed().as_millis() > 40 {
@@ -289,8 +306,9 @@ impl Cache {
             return false;
         };
         let mut new = false;
-        for (path, pixels) in worker.done.try_iter() {
-            if let Some(held) = self.icons.get_mut(&path).filter(|h| h.waiting) {
+        for (path, turn, pixels) in worker.done.try_iter() {
+            let held = self.icons.get_mut(&path);
+            if let Some(held) = held.filter(|h| h.waiting && h.turn == turn) {
                 held.icon = pixels.and_then(|(w, h, data)| Icon::new(w, h, data));
                 held.waiting = false;
                 new = true
@@ -300,7 +318,9 @@ impl Cache {
     }
     /// El icono de esta ruta cambió: se vuelve a leer cuando haga falta.
     pub fn forget(&mut self, path: &str) {
-        self.icons.remove(path);
+        if let Some(held) = self.icons.get_mut(path) {
+            held.turn = u64::MAX
+        }
     }
     /// Lo lee ahora mismo si hace falta.
     pub fn loaded(&mut self, path: &str) -> bool {
@@ -317,8 +337,8 @@ impl Cache {
     }
     fn get(&mut self, path: &str) -> Option<&mut Icon> {
         self.uses += 1;
-        if !self.icons.contains_key(path) {
-            if self.icons.len() >= ICONS {
+        if self.icons.get(path).is_none_or(|h| h.turn != self.turn) {
+            if self.icons.len() >= ICONS && !self.icons.contains_key(path) {
                 let oldest = self.icons.iter().min_by_key(|v| v.1.used);
                 if let Some(old) = oldest.map(|v| v.0.clone()) {
                     self.icons.remove(&old);
@@ -326,9 +346,15 @@ impl Cache {
             }
             let own = self.look.own.contains_key(path);
             let worker = self.worker.as_ref().filter(|_| !own);
-            let waiting = worker.is_some_and(|w| w.ask.send(path.into()).is_ok());
+            let waiting = worker.is_some_and(|w| {
+                let look = IconLook {
+                    own: Default::default(),
+                    ..self.look.clone()
+                };
+                w.ask.send((path.into(), self.turn, look)).is_ok()
+            });
             let icon = if waiting {
-                None
+                self.icons.remove(path).and_then(|h| h.icon)
             } else {
                 Icon::load(path, &self.look)
             };
@@ -337,6 +363,7 @@ impl Cache {
                 icon,
                 used,
                 waiting,
+                turn: self.turn,
             };
             self.icons.insert(path.into(), held);
         }
@@ -370,6 +397,30 @@ fn icons_arrive_later() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(cache.get(&path).is_some() && !cache.waiting(&path));
+    // Otro color de tema no toca los iconos originales.
+    let look = |style: &str, ink| IconLook {
+        style: style.into(),
+        ink,
+        plate: ink,
+        ..Default::default()
+    };
+    cache.dress(look("", 0xff10_2030));
+    let first = cache.turn;
+    cache.dress(look("", 0xffff_ffff));
+    assert!(cache.turn == first);
+    // Con un estilo teñido se ve el anterior hasta que llega el nuevo.
+    for ink in [0xff10_2030, 0xffff_ffff] {
+        cache.dress(look("mono", ink));
+        assert!(cache.get(&path).is_some() && cache.waiting(&path));
+        let start = Instant::now();
+        while !cache.settle() {
+            assert!(start.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let pixels = &cache.get(&path).unwrap()._pixels;
+        let full = pixels.as_chunks::<4>().0.iter().find(|p| p[3] == 255);
+        assert_eq!(u32::from_le_bytes(*full.unwrap()), ink);
+    }
 }
 pub struct Canvas {
     pub w: i32,
@@ -598,6 +649,42 @@ impl Canvas {
         GdipCreateSolidFill(col, &mut brush);
         GdipFillPath(self.g, brush.cast(), p);
         GdipDeleteBrush(brush.cast());
+    }
+    /// Una forma de `brand` en un cuadrado.
+    pub fn curves(&self, s: &crate::brand::Shape, [x, y, side]: [i32; 3], color: u32) {
+        let k = side as f32 / 100.;
+        let at = |px: f32, py: f32| (x as f32 + px * k, y as f32 + py * k);
+        unsafe {
+            let mut p = null_mut();
+            GdipCreatePath(0, &mut p);
+            let mut from = at(s.0[0], s.0[1]);
+            for c in s.1 {
+                let (a, b, to) = (at(c[0], c[1]), at(c[2], c[3]), at(c[4], c[5]));
+                GdipAddPathBezier(p, from.0, from.1, a.0, a.1, b.0, b.1, to.0, to.1);
+                from = to
+            }
+            GdipClosePathFigure(p);
+            self.fill(p, color);
+            GdipDeletePath(p);
+        }
+    }
+    /// Un PNG en un cuadrado, reducido una sola vez para cada tamaño.
+    pub fn stamp(&self, png: &'static [u8], [x, y, side]: [i32; 3]) -> bool {
+        thread_local! {static STAMPS:RefCell<HashMap<(usize,i32),Image>>=RefCell::default();}
+        let real = (side as f32 * self.factor.get()).round() as i32;
+        STAMPS.with_borrow_mut(|cache| {
+            if cache.len() >= 8 {
+                cache.clear()
+            }
+            let key = (png.as_ptr() as usize, real);
+            if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(key) {
+                let image = decode(png, real).and_then(|(p, _)| Image::new(&p, real, real));
+                let Some(image) = image else { return false };
+                e.insert(image);
+            }
+            self.image(&cache[&key], [x, y, side, side], 0);
+            true
+        })
     }
     unsafe fn line(&self, p: *mut GpPath, width: f32, col: u32) {
         let mut pen = null_mut();
@@ -952,8 +1039,61 @@ impl Canvas {
         if !s.is_empty() {
             self.told(area, s)
         }
+        #[cfg(test)]
+        self.watched(s, area[2], 1, size, bold);
         let area = self.line_box(area, size, bold);
         unsafe { self.string(s, area, size as f32, color, bold, Some(center)) }
+    }
+    /// Letras que quedan afuera de un párrafo.
+    #[cfg(test)]
+    fn lost(&self, s: &str, [w, h]: [i32; 2], size: i32) -> i32 {
+        let (mut font, mut fmt, mut fitted) = (null_mut(), null_mut(), 0);
+        let (text, mut out) = (wide(s), RectF::default());
+        let area = RectF {
+            Width: w as f32,
+            Height: h as f32,
+            ..Default::default()
+        };
+        unsafe {
+            GdipCreateFont(self.family.get(), size as f32, 0, UnitPixel, &mut font);
+            GdipCreateStringFormat(0x2000, 0, &mut fmt);
+            GdipSetStringFormatTrimming(fmt, StringTrimmingEllipsisCharacter);
+            let (g, n) = (self.g, null_mut());
+            GdipMeasureString(
+                g,
+                text.as_ptr(),
+                -1,
+                font,
+                &area,
+                fmt,
+                &mut out,
+                &mut fitted,
+                n,
+            );
+            GdipDeleteStringFormat(fmt);
+            GdipDeleteFont(font);
+        }
+        text.len() as i32 - 1 - fitted
+    }
+    /// Anota lo que se escribe y lo que no entra, para las pruebas.
+    #[cfg(test)]
+    fn watched(&self, s: &str, room: i32, lines: i32, size: i32, bold: bool) {
+        use crate::lang_test::{CUT, SEEN};
+        if s.is_empty() || !SEEN.with_borrow_mut(|v| v.insert(s.into())) && lines > 1 {
+            return;
+        }
+        let over = if lines > 1 {
+            self.lost(
+                s,
+                [room, (size as f32 * 1.42 * lines as f32).ceil() as i32],
+                size,
+            )
+        } else {
+            self.measure(s, size, bold) - size / 2 - room
+        };
+        if over > 0 {
+            CUT.with_borrow_mut(|v| v.insert((s.into(), over)));
+        }
     }
     /// Dónde se escribe una línea para que quede centrada en el alto de su lugar.
     fn line_box(&self, area: [i32; 4], size: i32, bold: bool) -> [f32; 4] {
@@ -1659,6 +1799,8 @@ impl Canvas {
         if !text.is_empty() {
             self.told([x, y, w, h], text)
         }
+        #[cfg(test)]
+        self.watched(text, w, lines, size, false);
         unsafe {
             self.string(
                 text,

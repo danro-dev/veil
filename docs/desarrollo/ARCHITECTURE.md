@@ -46,7 +46,7 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `launcher.rs` | Contenido y grilla del lanzador. Sin ventanas |
 | `overview.rs` | Medidas y dibujo de la vista general, el lanzador, lo copiado y el cambiador, con miniaturas DWM |
 | `view.rs` | Entrada, fuentes y acciones de esa ventana |
-| `check.rs`, `check/walls.rs`, `check/desk.rs`, `check/control.rs`, `check/last.rs`, `check/long.rs` | Pruebas interactivas en compilaciones de desarrollo, con puntero ficticio |
+| `check.rs`, `check/walls.rs`, `check/desk.rs`, `check/control.rs`, `check/last.rs`, `check/long.rs`, `check/mono.rs` | Pruebas interactivas en compilaciones de desarrollo, con puntero ficticio. La última hace clics y teclas al azar |
 | `library.rs` | Imágenes de la persona: recorrido, miniaturas, colores y copias desenfocadas, en dos hilos |
 | `wallpaper.rs` | Fondo de Windows con `IDesktopWallpaper`, en su hilo: leer, cambiar, guardar el original y volver |
 | `scene.rs` | Ficha de una escena: validación, permisos, opciones e importación. La comparten los dos ejecutables |
@@ -64,6 +64,10 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `audio.rs` | Volumen general en su hilo, con aviso de cambios (`IAudioEndpointVolumeCallback`) y seguimiento de la salida elegida |
 | `light.rs` | Brillo: WMI para el panel y DDC/CI para monitores externos |
 | `quick.rs`, `control.rs` | Mosaicos, radios de WinRT en su hilo, estado leído, confirmaciones y edición |
+| `blue.rs` | Bluetooth en su hilo: vinculados, búsqueda, vinculación con número y batería |
+| `output.rs` | Salida y micrófono predeterminados, y conectar un audio Bluetooth |
+| `night.rs` | Luz nocturna: lectura y cambio estrictos del dato de Windows |
+| `panel/devices.rs` | Páginas Bluetooth y Salida y micrófono |
 | `mixer.rs` | Volumen, silencio y medidor por aplicación |
 | `osd.rs` | Píldora del indicador, en una ventana que deja pasar los clics |
 | `notices.rs` | Avisos de Windows con `UserNotificationListener`, en su hilo |
@@ -75,12 +79,15 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `compat.rs` | Comprobación de solo lectura de las cuatro partes de Windows sin contrato, su reserva y su estado |
 | `setup.rs`, `leave.rs`, `bin/veil-instalar.rs` | Instalar, actualizar, quitar y abrir con Windows |
 | `welcome.rs`, `panel/welcome.rs` | Bienvenida, novedades y pregunta del segundo día |
-| `brand.rs`, `build.rs` | La flor como icono, y versión, icono y manifiesto dentro del ejecutable |
+| `brand.rs`, `build.rs` | El logo, a color y de un tono, y su icono; y versión, icono y manifiesto dentro del ejecutable |
 | `uia.rs`, `reader.rs` | Proveedor UI Automation: la copia publicada, y de lo dibujado a lo que se lee |
 | `reach.rs` | Entrar en la barra y el dock con el teclado |
 | `privacy.rs` | Fuentes que se leen, apagarlas y borrar lo anotado |
 | `panel/about.rs` | Acerca de, ayuda y licencias incluidas en el programa |
 | `shots.rs` | Capturas del README, solo en desarrollo |
+| `lang.rs` | Idioma elegido, `tr!`, `say!`, `pick`, decimales y porcentajes. Lo usan los tres ejecutables |
+| `lang/en.rs` | Cada texto fijo en español con su versión en inglés, ordenados |
+| `brand.rs` | Logo en color, desde el icono incluido, y marca de un color |
 | `system.rs` | Core Audio, conectividad WinRT, distribución de teclado, energía, calendario y atajos explícitos |
 | `tray.rs` | Lectura UI Automation en un hilo COM MTA. La selección incluye versión, posición y comprobación del nombre original. |
 | `peek.rs` | Grupo DWM sin cambio de foco, tolerancia al cruce del puntero y liberación al cerrar |
@@ -90,6 +97,31 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `monitor.rs` | Hilo COM con canales acotados para el estado de audio, energía, conectividad y ventanas |
 | `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
 | `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
+
+## Decisión 017 · Dos idiomas, un solo original
+
+El texto se sigue escribiendo en español en el código, y ese texto es la clave. No hay identificadores inventados ni archivos que cargar.
+
+- **Texto fijo.** `tr!("Guardar")` busca en una tabla ordenada dentro del programa. En español devuelve lo mismo que recibe.
+- **Texto con datos.** `say!("Quedan {n}", "{n} left")` lleva las dos versiones juntas: el compilador revisa que usen los mismos datos.
+- **Una palabra, dos sentidos.** «Apagar» es *Shut down* para el equipo y *Turn off* para Bluetooth. En esos casos, `lang::pick("Apagar", "Turn off")`.
+- **Agregar un texto.** Escribirlo dentro de `tr!` y sumar su línea en `src/lang/en.rs`, en orden. `lang/test.rs` falla si falta la traducción, si las dos versiones no llevan los mismos datos o si la tabla quedó desordenada, y `english_pages_are_whole` recorre los paneles en inglés buscando español suelto o texto cortado.
+- **Cambio en vivo.** `lang::set` corre antes de leer el resto de la configuración, así un error del archivo también sale en el idioma elegido. Al cambiarlo se rehacen los textos guardados: ajustes, escenas, estado y anclados.
+- **Pruebas.** Usan español salvo que pidan otro. En desarrollo, `--idioma <en|es>` elige el de una copia; las pruebas `--check-*` corren siempre en español.
+
+## Decisión 016 · Resolverlo adentro
+
+La 1.1 cambia una decisión del plan: lo que no tenía vía pública abría Windows. Quien lo usa pidió resolverlo sin salir de VEIL, así que se hace, con una condición: comprobar lo leído antes y después, y abrir Windows si algo no es como se espera.
+
+- **Salida de audio.** `IPolicyConfig` no está documentada. Se usa solo para el dispositivo predeterminado y después se vuelve a leer cuál quedó.
+- **Audio Bluetooth.** `KSPROPERTY_ONESHOT_RECONNECT` y `ONESHOT_DISCONNECT` sí están documentadas, sobre el filtro del dispositivo. Los que no son de audio no tienen un pedido equivalente: se conectan al encenderlos.
+- **Luz nocturna.** Está en un dato binario del registro. `night.rs` acepta solo la forma conocida y cambia lo mínimo; con cualquier otra no escribe.
+- **Modo avión.** Se arma con `Windows.Devices.Radios`: recuerda qué radios estaban encendidas. No es el interruptor de Windows, así que su icono puede no aparecer en la barra nativa.
+- **Listar lo vinculado.** Una consulta propia tardaba 30 s porque Windows salía a buscar; con sus selectores tarda 50 ms.
+- **Relevo.** Antes, abrir otra versión con una en marcha no hacía nada. Ahora le pide salir, igual que el instalador, y sigue. En la prueba tardó unos 3 s.
+- **Teclas apretadas.** Los accesos que simulan teclas de Windows no se envían si hay una apretada: se mezclarían. Un programa de dictado puede mantener Alt durante minutos; en vez de un cartel, se espera hasta 20 s.
+- **Iconos del dock.** El aspecto guardado incluía dos colores del tema aunque los iconos originales no los usan: cada cambio de tema volvía a leer todos los iconos en el hilo de ventanas, 1,2 s con 25. Ahora cuentan solo para los estilos teñidos, y esos se leen en otro hilo mientras se ve el anterior. El cambio tarda menos de 0,2 s.
+- **Clics al azar.** `--check-mono` hace miles de clics, teclas y arrastres sobre todo lo visible. `paths::tame` corta en ese modo lo que saldría de VEIL: programas, sonido, radios, energía y archivos. La misma semilla repite el recorrido.
 
 ## Decisión 015 · Una versión que se puede dejar sola
 
@@ -104,7 +136,7 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 
 ## Decisión 014 · Controles que dicen la verdad
 
-- **Leído, no pedido.** `Switch` guarda lo que Windows informó y, aparte, lo que se pidió. Sin confirmación a los 3 s, el pedido se descarta. Cambiar la salida de audio, la luz nocturna o el modo avión no tiene una API pública, así que son enlaces: `IPolicyConfig` no está documentada.
+- **Leído, no pedido.** `Switch` guarda lo que Windows informó y, aparte, lo que se pidió. Sin confirmación a los 5 s, el pedido se descarta. La salida de audio, la luz nocturna y el modo avión eran enlaces hasta la 1.1: ver la decisión 016.
 - **Avisos por consulta.** `NotificationChanged` falla con `0x80070490` en un ejecutable sin paquete. Se consulta la lista cada 5 s, y cada segundo con la página abierta. Va en su hilo y compara por identificador: con 50 avisos, leer el contenido de todos tarda 0,95 s, y solo el de los nuevos, 0,17 s. Al abrir la página se relee todo una vez. Encendidos suman cerca de 0,2 % de CPU; apagados, o con la Papelera en el dock, el reposo sigue entre 0,04 y 0,07 %.
 - **Mover ventanas.** `SetWindowPos` espera al programa dueño de la ventana: lo hace un hilo aparte. Se descuenta el marco invisible y, 450 ms después, se corrige una sola vez. Un pedido nuevo para la misma ventana cancela esa corrección; si no, la devolvía a la zona anterior.
 - **Reglas prestadas.** Una regla no edita la configuración: guarda qué claves cambió y cómo estaban. Al escribir el archivo se quitan; si la persona cambió esa clave, ya no se devuelve. Dos reglas sobre lo mismo se heredan el valor original.

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>My scene</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10151f }
+  canvas { width: 100%; height: 100%; display: block }
+</style>
+<canvas id="stage"></canvas>
+<script>
+// When you save this file, the test window reloads.
+const canvas = document.getElementById('stage'), g = canvas.getContext('2d')
+const options = { count: 12, filled: true }
+const theme = { fondo: '#10151f', acento: '#8fb8ff', texto: '#ffffff', oscuro: true }
+const pointer = { x: 0.5, y: 0.5 }
+
+// VEIL tells you whenever something changes. You get the latest value as soon as you subscribe.
+veil.on('opcion', o => { options[o.id] = o.value; queue() })
+veil.on('tema', t => { Object.assign(theme, t); queue() })
+addEventListener('pointermove', e => { pointer.x = e.clientX / innerWidth; pointer.y = e.clientY / innerHeight })
+
+function resize() {
+  const k = Math.min(devicePixelRatio, 2)
+  canvas.width = innerWidth * k; canvas.height = innerHeight * k
+  g.setTransform(k, 0, 0, k, 0, 0)
+  queue()
+}
+let queued = false
+function queue() { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+
+function draw(now) {
+  queued = false
+  g.globalAlpha = 1
+  g.fillStyle = theme.fondo; g.fillRect(0, 0, innerWidth, innerHeight)
+  g.fillStyle = g.strokeStyle = theme.acento; g.lineWidth = 2
+  for (let i = 0; i < options.count; i++) {
+    const turn = i / options.count * Math.PI * 2 + now / 6000
+    const far = Math.min(innerWidth, innerHeight) * (0.12 + 0.24 * pointer.y)
+    const x = innerWidth / 2 + Math.cos(turn) * far + (pointer.x - 0.5) * 80
+    const y = innerHeight / 2 + Math.sin(turn) * far
+    g.globalAlpha = 0.35 + 0.65 * i / options.count
+    g.beginPath(); g.arc(x, y, 10 + i, 0, Math.PI * 2)
+    options.filled ? g.fill() : g.stroke()
+  }
+  // With reduced motion in Windows it isn’t animated: it only draws when something changes.
+  if (!veil.quieto) queue()
+}
+addEventListener('resize', resize)
+resize()
+</script></html>

@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[macro_use]
+mod lang;
 mod adjust;
 mod ambient;
 mod appbar;
@@ -6,6 +8,7 @@ mod apps;
 mod audio;
 mod backdrop;
 mod bar;
+mod blue;
 mod brand;
 mod calc;
 mod catalog;
@@ -33,6 +36,9 @@ mod hotkey;
 mod icons;
 mod job;
 mod knob;
+#[cfg(test)]
+#[path = "lang/test.rs"]
+mod lang_test;
 mod launcher;
 mod leave;
 mod library;
@@ -45,8 +51,10 @@ mod mixer;
 mod modules;
 mod monitor;
 mod motion;
+mod night;
 mod notices;
 mod osd;
+mod output;
 mod overview;
 mod panel;
 mod paths;
@@ -117,6 +125,10 @@ struct Display {
     bounds: RECT,
     scale: f32,
 }
+/// Otra vez abierto: alcanza con mostrarse.
+const HELLO: u32 = WM_APP + 16;
+/// Lo que se queda el dock al arrancar aunque una ventana ocupe su lugar.
+const GREETING: std::time::Duration = std::time::Duration::from_secs(5);
 fn displays() -> Vec<Display> {
     unsafe extern "system" fn add(h: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> i32 {
         let mut info = MONITORINFO {
@@ -475,6 +487,10 @@ struct Ui {
     active: isize,
     clock: String,
     invalid: bool,
+    /// Desde cuándo se presenta el dock aunque lo tapen.
+    hello: Option<Instant>,
+    /// Orden de Windows que espera a que se suelte una tecla.
+    waiting: Option<(system::Command, Instant)>,
     dodge: Dodge,
     pressed: Option<Hit>,
     last: Instant,
@@ -513,7 +529,7 @@ impl Ui {
             sampler: None,
             bounds: work,
             menu: menu::Menu::new(),
-            hint: window("VEIL · Ayuda", false, true),
+            hint: window(tr!("VEIL · Ayuda"), false, true),
             hint_canvas: Canvas::new(1, 1),
             hovering: None,
             bar_pressed: None,
@@ -549,10 +565,10 @@ impl Ui {
             sleep_mask: 0,
             queued: false,
             dock: window("VEIL", false, true),
-            top: window("VEIL · Barra", false, true),
-            fold: overlay("VEIL · Curva"),
+            top: window(tr!("VEIL · Barra"), false, true),
+            fold: overlay(tr!("VEIL · Curva")),
             popup: window("VEIL · Panel", true, true),
-            view: Overview::new(window("VEIL · Vista general", true, true)),
+            view: Overview::new(window(tr!("VEIL · Vista general"), true, true)),
             binding: hotkey::Bindings::default(),
             origin: None,
             sources: Default::default(),
@@ -598,6 +614,8 @@ impl Ui {
             active: active(),
             clock: dock::time(),
             invalid: false,
+            hello: None,
+            waiting: None,
             dodge: Dodge::default(),
             pressed: None,
             last: Instant::now(),
@@ -656,6 +674,7 @@ impl Ui {
             self.scale,
         );
         self.mark_slim();
+        self.panel.squeezed = self.l.squeezed().map(|size| (self.apps.len(), size));
         let l = &self.l;
         if (l.width, l.height) != (self.canvas.w, self.canvas.h) {
             self.canvas = Canvas::new(l.width, l.height)
@@ -978,11 +997,11 @@ impl Ui {
             let m = self.metrics(d.scale);
             let height = m.surface();
             if !self.extra.iter().any(|e| e.display.id == d.id) {
-                let hwnd = window("VEIL · Pantalla", false, true);
+                let hwnd = window(tr!("VEIL · Pantalla"), false, true);
                 uia::own(hwnd as isize);
                 self.extra.push(appbar::Extra {
                     hwnd,
-                    fold: overlay("VEIL · Curva"),
+                    fold: overlay(tr!("VEIL · Curva")),
                     canvas: Canvas::new(width, height),
                     targets: bar::Targets::default(),
                     display: d,
@@ -1195,7 +1214,7 @@ impl Ui {
             self.scan();
         }
         if self.invalid {
-            self.panel.status = "Configuración inválida".into()
+            self.panel.status = tr!("Configuración inválida").into()
         }
         self.panel.paint(&self.card, &self.t, &self.c);
         self.more_thumbs();
@@ -1216,7 +1235,7 @@ impl Ui {
     fn scan(&mut self) {
         let (tx, rx) = std::sync::mpsc::channel();
         self.networks = Some(rx);
-        self.panel.status = "Consultando redes…".into();
+        self.panel.status = tr!("Consultando redes…").into();
         let dock = self.dock as isize;
         std::thread::spawn(move || {
             let _ = tx.send(wifi::list());
@@ -1499,7 +1518,12 @@ impl Ui {
             || self.c.touch != c.touch;
         self.panel.saved = None;
         self.panel.factory = themes::reference(&c, &Config::factory());
+        lang::set(&c.language);
         let before = std::mem::replace(&mut self.c, c);
+        let reworded = before.language != self.c.language;
+        if reworded {
+            self.reword()
+        }
         if recolor {
             self.recolor()
         }
@@ -1515,11 +1539,11 @@ impl Ui {
             self.bind()
         }
         // Resolver accesos directos es lento: solo cuando cambian.
-        if repin {
+        if repin || reworded {
             self.pins = pins(&self.c, &self.data);
             self.sync_extras()
         }
-        if regroup {
+        if regroup || reworded {
             self.sampler = Some(monitor::Sampler::new(self.dock as isize));
             self.apps = icons::named(shell::running(&self.pins, self.c.group_windows), &self.c);
             self.m.grow.clear();
@@ -1562,9 +1586,19 @@ impl Ui {
         self.desk_changed(&before);
         self.desk_moved()
     }
+    /// Vuelve a leer lo que guarda textos ya escritos en el otro idioma.
+    fn reword(&mut self) {
+        self.fill_settings();
+        if !self.panel.back.scenes.is_empty() {
+            self.find_scenes()
+        }
+        self.panel.status.clear();
+        self.read_status()
+    }
     fn manage_taskbar(&mut self) {
         // Tras una actualización de Windows se espera la comprobación antes de ocultar nada.
-        if self.c.replace_taskbar && self.compat.good(Part::Taskbar) {
+        let wanted = self.c.replace_taskbar && !paths::tame();
+        if wanted && self.compat.good(Part::Taskbar) {
             self.guard = taskbar::Guard::start(self.dock as isize).ok();
             if self.guard.is_none() {
                 self.restore_windows()
@@ -1581,7 +1615,7 @@ impl Ui {
         if unchanged {
             let _ = self.rules.plain(&self.c).save();
         }
-        self.panel.status = "Barra de Windows restaurada".into();
+        self.panel.status = tr!("Barra de Windows restaurada").into();
     }
     fn set(&mut self, key: &str) {
         let mut c = self.c.clone();
@@ -1637,6 +1671,10 @@ impl Ui {
             || !self.desk.stages.is_empty()
     }
     fn action(&mut self, act: Action) {
+        #[cfg(debug_assertions)]
+        if check::refuses(&act) {
+            return;
+        }
         // Lo que se estaba probando con el puntero no es lo guardado.
         self.untry(!matches!(act, Action::Theme(_)));
         let act = match act {
@@ -1655,15 +1693,19 @@ impl Ui {
                 let text = recovery::diagnostic(self);
                 if MessageBoxW(
                     self.popup,
-                    wide(&format!("{text}\n\n¿Copiar al portapapeles?")).as_ptr(),
-                    wide("Diagnóstico de VEIL").as_ptr(),
+                    wide(&say!(
+                        "{text}\n\n¿Copiar al portapapeles?",
+                        "{text}\n\nCopy to the clipboard?"
+                    ))
+                    .as_ptr(),
+                    wide(tr!("Diagnóstico de VEIL")).as_ptr(),
                     MB_YESNO | MB_DEFBUTTON2,
                 ) == IDYES
                 {
                     self.panel.status = if recovery::copy(self.popup, &text) {
-                        "Diagnóstico copiado"
+                        tr!("Diagnóstico copiado")
                     } else {
-                        "Portapapeles ocupado"
+                        tr!("Portapapeles ocupado")
                     }
                     .into();
                     self.panel()
@@ -1674,9 +1716,9 @@ impl Ui {
             Action::Connect(i) => {
                 if let Some(n) = self.panel.networks.get(i) {
                     self.panel.status = if wifi::connect(n).is_ok() {
-                        "Conexión solicitada · actualizá para verificar".into()
+                        tr!("Conexión solicitada · actualizá para verificar").into()
                     } else {
-                        "Windows no pudo conectar".into()
+                        tr!("Windows no pudo conectar").into()
                     };
                     self.panel();
                 }
@@ -1687,14 +1729,21 @@ impl Ui {
             }
             Action::System(command) => {
                 self.dismiss(true);
-                if !command.invoke() {
-                    unsafe {
-                        MessageBoxW(
-                            self.dock,
-                            wide("Soltá las teclas modificadoras y volvé a intentar.").as_ptr(),
-                            wide("VEIL").as_ptr(),
-                            MB_ICONWARNING,
+                match system::held() {
+                    None => {
+                        command.invoke();
+                    }
+                    Some(key) => {
+                        // Quien dicta mantiene una tecla: se abre al soltarla, sin frenar nada.
+                        self.waiting = Some((command, Instant::now()));
+                        self.tell(
+                            "\u{e765}",
+                            &say!("Se abre al soltar {key}", "Opens when you release {key}"),
+                            None,
                         );
+                        unsafe {
+                            SetTimer(self.dock, system::HELD, 40, None);
+                        }
                     }
                 }
             }
@@ -1731,7 +1780,7 @@ impl Ui {
                         MessageBoxW(
                             self.popup,
                             wide(error).as_ptr(),
-                            wide("Configuración de VEIL").as_ptr(),
+                            wide(tr!("Configuración de VEIL")).as_ptr(),
                             MB_ICONERROR,
                         );
                     }
@@ -1784,12 +1833,14 @@ impl Ui {
                     .and_then(|_| std::fs::write(&file, paper.text()));
                 match done {
                     Ok(()) if paths::isolated() => {
-                        self.panel.status = "No se abre en prueba".into()
+                        self.panel.status = tr!("No se abre en prueba").into()
                     }
                     Ok(()) => {
                         let _ = std::process::Command::new("notepad.exe").arg(file).spawn();
                     }
-                    Err(e) => self.panel.status = format!("No se pudo abrir · {e}"),
+                    Err(e) => {
+                        self.panel.status = say!("No se pudo abrir · {e}", "Couldn’t open · {e}")
+                    }
                 }
                 self.panel()
             }
@@ -1799,10 +1850,10 @@ impl Ui {
             }
             Action::Record(id) => {
                 if paths::isolated() {
-                    self.panel.status = "Atajos desactivados en prueba".into()
+                    self.panel.status = tr!("Atajos desactivados en prueba").into()
                 } else {
                     self.panel.recording = Some(id);
-                    self.panel.status = "Esc para cancelar".into()
+                    self.panel.status = tr!("Esc para cancelar").into()
                 }
                 self.panel()
             }
@@ -1830,6 +1881,8 @@ impl Ui {
             }
             Action::Notice(what) => self.notice(what),
             Action::Space(what) => self.space(what),
+            Action::Blue(what) => self.blue(what),
+            Action::Output(id) => self.choose_output(&id),
             Action::Rule(what) => self.rule(what),
             Action::Extra(what) => self.extra(what),
             Action::Short(what) => self.short(what),
@@ -1867,7 +1920,7 @@ impl Ui {
                 match a {
                     Action::Launch(path) => shell::launch(&path),
                     Action::Focus(id) => shell::focus(id, false),
-                    Action::Edit => {
+                    Action::Edit if !paths::tame() => {
                         let _ = std::process::Command::new("notepad.exe")
                             .arg(paths::config())
                             .spawn();
@@ -1875,6 +1928,19 @@ impl Ui {
                     _ => {}
                 }
             }
+        }
+    }
+    /// Lo pedido con una tecla apretada, cuando se suelta. Si pasa mucho, ya no interesa.
+    fn after_keys(&mut self) {
+        let late = self.waiting.is_none_or(|w| w.1.elapsed().as_secs() >= 20);
+        if !late && system::held().is_some() {
+            return;
+        }
+        unsafe {
+            KillTimer(self.dock, system::HELD);
+        }
+        if let Some((command, _)) = self.waiting.take().filter(|_| !late) {
+            command.invoke();
         }
     }
     /// Menú de lo que hay bajo el puntero en el dock.
@@ -1941,7 +2007,14 @@ impl Ui {
                     self.launch(&app, false)
                 }
             }
-            Hit::None => {}
+            Hit::None => self.click_away(),
+        }
+    }
+    /// Un clic en un lugar vacío del dock o de la barra. Esas ventanas no toman el foco: sin esto,
+    /// lo abierto seguiría ahí.
+    fn click_away(&mut self) {
+        if self.opened() && !self.stays() {
+            self.dismiss(true)
         }
     }
     /// Un control de la barra, con el botón que se soltó. Sin control, el fondo.
@@ -1964,19 +2037,26 @@ impl Ui {
                 a,
                 target.map_or(p.x, |t| self.bar_left(h) + t.x + t.w / 2),
             )
+        } else if button == WM_LBUTTONUP {
+            self.click_away()
         }
     }
     fn bar_left(&self, h: HWND) -> i32 {
         self.bar_place(h).map_or(self.work.left, |b| b.0.x)
     }
     fn bar_run(&mut self, h: HWND, a: Action, center: i32) {
-        let shown = unsafe { IsWindowVisible(self.popup) } != 0;
-        if shown && matches!(a, Action::Page(page) if page == self.panel.page) {
-            self.dismiss(true);
-            return;
+        let screen = Some(self.bar_monitor(h));
+        if let Action::Page(page) = a {
+            // El mismo botón cierra lo que abrió, aunque adentro se haya pasado a otra página.
+            let shown = unsafe { IsWindowVisible(self.popup) } != 0;
+            let same = (self.panel_anchor, self.panel_screen) == (center, screen);
+            if self.showing(page) || shown && (page == self.panel.page || same) {
+                self.dismiss(true);
+                return;
+            }
         }
         self.panel_anchor = center;
-        self.panel_screen = Some(self.bar_monitor(h));
+        self.panel_screen = screen;
         self.action(a)
     }
     fn bar_menu(&mut self, h: HWND, target: Option<bar::Target>, p: POINT) {
@@ -2041,7 +2121,8 @@ impl Ui {
                     c.hidden.push(app.path);
                 } else {
                     let Some(path) = search::pin(&self.view.search, &app) else {
-                        self.view.note = "Windows no da una ruta fija para esta aplicación".into();
+                        self.view.note =
+                            tr!("Windows no da una ruta fija para esta aplicación").into();
                         return self.panel();
                     };
                     c.hidden.retain(|s| *s != app.path && *s != path);
@@ -2131,10 +2212,10 @@ impl Ui {
                 Ok(v) => {
                     let count = v.len();
                     self.panel.networks = v;
-                    format!("{count} redes disponibles")
+                    say!("{count} redes disponibles", "{count} networks available")
                 }
-                Err(5) => "Windows requiere permiso de ubicación para Wi-Fi".into(),
-                Err(_) => "Wi-Fi no disponible".into(),
+                Err(5) => tr!("Windows requiere permiso de ubicación para Wi-Fi").into(),
+                Err(_) => tr!("Wi-Fi no disponible").into(),
             };
             dirty = true;
         }
@@ -2399,6 +2480,7 @@ impl Ui {
                 || panel
                 || self.peek.shown()
                 || self.pressed.is_some()
+                || self.hello.is_some_and(|t| t.elapsed() < GREETING)
                 || self.reach.is_some_and(|r| r.0 == self.dock as isize),
         }
     }
@@ -2465,10 +2547,10 @@ impl Ui {
         let mut items = vec![];
         let owner = if self.in_view() {
             for (label, page) in [
-                ("Ajustes", Page::Settings),
-                ("Sistema", Page::System),
-                ("Bandeja", Page::Tray),
-                ("Calendario", Page::Calendar),
+                (tr!("Ajustes"), Page::Settings),
+                (tr!("Sistema"), Page::System),
+                (tr!("Bandeja"), Page::Tray),
+                (tr!("Calendario"), Page::Calendar),
             ] {
                 items.push((label.to_owned(), Action::Page(page)))
             }
@@ -2547,7 +2629,7 @@ impl Ui {
                     Ok(()) => {
                         self.binding.update(self.dock, &c.hotkeys);
                         if self.binding.conflict {
-                            self.panel.status = "Atajo ocupado".into()
+                            self.panel.status = tr!("Atajo ocupado").into()
                         } else {
                             self.save(c)
                         }
@@ -2589,7 +2671,7 @@ impl Ui {
                 events::pause(events::Pause::Asleep);
                 self.rest_sleep();
                 self.view.search.clips.forget();
-                self.halt("Cerrada con la sesión bloqueada")
+                self.halt(tr!("Cerrada con la sesión bloqueada"))
             } else if old != 0 && self.sleep_mask == 0 {
                 if self.quiet.on() {
                     events::pause(events::Pause::Quiet);
@@ -2625,6 +2707,11 @@ impl Ui {
             if changed && self.opened() {
                 self.panel()
             }
+            return true;
+        }
+        if msg.message == HELLO {
+            self.hello = Some(Instant::now());
+            self.edge_tick();
             return true;
         }
         if msg.message == events::APPS {
@@ -2749,6 +2836,7 @@ impl Ui {
                 None => {}
             },
             uia::ASKED if msg.hwnd == self.dock => self.answer_reader(),
+            WM_TIMER if msg.wParam == system::HELD => self.after_keys(),
             WM_TIMER if msg.wParam == uia::TICK => self.reader_tick(),
             WM_TIMER if msg.wParam == view::HELD => self.alt_tick(),
             WM_TIMER if msg.wParam == view::LATE => self.late(),
@@ -3207,7 +3295,7 @@ impl Ui {
         self.read_status();
         for app in &mut self.apps {
             for (i, w) in app.windows.iter_mut().enumerate() {
-                w.title = format!("Ventana {}", i + 1)
+                w.title = say!("Ventana {}", "Window {}", i + 1)
             }
         }
         self.preview_group();
@@ -3216,7 +3304,7 @@ impl Ui {
         sample.shadow([20, 20, 320, 120], 18, 14, self.t.soft(0.35));
         sample.gradient([20, 20, 320, 120], 18, self.t.bg, self.t.tile, 35.);
         sample.stroke([20, 20, 320, 120], 18, 2., self.t.accent);
-        sample.paragraph("VEIL permite ajustar el tamaño del dock y la posición de la barra desde Personalización.",[42,40,276,88],4,15,self.t.fg);
+        sample.paragraph(tr!("VEIL permite ajustar el tamaño del dock y la posición de la barra desde Personalización."),[42,40,276,88],4,15,self.t.fg);
         sample.save("lienzo.preview.png");
         self.music_visible = true;
         self.media_in.set(true, false);
@@ -3255,7 +3343,7 @@ impl Ui {
         self.preview_docks();
         self.panel.open(Page::Settings);
         self.fill_settings();
-        self.panel.binding = "Buscar · Ctrl+Alt+O".into();
+        self.panel.binding = tr!("Buscar · Ctrl+Alt+O").into();
         // Una imagen por sección; las miniaturas de temas se dibujan de a dos.
         for i in 0..section::NAMES.len() + 8 {
             let last = section::NAMES.len() - 1;
@@ -3279,7 +3367,8 @@ impl Ui {
                     self.panel.jump(section::BAR, 14)
                 }
                 6 => {
-                    let text = include_str!("../assets/temas/brasa.toml").replace("#ff9a76", "#7a3020");
+                    let text =
+                        include_str!("../assets/temas/brasa.toml").replace("#ff9a76", "#7a3020");
                     let (file, fixed) = themes::parse(&text).unwrap();
                     self.panel.incoming = Some(panel::Incoming { file, fixed });
                     self.panel.view = View::Incoming
@@ -3323,7 +3412,7 @@ impl Ui {
             self.panel.open(page);
             if page == Page::Network {
                 self.panel.networks = wifi::example();
-                self.panel.status = "Ejemplo · redes ficticias".into();
+                self.panel.status = tr!("Ejemplo · redes ficticias").into();
             }
             self.card_layout();
             self.panel();
@@ -3388,7 +3477,7 @@ impl Ui {
             back.tried = (i == 1).then(|| r"C:\Imágenes\Paisaje 3.jpg".into());
             back.scene = [None, None, None, Some(2), Some(3), None][i];
             self.c.scenes.active = "aurora".into();
-            self.panel.back.why = "En marcha · tardó 0,5 s".into();
+            self.panel.back.why = tr!("En marcha · tardó 0,5 s").into();
             if i == 5 {
                 self.c.wallpapers.slides = r"C:\Imágenes\Viajes".into();
                 self.c.wallpapers.schedule = true;
@@ -3435,8 +3524,8 @@ impl Ui {
             ui.render()
         });
         time("Dock desplazado", &mut |ui| ui.present_dock());
-        time("Barra", &mut |ui| ui.topbar());
-        time("Panel", &mut |ui| ui.panel());
+        time(tr!("Barra"), &mut |ui| ui.topbar());
+        time(tr!("Panel"), &mut |ui| ui.panel());
         time("Cambio de medida", &mut |ui| ui.layout());
         time("Ventanas sobre el dock", &mut |ui| {
             ui.scene(false);
@@ -3481,6 +3570,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
     if msg == WM_DESTROY {
         uia::gone_window(h as isize)
     }
+    if msg == WM_SYSCOMMAND && w & 0xfff0 == SC_KEYMENU as usize {
+        return 0;
+    }
     if msg == WM_CAPTURECHANGED {
         PostMessageW(h, WM_APP + 3, 0, 0);
     }
@@ -3502,7 +3594,13 @@ fn main() {
         return leave::run();
     }
     if let Err(e) = paths::setup() {
-        eprintln!("No se pudo preparar la carpeta de datos: {e}");
+        eprintln!(
+            "{}",
+            say!(
+                "No se pudo preparar la carpeta de datos: {e}",
+                "Couldn’t prepare the data folder: {e}"
+            )
+        );
         std::process::exit(1)
     }
     match std::env::args().nth(1).as_deref() {
@@ -3537,18 +3635,22 @@ fn main() {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if !preview && saver.is_none() {
             let restart = std::env::args_os().any(|s| s == "--tras-fallo");
-            let start = Instant::now();
+            if paths::isolated() {
+                setup::only_tests()
+            }
+            let mut patient = restart;
+            let mut start = Instant::now();
             loop {
-                let lock = CreateMutexW(
-                    null(),
-                    0,
-                    wide(if paths::isolated() {
-                        r"Local\Veil.Native.Dock.Aislado"
-                    } else {
-                        r"Local\Veil.Native.Dock"
-                    })
-                    .as_ptr(),
-                );
+                let name = if paths::isolated() {
+                    // Una por carpeta: las pruebas pueden ir a la vez.
+                    use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+                    let own =
+                        BuildHasherDefault::<DefaultHasher>::default().hash_one(paths::root());
+                    format!(r"Local\Veil.Native.Dock.Aislado.{own:x}")
+                } else {
+                    r"Local\Veil.Native.Dock".into()
+                };
+                let lock = CreateMutexW(null(), 0, wide(&name).as_ptr());
                 if lock.is_null() {
                     return;
                 }
@@ -3556,7 +3658,25 @@ fn main() {
                     break;
                 }
                 CloseHandle(lock);
-                if !restart || start.elapsed().as_secs() >= 3 {
+                if !patient {
+                    if !setup::other_open() {
+                        setup::call_open(HELLO);
+                        return;
+                    }
+                    // Otra versión abierta: sale ella y sigue esta. Si no, abrir la nueva no haría nada.
+                    if let Err(e) = setup::close_open(std::time::Duration::from_secs(20)) {
+                        let title = wide("VEIL");
+                        MessageBoxW(
+                            null_mut(),
+                            wide(&e).as_ptr(),
+                            title.as_ptr(),
+                            MB_ICONWARNING,
+                        );
+                        return;
+                    }
+                    (patient, start) = (true, Instant::now())
+                }
+                if !patient || start.elapsed().as_secs() >= 3 {
                     return;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -3587,6 +3707,10 @@ fn main() {
             }
         }
         let own = !preview && saver.is_none();
+        // Antes de leerla: un error de la configuración ya sale en el idioma elegido.
+        lang::set(lang::wanted(
+            &std::fs::read_to_string(paths::config()).unwrap_or_default(),
+        ));
         let loaded = if !own && !paths::config().exists() {
             Config::parse(include_str!("../config.example.toml"))
         } else {
@@ -3610,6 +3734,21 @@ fn main() {
             }
         };
         config.protect();
+        // Las comprobaciones buscan los controles por su nombre original.
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a.starts_with("--check-")) {
+            config.language = "es".into()
+        }
+        #[cfg(debug_assertions)]
+        if let Some(i) = std::env::args().position(|a| a == "--idioma") {
+            config.language = std::env::args().nth(i + 1).unwrap_or_default()
+        }
+        // Guardar compara con el archivo: una copia de prueba lo lleva escrito desde el principio.
+        #[cfg(debug_assertions)]
+        if own && paths::isolated() {
+            let _ = config.save();
+        }
+        lang::set(&config.language);
         if error.is_some() {
             config.replace_taskbar = false;
         }
@@ -3655,13 +3794,19 @@ fn main() {
             return;
         }
         #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-mono") {
+            ui.check_mono();
+            return;
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|arg| arg == "--check-aguante") {
             ui.check_long();
             return;
         }
         if preview {
-            ui.panel.binding = format!(
+            ui.panel.binding = say!(
                 "Buscar · {}",
+                "Search · {}",
                 ui.c.hotkeys.get("vista.general").map_or("", String::as_str)
             );
             ui.preview();
@@ -3684,7 +3829,10 @@ fn main() {
         ui.sync_extras();
         ui.watch_corners();
         ui.dock_in.set(true, motion::allowed(&ui.c));
+        ui.hello = Some(Instant::now());
         ui.render();
+        // El dock aparece completo. Desde acá, un icono nuevo ya no detiene la ventana.
+        ui.dock_icons.lazy(ui.dock as isize);
         ui.topbar();
         visible(ui.dock, true);
         ui.animate();

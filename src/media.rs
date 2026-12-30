@@ -101,6 +101,9 @@ impl Player {
         player
     }
     pub fn send(&self, order: Order) {
+        if crate::paths::tame() {
+            return;
+        }
         let _ = self.tx.send(Wake::Order(order));
     }
     pub fn read(&self) -> State {
@@ -470,7 +473,7 @@ pub fn sample() -> Session {
     Session {
         id: "demo#0".into(),
         app: "Demo".into(),
-        title: "Una tarde".into(),
+        title: tr!("Una tarde").into(),
         artist: "VEIL".into(),
         playing: true,
         heard: true,

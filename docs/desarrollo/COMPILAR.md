@@ -15,13 +15,13 @@
 .\Veil.cmd
 ```
 
-`Veil.cmd` abre `target\release\veil.exe` y compila si todavía no existe. Para volver a compilar, primero salí de VEIL desde la flor.
+`Veil.cmd` abre `target\release\veil.exe` y compila si todavía no existe. Para volver a compilar, primero salí de VEIL desde el logo.
 
 ```powershell
 .\empaquetar.cmd
 ```
 
-Deja en `target\entrega` el instalador, la versión portable y `SHA256.txt`. Para ver qué haría el instalador sin instalar nada: `VEIL-1.0.0.exe --simular --carpeta <ruta>`. Si cambian las bibliotecas, `python docs\desarrollo\plan\recetas\licencias.py` rehace la lista de licencias.
+Deja en `target\entrega` el instalador, la versión portable y `SHA256.txt`. Para ver qué haría el instalador sin instalar nada: `VEIL-1.1.0.exe --simular --carpeta <ruta>`. Si cambian las bibliotecas, `python docs\desarrollo\plan\recetas\licencias.py` rehace la lista de licencias.
 
 ## Probar sin tocar tu escritorio
 
@@ -41,11 +41,23 @@ Usá siempre `--aislado <carpeta>`. Esa copia tiene su propia configuración y s
 
 `--preview` dibuja cada superficie en un `*.preview.png` y mide cuánto tarda cada cuadro. Los archivos incluyen iconos y medidas de tu equipo, así que Git los ignora.
 
-Las capturas del README se rehacen con `--preview --aislado <carpeta> --capturas`. El paisaje, la canción y las notas son inventados.
+### Rehacer las imágenes
+
+Hacen falta Python con Pillow y Microsoft Edge. El paisaje, la canción y las notas de las capturas son inventados.
+
+```powershell
+.\build.cmd run --locked -- --preview --aislado target\en --capturas --idioma en
+.\build.cmd run --locked -- --preview --aislado target\en --capturas --movimiento --idioma en
+python docs\desarrollo\plan\recetas\portada.py target\en\capturas docs\capturas en
+.\build.cmd run --locked -- --preview --aislado target\es --capturas --idioma es
+python docs\desarrollo\plan\recetas\portada.py target\es\capturas docs\capturas\es es
+```
+
+`python docs\desarrollo\plan\recetas\logo.py` vuelve a escribir el icono y los archivos de `assets\logo`.
 
 ### Con ventanas en pantalla
 
-Abren docks y paneles de verdad mientras duran. Se ejecutan de a una: solo corre una copia aislada a la vez.
+Abren docks y paneles de verdad mientras duran. Cada carpeta de `--aislado` admite una copia a la vez; con carpetas distintas pueden correr juntas.
 
 | Prueba | Qué comprueba |
 |---|---|
@@ -55,10 +67,17 @@ Abren docks y paneles de verdad mientras duran. Se ejecutan de a una: solo corre
 | `--check-desk` | Los once widgets, el modo edición y la vista de reposo. No bloquea la sesión |
 | `--check-control` | Volumen, brillo, avisos, ventanas propias y cero repintados en modo tranquilo |
 | `--check-final` | Lector de pantalla, teclado y que con todo apagado en Privacidad no se lea nada |
+| `--check-mono` | Clics, teclas y arrastres al azar, sin tocar nada fuera de VEIL. `--semilla` repite un recorrido y `--segundos` lo alarga |
 | `--check-aguante` | Uso largo en un minuto. Falla si crecen la memoria, los objetos o las ventanas. Con `--vueltas 400` dura unos diez minutos |
 
 ```powershell
 .\build.cmd run --locked -- --check-final --aislado target\prueba
+```
+
+Para que no aparezcan en tu pantalla, correlas en un escritorio de Windows aparte. Con `--escenas` si la prueba las usa (`--check-walls` y `--check-desk`):
+
+```powershell
+python docs\desarrollo\plan\recetas\oculto.py 90 target\debug\veil.exe --check-controls --aislado target\prueba
 ```
 
 Otras dos pruebas arrancan procesos propios:

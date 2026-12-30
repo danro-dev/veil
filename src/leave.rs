@@ -20,15 +20,15 @@ pub fn run() {
                 .spawn()
         });
         if let Err(e) = moved {
-            setup::ask("No pude empezar", &e.to_string(), &[], None);
+            setup::ask(tr!("No pude empezar"), &e.to_string(), &[], None);
         }
         return;
     }
     let (chosen, keep) = setup::ask(
-        "¿Quitar VEIL?",
-        "Primero vuelve la barra de Windows; después se borran el programa y sus accesos.",
-        &["Quitar VEIL"],
-        Some(("Conservar mis ajustes, temas y notas", true)),
+        tr!("¿Quitar VEIL?"),
+        tr!("Primero vuelve la barra de Windows; después se borran el programa y sus accesos."),
+        &[tr!("Quitar VEIL")],
+        Some((tr!("Conservar mis ajustes, temas y notas"), true)),
     );
     if chosen.is_none() {
         return;
@@ -36,7 +36,7 @@ pub fn run() {
     paths::fix(places.data.clone());
     taskbar::give_back();
     if let Err(why) = setup::close_open(Duration::from_secs(5)) {
-        setup::ask("VEIL sigue abierto", &why, &[], None);
+        setup::ask(tr!("VEIL sigue abierto"), &why, &[], None);
         return;
     }
     // Si la imagen del escritorio está en lo que se borra, vuelve la que había antes.
@@ -46,15 +46,20 @@ pub fn run() {
     };
     let left = setup::remove(&places, keep, &spare);
     let mut text = if keep {
-        format!("Tus ajustes quedaron en {}", places.data.display())
+        say!(
+            "Tus ajustes quedaron en {}",
+            "Your settings are in {}",
+            places.data.display()
+        )
     } else {
-        "No quedó nada tuyo guardado.".into()
+        tr!("No quedó nada tuyo guardado.").into()
     };
     if !left.is_empty() {
-        text = format!(
+        text = say!(
             "Esto quedó sin borrar porque está en uso:\n{}",
+            "This wasn’t deleted because it’s in use:\n{}",
             left.join("\n")
         )
     }
-    setup::ask("VEIL se quitó", &text, &[], None);
+    setup::ask(tr!("VEIL se quitó"), &text, &[], None);
 }

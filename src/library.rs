@@ -524,7 +524,8 @@ pub fn ready(path: &Path, blur: i32, dim: i32, cache: &Path) -> Result<PathBuf, 
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let kind = path.extension().unwrap_or_default().to_string_lossy();
     let plain = PLAIN.contains(&kind.to_lowercase().as_str());
-    let key = mark(path, &format!("{blur}|{dim}")).ok_or(format!("Ya no está «{name}»"))?;
+    let key = mark(path, &format!("{blur}|{dim}"))
+        .ok_or(say!("Ya no está «{name}»", "“{name}” is no longer there"))?;
     if blur == 0 && dim == 0 && plain {
         return Ok(path.to_owned());
     }
@@ -534,14 +535,24 @@ pub fn ready(path: &Path, blur: i32, dim: i32, cache: &Path) -> Result<PathBuf, 
         return Ok(out);
     }
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let mut p = Picture::read(path, 3840).map_err(|_| format!("Windows no pudo abrir «{name}»"))?;
+    let mut p = Picture::read(path, 3840).map_err(|_| {
+        say!(
+            "Windows no pudo abrir «{name}»",
+            "Windows couldn’t open “{name}”"
+        )
+    })?;
     p.blur(blur);
     p.dim(dim);
     let new = dir.join(format!("{key}.nuevo"));
     p.write(&new)
         .map_err(|e| e.message())
         .and_then(|()| fs::rename(&new, &out).map_err(|e| e.to_string()))
-        .map_err(|e| format!("No se pudo guardar la copia: {e}"))?;
+        .map_err(|e| {
+            say!(
+                "No se pudo guardar la copia: {e}",
+                "Couldn’t save the copy: {e}"
+            )
+        })?;
     prune(&dir, 24);
     Ok(out)
 }

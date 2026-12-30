@@ -40,19 +40,19 @@ pub fn options() -> Vec<Opt> {
     vec![
         choice(
             "mode",
-            "Tipo",
+            tr!("Tipo"),
             &[
-                ("timer", "Temporizador"),
+                ("timer", tr!("Temporizador")),
                 ("pomodoro", "Pomodoro"),
-                ("date", "Una fecha"),
+                ("date", tr!("Una fecha")),
             ],
         ),
-        option("title", "Título", "text", "".into()),
-        range("minutes", "Temporizador (min)", [1., 180.], 10.),
-        range("work", "Trabajo (min)", [5., 90.], 25.),
-        range("rest", "Descanso (min)", [1., 30.], 5.),
-        option("date", "Fecha (AAAA-MM-DD)", "date", "".into()),
-        toggle("sound", "Avisar con un sonido", true),
+        option("title", tr!("Título"), "text", "".into()),
+        range("minutes", tr!("Temporizador (min)"), [1., 180.], 10.),
+        range("work", tr!("Trabajo (min)"), [5., 90.], 25.),
+        range("rest", tr!("Descanso (min)"), [1., 30.], 5.),
+        option("date", tr!("Fecha (AAAA-MM-DD)"), "date", "".into()),
+        toggle("sound", tr!("Avisar con un sonido"), true),
     ]
 }
 /// «04:59» o «1:04:59». Se redondea hacia arriba: termina justo al llegar a cero.
@@ -180,10 +180,12 @@ impl Count {
     }
     fn label(&self) -> String {
         match (self.pomodoro, self.resting) {
-            (true, true) => "Descanso".into(),
-            (true, _) if self.rounds > 0 => format!("Trabajo · tanda {}", self.rounds + 1),
-            (true, _) => "Trabajo".into(),
-            _ if self.name.is_empty() => "Temporizador".into(),
+            (true, true) => tr!("Descanso").into(),
+            (true, _) if self.rounds > 0 => {
+                say!("Trabajo · tanda {}", "Work · round {}", self.rounds + 1)
+            }
+            (true, _) => tr!("Trabajo").into(),
+            _ if self.name.is_empty() => tr!("Temporizador").into(),
             _ => self.name.clone(),
         }
     }
@@ -209,18 +211,18 @@ impl Widget for Count {
                 p.target(
                     [8, 8, w - 16, p.h - 16],
                     12,
-                    "Elegir la fecha",
+                    tr!("Elegir la fecha"),
                     Act::Options,
                 );
-                p.note("Elegir una fecha…", "\u{e787}");
+                p.note(tr!("Elegir una fecha…"), "\u{e787}");
                 return Ok(());
             };
             let (big, small) = match days {
-                0 => ("Hoy".into(), String::new()),
-                1 => ("Mañana".into(), String::new()),
-                -1 => ("Ayer".into(), String::new()),
-                d if d > 0 => (d.to_string(), "días faltan".into()),
-                d => ((-d).to_string(), "días pasaron".into()),
+                0 => (tr!("Hoy").into(), String::new()),
+                1 => (tr!("Mañana").into(), String::new()),
+                -1 => (tr!("Ayer").into(), String::new()),
+                d if d > 0 => (d.to_string(), tr!("días faltan").into()),
+                d => ((-d).to_string(), tr!("días pasaron").into()),
             };
             let y = if title.is_empty() { 0 } else { 14 };
             let words = small.is_empty();
@@ -258,9 +260,9 @@ impl Widget for Count {
         let size = clock::fit(b, &text, 100, 33, true);
         b.text(&text, [11, 26, 106, 40], size, t.fg, true, false);
         let (icon, what) = if running {
-            ("\u{e769}", "Pausar")
+            ("\u{e769}", tr!("Pausar"))
         } else {
-            ("\u{e768}", "Empezar")
+            ("\u{e768}", tr!("Empezar"))
         };
         b.rect(w - 72, 30, 32, 32, 16, t.soft(0.12));
         p.button([w - 72, 30, 32, 32], icon, 15, what, Act::Own(GO));
@@ -269,7 +271,7 @@ impl Widget for Count {
                 [w - 38, 30, 30, 32],
                 "\u{e893}",
                 13,
-                "Pasar a la otra tanda",
+                tr!("Pasar a la otra tanda"),
                 Act::Own(SKIP),
             )
         } else {
@@ -277,7 +279,7 @@ impl Widget for Count {
                 [w - 38, 30, 30, 32],
                 "\u{e72c}",
                 13,
-                "Volver a empezar",
+                tr!("Volver a empezar"),
                 Act::Own(RESET),
             )
         }
@@ -312,14 +314,17 @@ impl Widget for Count {
             self.resting = !self.resting;
             if self.resting {
                 self.rounds += 1;
-                "Tanda terminada: a descansar"
+                tr!("Tanda terminada: a descansar")
             } else {
-                "Terminó el descanso"
+                tr!("Terminó el descanso")
             }
         } else if self.name.is_empty() {
-            "Terminó el temporizador"
+            tr!("Terminó el temporizador")
         } else {
-            return Some((format!("{}: terminó el tiempo", self.name), self.sound));
+            return Some((
+                say!("{}: terminó el tiempo", "{}: time’s up", self.name),
+                self.sound,
+            ));
         };
         Some((text.into(), self.sound))
     }

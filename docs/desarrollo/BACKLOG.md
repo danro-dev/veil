@@ -105,7 +105,7 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 | H02 | P1 · Cerrado en 0.15: Windows no ofrece una vía pública; se abre su configuración | Identificar dispositivos de salida y entradas disponibles. Desenchufar auriculares, actualizar nombre y disponibilidad; si el cambio requiere Windows, indicarlo. |
 | H03 | P1 · Parcial | Tarjeta de sesión multimedia con portada, título, progreso y acciones compatibles. Con dos reproductores, controlar el elegido y ocultar acciones no admitidas. |
 | H04 | P1 · Hecho en 0.15 para el panel; falta probar un monitor externo | Brillo por pantalla. Diferenciar panel integrado y monitor externo; si no se puede ajustar, deshabilitar el deslizador y explicar el motivo. |
-| H05 | P1 · Hecho en 0.15; falta probar el cambio de radios | Wi-Fi, Bluetooth y batería con estado comprobable. Diferenciar «Conectado», «Sin permiso» y «Abrir ajustes». No mostrar como interruptor un enlace. |
+| H05 | P1 · Hecho en 0.15; en 1.1 se conecta y vincula Bluetooth desde VEIL; falta probarlo con aparatos reales | Wi-Fi, Bluetooth y batería con estado comprobable. Diferenciar «Conectado», «Sin permiso» y «Abrir ajustes». No mostrar como interruptor un enlace. |
 | H06 | P1 · Hecho en 0.15 | Indicador temporal de volumen y brillo. Varias pulsaciones actualizan una sola superficie, respetan pantalla completa y no cambian el foco. |
 
 ## I · Paneles laterales y herramientas
@@ -124,7 +124,7 @@ Son tareas abiertas. **Parcial** indica una base en el código; **Falta**, una f
 | ID | Prioridad · estado | Entrega y prueba de cierre |
 |---|---|---|
 | J01 | P0 · Parcial | Unificar roles de fondo, superficie, texto, acento, borde, selección, alerta y desactivado. Validar texto normal ≥4,5:1 y controles esenciales ≥3:1 sobre la composición final. |
-| J02 | P0 · Parcial | Estados normal, hover, pulsado, foco, seleccionado, desactivado y error. Comparar flor, pestañas, acciones y menú contextual en claro y oscuro, con teclado y mouse. |
+| J02 | P0 · Parcial | Estados normal, hover, pulsado, foco, seleccionado, desactivado y error. Comparar logo, pestañas, acciones y menú contextual en claro y oscuro, con teclado y mouse. |
 | J03 | P1 · Parcial | Definir escalas de tipografía, espaciado, radios, elevación y densidad. Eliminar cortes en español con texto largo y escala 150 %. |
 | J04 | P1 · Parcial | Curvas y tiempos por familia: foco, paneles, reordenado y ampliación. Interrumpir una transición debe conservar posición; respetar movimiento reducido de Windows. |
 | J05 | P1 · Parcial | Desenfoque real con composición: hecho en 0.7 sin cambiar el dibujo, con CPU/GPU medidas y fondo sólido de reserva. Falta decidir si la animación también pasa a composición y medir el consumo con batería. |

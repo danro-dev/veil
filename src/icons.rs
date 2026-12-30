@@ -17,22 +17,26 @@ pub fn folder() -> PathBuf {
 }
 /// Copia una imagen, centrada en un cuadrado, y devuelve el nombre del archivo nuevo.
 pub fn take(from: &Path, key: &str, folder: &Path) -> Result<String, String> {
-    let size = std::fs::metadata(from).map_err(|_| "No se pudo leer el archivo")?;
+    let size = std::fs::metadata(from).map_err(|_| tr!("No se pudo leer el archivo"))?;
     if size.len() > LIMIT {
-        return Err("La imagen es demasiado grande".into());
+        return Err(tr!("La imagen es demasiado grande").into());
     }
     let b = Canvas::new(SIDE, SIDE);
     b.clear();
     if !b.picture(&from.to_string_lossy(), [0, 0, SIDE, SIDE]) {
-        return Err("Windows no reconoce esa imagen".into());
+        return Err(tr!("Windows no reconoce esa imagen").into());
     }
     let base = themes::slug(&shell::stem(key));
     let name = (1..1000)
         .map(|n| format!("{base}-{n}.png"))
         .find(|name| !folder.join(name).exists())
-        .ok_or("Ya hay demasiados iconos")?;
-    b.export(&folder.join(&name))
-        .map_err(|e| format!("No se pudo guardar el icono: {e}"))?;
+        .ok_or(tr!("Ya hay demasiados iconos"))?;
+    b.export(&folder.join(&name)).map_err(|e| {
+        say!(
+            "No se pudo guardar el icono: {e}",
+            "Couldn’t save the icon: {e}"
+        )
+    })?;
     Ok(name)
 }
 /// Pone los nombres propios.
@@ -91,7 +95,7 @@ fn own_icons_are_copied() {
     copy.clear();
     assert!(copy.picture(&dir.join(&first).to_string_lossy(), [0, 0, SIDE, SIDE]));
     assert_eq!((copy.pixel(128, 128), copy.pixel(128, 20)), (0xff30c060, 0));
-    std::fs::write(&from, "no es una imagen").unwrap();
+    std::fs::write(&from, tr!("no es una imagen")).unwrap();
     assert!(take(&from, key, &dir).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }

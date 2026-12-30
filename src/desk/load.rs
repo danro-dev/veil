@@ -151,11 +151,11 @@ pub fn size(bytes: u64) -> String {
     for unit in ["B", "KB", "MB", "GB"] {
         if v < 999.5 {
             let digits = usize::from(v < 9.95 && unit != "B");
-            return format!("{v:.digits$} {unit}").replace('.', ",");
+            return crate::lang::decimal(format!("{v:.digits$} {unit}"));
         }
         v /= 1024.
     }
-    format!("{v:.1} TB").replace('.', ",")
+    crate::lang::decimal(format!("{v:.1} TB"))
 }
 #[test]
 fn readings() {

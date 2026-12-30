@@ -159,6 +159,8 @@ impl Motion {
         self.hop.is_some() || self.grow.iter().any(|g| *g < 1.)
     }
 }
+/// Lo más juntos que quedan los iconos cuando no hay lugar.
+const TIGHT: i32 = 3;
 pub struct Layout {
     /// Medidas de la ventana en la pantalla.
     pub width: i32,
@@ -175,6 +177,8 @@ pub struct Layout {
     base: i32,
     /// Lo que los separadores dejan de ocupar.
     trim: i32,
+    /// No entró del tamaño pedido.
+    short: bool,
     spread: f32,
     zoom: f32,
     scale: f32,
@@ -183,9 +187,11 @@ impl Layout {
     pub fn new(c: &Config, n: usize, available: i32, scale: f32) -> Self {
         let px = |v: i32| (v as f32 * scale).round() as i32;
         // El aire acompaña al icono: un dock pequeño también tiene que verse fino.
-        let pad = px(match c.dock_pad {
-            v if v <= crate::knob::AUTO_PAD => (c.size * 2 / 9).clamp(5, 12),
-            v => v,
+        let auto = c.dock_pad <= crate::knob::AUTO_PAD;
+        let mut pad = px(if auto {
+            (c.size * 2 / 9).clamp(5, 12)
+        } else {
+            c.dock_pad
         });
         let edge = Edge::of(c);
         // De costado la hora va en dos líneas.
@@ -194,18 +200,28 @@ impl Layout {
             (_, true) => px((48. * c.text()).round() as i32),
             _ => px((78. * c.text()).round() as i32),
         };
-        let room = available - pad * 5 - clock;
-        let gap = px(c.gap);
+        let mut room = available - pad * 5 - clock;
         let zoom = c.zoom;
         let extra = (zoom - 1.) * (c.spread + 0.25);
-        let size = if c.touch {
-            px(c.size.max(48))
-        } else {
-            px(c.size).min(
-                (((room - (n as i32) * gap) as f32 / (n as f32 + 1. + extra)).floor() as i32)
-                    .max(px(18)),
-            )
+        let (wanted, spots) = (px(c.size), n as f32 + 1. + extra);
+        // Con muchos iconos primero se juntan y recién después se achican: si no, elegir otro
+        // tamaño no se notaría.
+        let fit = |room: i32| {
+            if c.touch {
+                return (px(c.gap), px(c.size.max(48)));
+            }
+            let left = (room as f32 - wanted as f32 * spots) / n.max(1) as f32;
+            let gap = (left as i32).clamp(px(c.gap).min(px(TIGHT)), px(c.gap));
+            let most = ((room - n as i32 * gap) as f32 / spots) as i32;
+            (gap, wanted.min(most.max(px(18))))
         };
+        let (mut gap, mut size) = fit(room);
+        if size < wanted && auto {
+            // Si no entra, el aire también cede: pedir más grande nunca lo deja más chico.
+            pad = px(5);
+            room = available - pad * 5 - clock;
+            (gap, size) = fit(room)
+        }
         let step = size + gap;
         let reserve = (size as f32 * extra).ceil() as i32;
         let count = n.min(((room - size - reserve) / step).max(1) as usize);
@@ -232,10 +248,16 @@ impl Layout {
             clock,
             base,
             trim: 0,
+            short: size < wanted,
             spread: c.spread,
             zoom,
             scale,
         }
+    }
+    /// Tamaño al que tuvo que achicarse para entrar, en las medidas de la configuración.
+    pub fn squeezed(&self) -> Option<i32> {
+        self.short
+            .then(|| (self.size as f32 / self.scale).round() as i32)
     }
     fn thin(&self) -> i32 {
         self.step * 2 / 5
@@ -435,20 +457,9 @@ impl Layout {
         let [x, ..] = board;
         let [fx, fy, ..] = place([x + p, bottom - s, s, s]);
         let (cx, cy) = (fx + s / 2, fy + s - s / 2);
-        for i in 0..8 {
-            let a = i as f32 * std::f32::consts::FRAC_PI_4;
-            let d = s * 42 / 100;
-            let f = s as f32 * 0.23;
-            b.rect(
-                cx + (a.cos() * f).round() as i32 - d / 2,
-                cy + (a.sin() * f).round() as i32 - d / 2,
-                d,
-                d,
-                d,
-                t.accent,
-            );
-        }
-        b.rect(cx - s / 8, cy - s / 8, s / 4, s / 4, s, t.bg);
+        let side = s * 23 / 25;
+        let corner = (s - side) / 2;
+        crate::brand::mark(b, [fx + corner, fy + corner, side], t.accent);
         if invalid {
             b.text(
                 "!",
@@ -527,8 +538,8 @@ impl Layout {
                 };
                 // Es la cantidad de avisos, no la insignia de la aplicación: se la nombra así.
                 let name = match m.counts.get(&a.key) {
-                    Some(1) => format!("{name} · 1 aviso"),
-                    Some(n) => format!("{name} · {n} avisos"),
+                    Some(1) => say!("{name} · 1 aviso", "{name} · 1 notification"),
+                    Some(n) => say!("{name} · {n} avisos", "{name} · {n} notifications"),
                     None => name.clone(),
                 };
                 label = Some((mid, top, name))
@@ -876,4 +887,27 @@ fn hop_ends_where_it_started() {
     }
     assert!((8..=17).contains(&highest));
     assert_eq!(m.lift("app", 40), 0);
+}
+/// Con muchos iconos fijos cada tamaño rápido tiene que notarse, o decir por qué no.
+#[test]
+fn quick_sizes_show_with_many_icons() {
+    for (width, scale) in [(1920, 1.25), (1920, 1.), (2560, 1.5), (3840, 2.)] {
+        for n in [6, 18, 27, 34] {
+            let mut last: Option<Layout> = None;
+            for size in [28, 39, 52, 68] {
+                let mut c = Config::factory();
+                c.clock = true;
+                let base = crate::dress::measures(&c);
+                c.size = size;
+                crate::dress::proportion(base, &mut c);
+                let l = Layout::new(&c, n, width, scale);
+                let what = format!("{n} iconos de {size} en {width} al {scale}");
+                if let Some(o) = &last {
+                    assert!(l.size > o.size || l.squeezed().is_some(), "{what}");
+                    assert!(l.size >= o.size, "{what}");
+                }
+                last = Some(l)
+            }
+        }
+    }
 }

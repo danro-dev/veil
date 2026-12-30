@@ -30,7 +30,7 @@ impl Painter<'_> {
         let middle = [LEFT, HEAD, WIDE, foot - HEAD - 8];
         let list = match self.p.folder.files.clone() {
             None => {
-                b.text("Buscando…", middle, 14, t.muted, false, true);
+                b.text(tr!("Buscando…"), middle, 14, t.muted, false, true);
                 vec![]
             }
             Some(Err(e)) => {
@@ -38,7 +38,14 @@ impl Painter<'_> {
                 vec![]
             }
             Some(Ok(list)) if list.is_empty() => {
-                b.text("La carpeta está vacía", middle, 14, t.muted, false, true);
+                b.text(
+                    tr!("La carpeta está vacía"),
+                    middle,
+                    14,
+                    t.muted,
+                    false,
+                    true,
+                );
                 list
             }
             Some(Ok(list)) => list,
@@ -70,7 +77,7 @@ impl Painter<'_> {
         let own = self.p.folder.own.clone();
         self.button(
             [LEFT, foot, WIDE, 38],
-            "Abrir en el Explorador",
+            tr!("Abrir en el Explorador"),
             Action::Extra(extras::Do::Explore(own)),
             false,
         )
@@ -95,18 +102,22 @@ impl Painter<'_> {
                 true,
                 false,
             );
-            let go = if face.running { "Pausar" } else { "Seguir" };
+            let go = if face.running {
+                tr!("Pausar")
+            } else {
+                tr!("Seguir")
+            };
             let mut x = LEFT + WIDE;
             let mut put = |ui: &mut Self, w: i32, label: &str, what, on| {
                 x -= w;
                 ui.button([x, y + 28, w, 40], label, Action::Short(what), on);
                 x -= 6
             };
-            put(self, 68, "Quitar", Do::Stop, false);
+            put(self, 68, tr!("Quitar"), Do::Stop, false);
             if face.pomodoro {
-                put(self, 64, "Pasar", Do::Skip, false)
+                put(self, 64, tr!("Pasar"), Do::Skip, false)
             } else {
-                put(self, 78, "Reiniciar", Do::Again, false)
+                put(self, 78, tr!("Reiniciar"), Do::Again, false)
             }
             put(self, 72, go, Do::Go, true);
             let full = WIDE - 8;
@@ -118,7 +129,7 @@ impl Painter<'_> {
         let title = |b: &Canvas, text: &str, y: i32| {
             b.text(text, [LEFT + 4, y, WIDE, 28], 13, t.accent, true, false)
         };
-        title(b, "Temporizador", y);
+        title(b, tr!("Temporizador"), y);
         let mut flow = Flow::new(LEFT, y + 32, WIDE, 8);
         let mut list: Vec<_> = PRESETS
             .iter()
@@ -129,29 +140,29 @@ impl Painter<'_> {
             self.button(area, &label, Action::Short(what), false)
         }
         y += 32 + 92 + 10;
-        title(b, "Mantener despierto", y);
+        title(b, tr!("Mantener despierto"), y);
         let note = self.p.quick.notes.get(&crate::quick::Tile::Awake).cloned();
         let on = note.is_some();
-        let text = note.unwrap_or_else(|| "Apagado".into());
+        let text = note.unwrap_or_else(|| tr!("Apagado").into());
         let long = b.measure(&text, 12, false) + 6;
         let area = [LEFT + WIDE - 4 - long, y, long, 28];
         b.text(&text, area, 12, t.muted, false, false);
         let mut flow = Flow::new(LEFT, y + 32, WIDE, 8);
         let last = if on {
-            ("Apagar", Do::Sleep)
+            (crate::lang::pick("Apagar", "Turn off"), Do::Sleep)
         } else {
-            ("Hasta apagarlo", Do::Awake(None))
+            (tr!("Hasta apagarlo"), Do::Awake(None))
         };
         let list = [
             ("30 min", Do::Awake(Some(30))),
-            ("1 hora", Do::Awake(Some(60))),
+            (tr!("1 hora"), Do::Awake(Some(60))),
             last,
         ];
         for (area, (label, what)) in flow.grid(3, 38, 3).into_iter().zip(list) {
             self.button(area, label, Action::Short(what), on && what == Do::Sleep)
         }
         b.paragraph(
-            "La pantalla no se apaga y el equipo no se suspende solo. Cerrar la tapa o suspenderlo a mano sigue funcionando.",
+            tr!("La pantalla no se apaga y el equipo no se suspende solo. Cerrar la tapa o suspenderlo a mano sigue funcionando."),
             [LEFT + 4, y + 80, WIDE - 8, 50],
             3,
             12,
@@ -167,7 +178,7 @@ impl Painter<'_> {
         self.icon(
             [LEFT, 49, 34, 34],
             "\u{e76b}",
-            "Nota anterior",
+            tr!("Nota anterior"),
             step(-1),
             false,
         );
@@ -175,13 +186,13 @@ impl Painter<'_> {
         self.icon(
             [LEFT + 206, 49, 34, 34],
             "\u{e76c}",
-            "Nota siguiente",
+            tr!("Nota siguiente"),
             step(1),
             false,
         );
         self.button(
             [LEFT + WIDE - 118, 49, 118, 34],
-            "Nota nueva",
+            tr!("Nota nueva"),
             Action::Short(Do::NewNote),
             false,
         );
@@ -201,7 +212,7 @@ impl Panel {
         self.folder = extras::sample();
         match case {
             1 => self.folder.files = None,
-            2 => self.folder.files = Some(Err("No se pudo abrir la carpeta".into())),
+            2 => self.folder.files = Some(Err(tr!("No se pudo abrir la carpeta").into())),
             3 => {
                 if let Some(Ok(list)) = &mut self.folder.files {
                     *list = (0..40).map(|i| list[i % list.len()].clone()).collect()
@@ -214,7 +225,7 @@ impl Panel {
         if case > 0 {
             self.quick
                 .notes
-                .insert(Tile::Awake, "Faltan 1 h 20 min".into());
+                .insert(Tile::Awake, say!("Faltan {}", "{} left", "1 h 20 min"));
         } else {
             self.quick.notes.remove(&Tile::Awake);
         }

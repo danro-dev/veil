@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>VEIL</title>
+<defs>
+<linearGradient id="noche" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2a1f5e"/><stop offset="1" stop-color="#0f0b27"/></linearGradient>
+<linearGradient id="sol" x1=".1" y1="0" x2=".85" y2="1"><stop stop-color="#fff0b8"/><stop offset=".5" stop-color="#ff9f74"/><stop offset="1" stop-color="#ff4f93"/></linearGradient>
+<linearGradient id="velo" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6d59e8"/><stop offset="1" stop-color="#2a1c69"/></linearGradient>
+<linearGradient id="filo" gradientUnits="userSpaceOnUse" x1="16" y1="0" x2="496" y2="0"><stop stop-color="#fff" stop-opacity=".15"/><stop offset=".5" stop-color="#fff" stop-opacity="0.9"/><stop offset="1" stop-color="#fff" stop-opacity=".15"/></linearGradient>
+<clipPath id="ficha"><path d="M256 16C420 16 496 92 496 256S420 496 256 496 16 420 16 256 92 16 256 16Z"/></clipPath>
+<clipPath id="tapado"><path d="M128 530C156 392 232 288 340 226S470 156 540 128V540H128Z"/></clipPath>
+<clipPath id="disco"><circle cx="232" cy="236" r="146"/></clipPath>
+<filter id="vidrio" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="26"/></filter>
+<filter id="halo" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="46"/></filter>
+<filter id="sombra" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="12"/></filter>
+</defs>
+<g clip-path="url(#ficha)">
+<path d="M256 16C420 16 496 92 496 256S420 496 256 496 16 420 16 256 92 16 256 16Z" fill="url(#noche)"/>
+<circle cx="232" cy="236" r="180" fill="#ff7f7a" opacity=".42" filter="url(#halo)"/>
+<circle cx="232" cy="236" r="146" fill="url(#sol)"/>
+<g clip-path="url(#disco)"><path d="M128 530C156 392 232 288 340 226S470 156 540 128V540H128Z" fill="#a02358" opacity=".5" filter="url(#sombra)" transform="translate(0 -8)"/></g>
+<g clip-path="url(#tapado)"><path d="M256 16C420 16 496 92 496 256S420 496 256 496 16 420 16 256 92 16 256 16Z" fill="url(#velo)"/><circle cx="232" cy="236" r="148" fill="url(#sol)" filter="url(#vidrio)" opacity=".86"/></g>
+<path d="M128 530C156 392 232 288 340 226S470 156 540 128" fill="none" stroke="url(#filo)" stroke-width="6" stroke-linecap="round"/>
+</g>
+</svg>

@@ -35,7 +35,7 @@ use std::{
 use toml::Value;
 use windows_sys::Win32::Foundation::SYSTEMTIME;
 
-pub use clock::{fit, long_date};
+pub use clock::{fit, long_date, short_date};
 pub use count::{Count, Dial, Turn};
 #[cfg(debug_assertions)]
 pub use live::under;
@@ -287,11 +287,11 @@ pub fn options(kind: &str) -> Vec<Opt> {
     if !matches!(kind, "photos" | "scene") {
         out.push(choice(
             "back",
-            "Fondo",
+            tr!("Fondo"),
             &[
-                ("glass", "Cristal"),
-                ("solid", "Placa"),
-                ("text", "Solo texto"),
+                ("glass", tr!("Cristal")),
+                ("solid", tr!("Placa")),
+                ("text", tr!("Solo texto")),
             ],
         ))
     }

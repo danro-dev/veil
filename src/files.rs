@@ -288,6 +288,9 @@ pub fn runs(path: &str) -> bool {
 }
 /// Manda una carpeta a la Papelera. Devuelve si se pudo; nunca borra de verdad.
 pub fn recycle(path: &Path) -> bool {
+    if crate::paths::tame() {
+        return false;
+    }
     // Termina en dos ceros: la Shell espera una lista.
     let mut from = crate::wide(&path.to_string_lossy());
     from.push(0);

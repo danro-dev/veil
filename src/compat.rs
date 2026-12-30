@@ -43,10 +43,10 @@ impl Part {
     }
     pub fn name(self) -> &'static str {
         match self {
-            Self::Taskbar => "Ocultar la barra",
-            Self::Tray => "Bandeja",
-            Self::Pins => "Anclados de la barra",
-            Self::Scenes => "Escenas en el escritorio",
+            Self::Taskbar => tr!("Ocultar la barra"),
+            Self::Tray => tr!("Bandeja"),
+            Self::Pins => tr!("Anclados de la barra"),
+            Self::Scenes => tr!("Escenas en el escritorio"),
         }
     }
     pub fn toggle(self) -> Toggle {
@@ -60,19 +60,19 @@ impl Part {
     /// Qué hace VEIL cuando no puede contar con ella.
     pub fn backup(self) -> &'static str {
         match self {
-            Self::Taskbar => "La barra de Windows queda a la vista",
-            Self::Tray => "La bandeja se abre desde Windows",
-            Self::Pins => "Quedan los últimos anclados que leí",
-            Self::Scenes => "El escritorio vuelve al fondo fijo",
+            Self::Taskbar => tr!("La barra de Windows queda a la vista"),
+            Self::Tray => tr!("La bandeja se abre desde Windows"),
+            Self::Pins => tr!("Quedan los últimos anclados que leí"),
+            Self::Scenes => tr!("El escritorio vuelve al fondo fijo"),
         }
     }
     pub fn says(self, state: Option<State>) -> &'static str {
         match state {
-            None => "Sin comprobar",
-            Some(State::Works) => "Funciona",
-            Some(State::Missing) if self == Self::Pins => "No hay anclados",
-            Some(State::Missing) => "No está",
-            Some(State::Changed) => "Cambió",
+            None => tr!("Sin comprobar"),
+            Some(State::Works) => tr!("Funciona"),
+            Some(State::Missing) if self == Self::Pins => tr!("No hay anclados"),
+            Some(State::Missing) => tr!("No está"),
+            Some(State::Changed) => tr!("Cambió"),
         }
     }
     /// Nadie está obligado a tener anclados; lo demás tiene que estar.
@@ -379,8 +379,12 @@ impl Ui {
         }
         let text = match news[..] {
             [] => None,
-            [part] => Some(format!("Windows cambió. {}", part.backup())),
-            _ => Some("Windows cambió varias cosas. Tocá la flor para verlas".into()),
+            [part] => Some(say!(
+                "Windows cambió. {}",
+                "Windows changed. {}",
+                part.backup()
+            )),
+            _ => Some(tr!("Windows cambió varias cosas. Tocá el logo para verlas").into()),
         };
         if let Some(text) = text {
             self.tell("\u{e7ba}", &text, None)
@@ -400,10 +404,10 @@ impl Ui {
             Do::Again => self.compat_start(),
             Do::AutoHide => {
                 let on = !self.compat.auto;
-                if taskbar::auto_hide(on) {
+                if !crate::paths::tame() && taskbar::auto_hide(on) {
                     self.compat.auto = on
                 } else {
-                    self.panel.status = "Windows no aceptó el cambio".into()
+                    self.panel.status = tr!("Windows no aceptó el cambio").into()
                 }
                 self.compat_view()
             }

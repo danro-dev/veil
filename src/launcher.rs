@@ -7,7 +7,7 @@ use std::ops::Range;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Launcher {
-    /// Qué abre el clic en la flor.
+    /// Qué abre el clic en el logo.
     pub flower: String,
     pub style: String,
     pub position: String,
@@ -62,7 +62,7 @@ impl Launcher {
             Kind::Folder(i) => *i,
             Kind::App(other) if other != app => {
                 self.groups.push(Group {
-                    name: "Carpeta".into(),
+                    name: tr!("Carpeta").into(),
                     apps: vec![other.clone()],
                 });
                 self.groups.len() - 1
@@ -300,29 +300,29 @@ impl Board {
             // Con las ventanas separadas, una aplicación ocupa varios lugares del dock.
             let mut seen = std::collections::HashSet::new();
             pins.retain(|t| matches!(&t.kind, Kind::App(p) if seen.insert(p.clone())));
-            parts.push(("Fijadas".into(), pins));
+            parts.push((tr!("Fijadas").into(), pins));
             if l.recent {
                 let last = s.latest().take(columns.max(5));
                 let last = last.map(|a| Tile::app(&a.name, &a.folder, &a.path));
-                parts.push(("Usadas últimamente".into(), last.collect()))
+                parts.push((tr!("Usadas últimamente").into(), last.collect()))
             }
             let folders = l.groups.iter().enumerate().map(|(i, g)| {
                 let inside = found(&g.apps);
                 let count = inside.len();
                 Tile {
                     name: g.name.clone(),
-                    detail: format!("{count} aplicaciones"),
+                    detail: say!("{count} aplicaciones", "{count} apps"),
                     kind: Kind::Folder(i),
                     inside: g.apps.iter().take(4).cloned().collect(),
                 }
             });
-            parts.push(("Carpetas".into(), folders.collect()));
+            parts.push((tr!("Carpetas").into(), folders.collect()));
             let every = s.known.iter().map(|k| &k.app);
             let every: Vec<_> = every
                 .map(|a| Tile::app(&a.name, &a.folder, &a.path))
                 .collect();
             all = every.len();
-            parts.push(("Todas".into(), every));
+            parts.push((tr!("Todas").into(), every));
             parts.retain(|p| !p.1.is_empty());
         }
         let counts: Vec<usize> = parts.iter().map(|p| p.1.len()).collect();
@@ -509,15 +509,15 @@ fn folders() {
     assert_eq!(l.join(a, &Kind::Folder(i)), Some(i));
     assert_eq!(l.groups[i].apps, [z, a]);
     l.rename(i, "   ");
-    assert_eq!(l.groups[i].name, "Carpeta");
+    assert_eq!(l.groups[i].name, tr!("Carpeta"));
     l.rename(i, &"Trabajo ".repeat(20));
     assert!(l.valid());
-    l.rename(i, "Trabajo");
+    l.rename(i, tr!("Trabajo"));
     let back = Config::parse(&toml::to_string(&c).unwrap()).unwrap();
     assert_eq!(back, c);
     let mut b = Board::default();
     b.fill(&c, &[], &s, 6, [100, 90]);
-    assert_eq!(b.titles, ["Carpetas", "Todas"]);
+    assert_eq!(b.titles, [tr!("Carpetas"), tr!("Todas")]);
     assert_eq!((b.tiles.len(), b.tiles[0].inside.len()), (21, 2));
     // Las letras saltan entre todas, no entre las carpetas.
     assert!(b.letters.iter().all(|l| l.1 > 0));
@@ -525,7 +525,10 @@ fn folders() {
     let before = b.current().cloned();
     b.folder = Some(i);
     b.fill(&c, &[], &s, 6, [100, 90]);
-    assert_eq!((b.titles.join(""), b.tiles.len()), ("Trabajo".into(), 2));
+    assert_eq!(
+        (b.titles.join(""), b.tiles.len()),
+        (tr!("Trabajo").into(), 2)
+    );
     b.folder = None;
     b.fill(&c, &[], &s, 6, [100, 90]);
     b.selected = Some(4);

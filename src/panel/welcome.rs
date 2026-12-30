@@ -42,10 +42,23 @@ impl Painter<'_> {
     pub(super) fn welcome(&mut self, c: &Config) {
         let (b, t) = (self.b, self.t);
         let step = self.p.welcome.step.min(STEPS - 1);
-        brand::flower(b, [LEFT, 24, 48], t.accent, t.panel | 0xff000000);
+        brand::logo(b, [LEFT, 24, 48], t);
         let (title, about) = TITLES[step];
-        b.text(title, [92, 22, 560, 32], 22, t.fg, true, false);
-        b.text(about, [92, 52, 600, 24], 13, t.muted, false, false);
+        let room = if step == 0 { 388 } else { 600 };
+        b.text(tr!(title), [92, 22, room, 32], 22, t.fg, true, false);
+        b.text(tr!(about), [92, 52, room, 24], 13, t.muted, false, false);
+        if step == 0 {
+            // Cada idioma con su nombre, para encontrarlo sin entender el otro.
+            for (i, (name, id)) in [("English", "en"), ("Español", "es")]
+                .into_iter()
+                .enumerate()
+            {
+                let area = [LEFT + WIDE - 224 + i as i32 * 94, 30, 90, 32];
+                let on = c.language == id;
+                self.button(area, name, Action::Set("language", id), on);
+                self.option(true, on)
+            }
+        }
         match step {
             0 => self.styles(c),
             1 => self.candidates(),
@@ -54,7 +67,7 @@ impl Painter<'_> {
         }
         let last = step + 1 == STEPS;
         if !last {
-            let skip = "Saltar la bienvenida";
+            let skip = tr!("Saltar la bienvenida");
             self.button(
                 [LEFT, FOOT, 168, 38],
                 skip,
@@ -70,13 +83,13 @@ impl Painter<'_> {
         }
         if step > 0 {
             let back = Action::Welcome(Do::Before);
-            self.button([LEFT + WIDE - 252, FOOT, 96, 38], "Atrás", back, false)
+            self.button([LEFT + WIDE - 252, FOOT, 96, 38], tr!("Atrás"), back, false)
         }
         let pending = step == 2 && self.p.welcome.bar != self.p.welcome.now;
         let text = match step {
-            _ if last => "Empezar",
-            2 if pending => "Aceptar y seguir",
-            _ => "Seguir",
+            _ if last => tr!("Empezar"),
+            2 if pending => tr!("Aceptar y seguir"),
+            _ => crate::lang::pick("Seguir", "Next"),
         };
         let next = Action::Welcome(Do::Next);
         self.button([LEFT + WIDE - 148, FOOT, 148, 38], text, next, true);
@@ -92,6 +105,7 @@ impl Painter<'_> {
         self.p.thumbs.pending = false;
         let mut room = 1;
         for (i, (id, about)) in STYLES.into_iter().enumerate() {
+            let about = tr!(about);
             let (col, row) = (i as i32 % 2, i as i32 / 2);
             let [w, h] = SHOT;
             let (x, y) = (LEFT + col * (w + 16), HEAD + row * (h + 42));
@@ -124,7 +138,7 @@ impl Painter<'_> {
             b.text(&name, [x + 4, y + h + 5, wide, 26], 13, t.fg, true, false);
             let rest = [x + 4 + wide, y + h + 5, w - wide - 8, 26];
             b.text(about, rest, 12, t.muted, false, false);
-            let name = format!("Estilo {name}. {about}");
+            let name = say!("Estilo {name}. {about}", "{name} style. {about}");
             self.push(area, &name, Action::Welcome(Do::Style(i)));
             self.option(true, on)
         }
@@ -133,7 +147,7 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let find = rank::fold(self.p.find.trim());
         let typed = if self.p.find.is_empty() {
-            "Escribí para filtrar".into()
+            tr!("Escribí para filtrar").into()
         } else {
             self.p.find.clone()
         };
@@ -161,8 +175,8 @@ impl Painter<'_> {
         let (top, height) = (HEAD + 36, 474 - HEAD - 36);
         let [w, h] = APP;
         let parts = [
-            ("En tu barra de Windows", true),
-            ("Otras que tenés instaladas", false),
+            (tr!("En tu barra de Windows"), true),
+            (tr!("Otras que tenés instaladas"), false),
         ];
         let rows = |n: usize| (n as i32 + 2) / 3;
         let count = |bar: bool| list.iter().filter(|v| v.1.taskbar == bar).count();
@@ -190,7 +204,7 @@ impl Painter<'_> {
             for (n, (i, app)) in list.iter().filter(|v| v.1.taskbar == bar).enumerate() {
                 let (x, y) = (LEFT + n as i32 % 3 * (w + 4), y + n as i32 / 3 * h);
                 let area = [x, y, w, h - 6];
-                let state = if app.on { "marcada" } else { "sin marcar" };
+                let state = if app.on { "marcada" } else { tr!("sin marcar") };
                 let name = format!("{}, {state}", app.name);
                 if y + h > top && y < top + height {
                     if app.on {
@@ -211,9 +225,9 @@ impl Painter<'_> {
         self.end_list();
         if list.is_empty() {
             let text = if self.p.welcome.reading {
-                "Buscando tus aplicaciones…"
+                tr!("Buscando tus aplicaciones…")
             } else {
-                "Ninguna se llama así"
+                tr!("Ninguna se llama así")
             };
             b.text(text, [LEFT, top, WIDE, 80], 14, t.muted, false, true)
         }
@@ -261,19 +275,21 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let told = [
             (
-                "Dejarla como está",
-                "VEIL convive con ella y se acomoda encima.",
-                "Es lo que tenés ahora. Podés elegir otra cosa más adelante.",
+                tr!("Dejarla como está"),
+                tr!("VEIL convive con ella y se acomoda encima."),
+                tr!("Es lo que tenés ahora. Podés elegir otra cosa más adelante."),
             ),
             (
-                "Que se oculte sola",
-                "Windows la esconde y aparece al llevar el puntero al borde.",
-                "Para volver: Personalización → Barra. Sigue así aunque cierres VEIL.",
+                tr!("Que se oculte sola"),
+                tr!("Windows la esconde y aparece al llevar el puntero al borde."),
+                tr!("Para volver: Personalización → Barra. Sigue así aunque cierres VEIL."),
             ),
             (
-                "Reemplazarla",
-                "VEIL ocupa su lugar mientras está abierto. Si se cierra o falla, vuelve sola.",
-                "Para volver: Ctrl + Alt + Mayús + T, o clic derecho en la flor → Barra.",
+                tr!("Reemplazarla"),
+                tr!(
+                    "VEIL ocupa su lugar mientras está abierto. Si se cierra o falla, vuelve sola."
+                ),
+                tr!("Para volver: Ctrl + Alt + Mayús + T, o clic derecho en el logo → Barra."),
             ),
         ];
         let (w, h) = (224, 356);
@@ -298,18 +314,18 @@ impl Painter<'_> {
             );
             b.paragraph(what, [x + 16, HEAD + 178, w - 32, 80], 4, 13, color);
             let back = if off {
-                "Windows cambió su barra por dentro y VEIL no puede ocultarla. Lo ves en Personalización → Avanzado."
+                tr!("Windows cambió su barra por dentro y VEIL no puede ocultarla. Lo ves en Personalización → Avanzado.")
             } else if bar == self.p.welcome.now && bar != Bar::Leave {
-                "Es lo que tenés ahora."
+                tr!("Es lo que tenés ahora.")
             } else if bar == Bar::Leave && bar != self.p.welcome.now {
-                "Vuelve a estar siempre a la vista."
+                tr!("Vuelve a estar siempre a la vista.")
             } else {
                 back
             };
             b.paragraph(back, [x + 16, HEAD + 262, w - 32, 90], 5, 12, t.muted);
-            let state = if on { "elegida" } else { "sin elegir" };
+            let state = if on { "elegida" } else { tr!("sin elegir") };
             let action = if off {
-                Action::Disabled("No disponible con esta versión de Windows")
+                Action::Disabled(tr!("No disponible con esta versión de Windows"))
             } else {
                 Action::Welcome(Do::Bar(bar))
             };
@@ -323,22 +339,25 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let key = &self.p.welcome.key;
         let find = if key.is_empty() {
-            "Un clic en la flor abre todas tus aplicaciones. Escribí lo que buscás.".into()
+            tr!("Un clic en el logo abre todas tus aplicaciones. Escribí lo que buscás.").into()
         } else {
-            format!("{key}, o un clic en la flor. Después escribí lo que buscás.")
+            say!(
+                "{key}, o un clic en el logo. Después escribí lo que buscás.",
+                "{key}, or a click on the logo. Then type what you’re looking for."
+            )
         };
         let list = [
-            ("\u{e721}", "Buscar y abrir", find),
+            ("\u{e721}", tr!("Buscar y abrir"), find),
             (
                 "\u{e713}",
-                "Personalizar",
-                "Clic derecho en la flor → Personalización. Todo se puede deshacer con Ctrl + Z."
+                tr!("Personalizar"),
+                tr!("Clic derecho en el logo → Personalización. Todo se puede deshacer con Ctrl + Z.")
                     .into(),
             ),
             (
                 "\u{e7e8}",
-                "Salir",
-                "Clic derecho en la flor → Salir de VEIL. Tu barra de Windows vuelve sola.".into(),
+                tr!("Salir"),
+                tr!("Clic derecho en el logo → Salir de VEIL. Tu barra de Windows vuelve sola.").into(),
             ),
         ];
         for (i, (icon, name, text)) in list.into_iter().enumerate() {
@@ -357,7 +376,7 @@ impl Painter<'_> {
         let y = h - 54;
         if self.p.welcome.note == Note::Login {
             b.paragraph(
-                "Se crea un acceso directo en tu carpeta de Inicio y nada más. Lo cambiás cuando quieras en Personalización → Avanzado.",
+                tr!("Se crea un acceso directo en tu carpeta de Inicio y nada más. Lo cambiás cuando quieras en Personalización → Avanzado."),
                 [20, 62, w - 40, 90],
                 4,
                 14,
@@ -367,22 +386,23 @@ impl Painter<'_> {
             b.text(&status, [20, y - 30, w - 40, 24], 12, t.muted, false, false);
             let half = (w - 48) / 2;
             let yes = Action::Welcome(Do::Login(true));
-            self.button([20, y, half, 38], "Sí, abrirlo solo", yes, true);
+            self.button([20, y, half, 38], tr!("Sí, abrirlo solo"), yes, true);
             self.button(
                 [28 + half, y, half, 38],
-                "No, gracias",
+                tr!("No, gracias"),
                 Action::Close,
                 false,
             );
             return;
         }
         for (i, (icon, name, text)) in NEWS.into_iter().enumerate() {
+            let (name, text) = (tr!(name), tr!(text));
             let y = 62 + i as i32 * 78;
             b.text(icon, [18, y, 34, 34], 20, t.accent, false, true);
             b.text(name, [62, y - 2, w - 80, 26], 14, t.fg, true, false);
             b.paragraph(text, [62, y + 24, w - 82, 44], 2, 13, t.muted)
         }
-        self.button([20, y, w - 40, 38], "Entendido", Action::Close, true)
+        self.button([20, y, w - 40, 38], tr!("Entendido"), Action::Close, true)
     }
 }
 

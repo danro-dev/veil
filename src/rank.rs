@@ -367,9 +367,9 @@ fn expected_first_results() {
         ("vis cod", "Visual Studio Code"),
         ("code visual", "Visual Studio Code"),
         ("vscd", "Visual Studio Code"),
-        ("calculadora", "Calculadora"),
-        ("calculadroa", "Calculadora"),
-        ("calc", "Calculadora"),
+        ("calculadora", tr!("Calculadora")),
+        ("calculadroa", tr!("Calculadora")),
+        ("calc", tr!("Calculadora")),
         ("spotfy", "Spotify"),
         ("spot", "Spotify"),
         ("sptify", "Spotify"),
@@ -385,9 +385,9 @@ fn expected_first_results() {
         ("firefox", "Mozilla Firefox"),
         ("SIMBOLO", "Símbolo del sistema"),
         ("ano", "Año nuevo"),
-        ("config", "Configuración"),
+        ("config", tr!("Configuración")),
         ("bloc", "Bloc de notas"),
-        ("administrador tareas", "Administrador de tareas"),
+        ("administrador tareas", tr!("Administrador de tareas")),
         ("notepad++", "Notepad++"),
         ("discrod", "Discord"),
         ("vlc", "VLC media player"),
@@ -413,7 +413,7 @@ fn marks_point_at_the_letters() {
     assert_eq!(marked("nue", "Año nuevo"), "nue");
     assert_eq!(marked("simbolo", "Símbolo"), "Símbolo");
     let words = fold("vidrio blur cristal");
-    let glass = Name::new("Desenfocar el fondo");
+    let glass = Name::new(tr!("Desenfocar el fondo"));
     assert_eq!(score(&Query::new("vidrio"), &glass, &words).unwrap().0, 400);
     assert!(score(&Query::new("vidrio"), &glass, "").is_none());
 }

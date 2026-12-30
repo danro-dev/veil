@@ -24,6 +24,7 @@ impl Ui {
                 let own = i.map(|i| self.desk.screen(i)).or(self.panel_screen);
                 self.edit_desk(own.unwrap_or(self.screen.0), id.as_deref())
             }
+            Do::Add(kind) => self.add_widget(kind),
             Do::Options(id) => {
                 self.panel.widget = id;
                 if !self.opened() || self.panel.page != Page::Settings {
@@ -43,7 +44,7 @@ impl Ui {
                 }
                 self.replace(c);
                 if !self.opened() {
-                    self.announce("Lo quité. Con «Deshacer» en Personalización vuelve.")
+                    self.announce(tr!("Lo quité. Con «Deshacer» en Personalización vuelve."))
                 }
             }
             Do::Set(id, v) => {
@@ -86,7 +87,7 @@ impl Ui {
                 self.save(c)
             }
             Do::Saver => {
-                self.panel.status = "Preparando el protector…".into();
+                self.panel.status = tr!("Preparando el protector…").into();
                 self.panel();
                 self.make_saver()
             }
@@ -149,7 +150,7 @@ impl Ui {
             Purpose::WidgetLink(..) => {
                 let mut list = self.links().unwrap_or_default();
                 if list.len() >= links::MOST {
-                    status = "Ese widget ya está lleno"
+                    status = tr!("Ese widget ya está lleno")
                 } else {
                     list.push(text);
                     self.put_option(&mut c, "links", &Value::Array(list));
@@ -251,6 +252,7 @@ impl Ui {
             clicks: false,
             rhythm: self.c.scenes.spectrum && k.scene.may(Grant::Spectrum),
             quiet: !motion::allowed(&self.c),
+            english: !crate::lang::spanish(),
             develop: false,
         };
         let given: Vec<_> = [Grant::Media, Grant::System]
@@ -302,8 +304,8 @@ impl Ui {
                 let _ = std::fs::create_dir_all(notes::folder());
                 let _ = std::fs::write(notes::folder().join(format!("{id}.txt")), text);
             };
-            write("notes", "Ideas para el fin de semana\n\nProbar la escena nueva y ordenar las fotos del viaje.");
-            write("tasks", "- [x] Llamar al taller\n- [ ] Comprar pan y café\n- [ ] Pagar la luz\n- [ ] Regar las plantas\n")
+            write("notes", tr!("Ideas para el fin de semana\n\nProbar la escena nueva y ordenar las fotos del viaje."));
+            write("tasks", tr!("- [x] Llamar al taller\n- [ ] Comprar pan y café\n- [ ] Pagar la luz\n- [ ] Regar las plantas\n"))
         }
         for (name, size, back) in [
             ("chicos", "small", "glass"),

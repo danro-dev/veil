@@ -9,7 +9,7 @@ pub fn parse(value: &str) -> Result<Option<(u32, u32)>, String> {
     if value.is_empty() {
         return Ok(None);
     }
-    let error = || "Atajo inválido. Ejemplo: Ctrl+Alt+O".to_owned();
+    let error = || tr!("Atajo inválido. Ejemplo: Ctrl+Alt+O").to_owned();
     let mut parts = value.split('+').map(str::trim);
     let key = match parts.next_back().ok_or_else(error)? {
         s if s.starts_with('F') && s[1..].parse::<u16>().is_ok_and(|v| (1..=24).contains(&v)) => {
@@ -83,13 +83,17 @@ impl Binding {
     }
     pub fn label(&self) -> String {
         if self.conflict && self.id == 0 {
-            "Atajo ocupado · usar la flor".into()
+            tr!("Atajo ocupado · usar el logo").into()
         } else if self.conflict {
-            format!("Atajo ocupado · sigue {}", self.current)
+            say!(
+                "Atajo ocupado · sigue {}",
+                "Shortcut taken · {} still works",
+                shown(&self.current)
+            )
         } else if self.id == 0 {
-            "Sin atajo global".into()
+            tr!("Sin atajo global").into()
         } else {
-            format!("Buscar · {}", self.current)
+            say!("Buscar · {}", "Search · {}", shown(&self.current))
         }
     }
     fn release(&self) {
@@ -165,11 +169,17 @@ pub fn validate(map: &Map) -> Result<(), String> {
     let mut used = std::collections::HashSet::new();
     for (id, value) in map {
         if !catalog.iter().any(|item| item.id == id) {
-            return Err(format!("Acción de atajo desconocida: {id}"));
+            return Err(say!(
+                "Acción de atajo desconocida: {id}",
+                "Unknown shortcut action: {id}"
+            ));
         }
         if let Some(combo) = parse(value)? {
             if !used.insert(combo) {
-                return Err(format!("Atajo repetido: {value}"));
+                return Err(say!(
+                    "Atajo repetido: {value}",
+                    "Repeated shortcut: {value}"
+                ));
             }
         }
     }
@@ -235,12 +245,30 @@ impl Bindings {
     }
     pub fn label(&self) -> String {
         if self.conflict {
-            return "Atajo ocupado · revisá Atajos".into();
+            return tr!("Atajo ocupado · revisá Atajos").into();
         }
         self.rows
             .iter()
             .find(|(id, _)| id == "vista.general")
-            .map_or_else(|| "Sin atajo global".into(), |(_, b)| b.label())
+            .map_or_else(|| tr!("Sin atajo global").into(), |(_, b)| b.label())
+    }
+}
+/// Un atajo guardado, con el nombre de su tecla en el idioma elegido.
+pub fn shown(value: &str) -> String {
+    let (before, key) = value.rsplit_once('+').unwrap_or(("", value));
+    let name = match key.trim().to_uppercase().as_str() {
+        "SPACE" | "ESPACIO" => tr!("Espacio"),
+        "LEFT" | "IZQUIERDA" => tr!("Izquierda"),
+        "RIGHT" | "DERECHA" => tr!("Derecha"),
+        "UP" | "ARRIBA" => tr!("Arriba"),
+        "DOWN" | "ABAJO" => tr!("Abajo"),
+        "PLUS" | "MAS" | "MÁS" => tr!("Más"),
+        _ => return value.into(),
+    };
+    if before.is_empty() {
+        name.into()
+    } else {
+        format!("{before}+{name}")
     }
 }
 pub fn capture(key: u16) -> Option<String> {
@@ -261,12 +289,12 @@ pub fn capture(key: u16) -> Option<String> {
     let name = match key {
         VK_F1..=VK_F24 => format!("F{}", key - VK_F1 + 1),
         48..=57 | 65..=90 => (key as u8 as char).to_string(),
-        VK_SPACE => "Espacio".into(),
-        VK_LEFT => "Izquierda".into(),
-        VK_RIGHT => "Derecha".into(),
-        VK_UP => "Arriba".into(),
-        VK_DOWN => "Abajo".into(),
-        VK_OEM_PLUS => "Más".into(),
+        VK_SPACE => tr!("Espacio").into(),
+        VK_LEFT => tr!("Izquierda").into(),
+        VK_RIGHT => tr!("Derecha").into(),
+        VK_UP => tr!("Arriba").into(),
+        VK_DOWN => tr!("Abajo").into(),
+        VK_OEM_PLUS => tr!("Más").into(),
         VK_OEM_MINUS => "-".into(),
         VK_OEM_PERIOD => ".".into(),
         VK_OEM_COMMA => ",".into(),
@@ -292,6 +320,22 @@ fn multiple() {
     ] {
         assert!(parse(v).is_ok(), "{v}")
     }
+    // En los dos idiomas se lee y se guarda igual.
+    crate::lang::set("en");
+    for (saved, now) in [
+        ("Alt+Izquierda", "Alt+Left"),
+        ("Ctrl+Alt+Space", "Ctrl+Alt+Space"),
+        ("Ctrl+Alt+O", "Ctrl+Alt+O"),
+        ("Ctrl+Más", "Ctrl+Plus"),
+        ("", ""),
+    ] {
+        assert_eq!(shown(saved), now);
+        assert_eq!(parse(&shown(saved)), parse(saved), "{saved}");
+        crate::lang::set("es");
+        assert_eq!(parse(&shown(saved)), parse(saved), "{saved}");
+        crate::lang::set("en");
+    }
+    crate::lang::set("es");
     let owner = std::ptr::null_mut();
     let mut bindings = Bindings::default();
     let mut map = Map::from([

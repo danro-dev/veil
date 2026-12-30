@@ -103,7 +103,7 @@ impl Ui {
             self.find_scenes()
         }
     }
-    fn find_scenes(&mut self) {
+    pub fn find_scenes(&mut self) {
         if self.work_on.scenes.is_some() {
             return;
         }
@@ -227,7 +227,7 @@ impl Ui {
                     dim,
                     fit,
                 });
-                self.say("Aplicando…")
+                self.say(tr!("Aplicando…"))
             }
             Wall::Restore => {
                 self.stage.trial = None;
@@ -241,9 +241,9 @@ impl Ui {
                     self.ask_desk(Order::Restore)
                 } else {
                     self.say(if scene {
-                        "Escena apagada"
+                        tr!("Escena apagada")
                     } else {
-                        "Todavía no cambiaste el fondo desde VEIL"
+                        tr!("Todavía no cambiaste el fondo desde VEIL")
                     })
                 }
             }
@@ -255,7 +255,7 @@ impl Ui {
                     self.save(c);
                     self.panel.back.library = None;
                     self.open_library();
-                    self.say("Dejé de mirar esa carpeta. Tus imágenes siguen ahí.")
+                    self.say(tr!("Dejé de mirar esa carpeta. Tus imágenes siguen ahí."))
                 }
             }
             Wall::DropImages => {
@@ -263,7 +263,9 @@ impl Ui {
                 self.save(c);
                 self.panel.back.library = None;
                 self.open_library();
-                self.say("Las saqué de la lista. Tus imágenes siguen donde estaban.")
+                self.say(tr!(
+                    "Las saqué de la lista. Tus imágenes siguen donde estaban."
+                ))
             }
             Wall::SlidesFolder => self.ask_file(Purpose::SlidesFolder),
             Wall::Slides => {
@@ -274,7 +276,7 @@ impl Ui {
                     minutes: w.minutes,
                     shuffle: w.shuffle,
                 });
-                self.say("Aplicando…")
+                self.say(tr!("Aplicando…"))
             }
             Wall::Freeze => {
                 self.work_on.asked = Some(false);
@@ -302,7 +304,7 @@ impl Ui {
             }
             Wall::On(id) => {
                 if !self.panel.back.browser {
-                    return self.say("Falta WebView2 para abrir escenas");
+                    return self.say(tr!("Falta WebView2 para abrir escenas"));
                 }
                 self.stage.forgive();
                 if c.scenes.place == "ask" {
@@ -319,7 +321,7 @@ impl Ui {
                     return self.stage_now();
                 }
                 self.save(c);
-                self.say("Escena apagada")
+                self.say(tr!("Escena apagada"))
             }
             Wall::Keep => {
                 if let Some((id, _)) = self.stage.trial.take() {
@@ -331,7 +333,9 @@ impl Ui {
             Wall::Reject => {
                 self.stage.trial = None;
                 self.stage_now();
-                self.say("La quité. En «Escritorio limpio» se ve sin los iconos.")
+                self.say(tr!(
+                    "La quité. En «Escritorio limpio» se ve sin los iconos."
+                ))
             }
             Wall::Place(place) => {
                 if place == "icons" && c.scenes.place != "icons" {
@@ -365,7 +369,7 @@ impl Ui {
                     None => on.push(id.clone()),
                 }
                 if !all.iter().any(|s| on.contains(s)) {
-                    return self.say("Tiene que quedar en alguna pantalla");
+                    return self.say(tr!("Tiene que quedar en alguna pantalla"));
                 }
                 if all.iter().all(|s| on.contains(s)) {
                     on.clear()
@@ -398,9 +402,9 @@ impl Ui {
                 self.back_to_list();
                 self.move_scene(move || {
                     if files::recycle(&k.dir) {
-                        "La mandé a la Papelera".into()
+                        tr!("La mandé a la Papelera").into()
                     } else {
-                        "Windows no la pudo mandar a la Papelera".into()
+                        tr!("Windows no la pudo mandar a la Papelera").into()
                     }
                 })
             }
@@ -412,7 +416,7 @@ impl Ui {
                     back.scene = Some(back.scenes.len() - 1);
                     self.top_of();
                     self.look_at(true);
-                    self.say("Al guardar en el editor, la ventana se actualiza")
+                    self.say(tr!("Al guardar en el editor, la ventana se actualiza"))
                 }
                 Err(e) => self.say(e),
             },
@@ -489,12 +493,12 @@ impl Ui {
         let Some(k) = self.panel.back.known().cloned() else {
             return;
         };
-        if edit {
+        if edit && !paths::tame() {
             let page = k.dir.join(&k.scene.entry);
             let _ = std::process::Command::new("notepad.exe").arg(page).spawn();
         }
         if !self.panel.back.browser {
-            return self.say("Falta WebView2 para abrir escenas");
+            return self.say(tr!("Falta WebView2 para abrir escenas"));
         }
         let work = self.work;
         let (w, h) = (work.right - work.left, work.bottom - work.top);
@@ -516,8 +520,9 @@ impl Ui {
         // Una prueba aislada abre la escena fuera de la pantalla: no compite con nadie.
         if let Some(other) = wallpaper::other().filter(|_| !paths::isolated()) {
             self.panel.back.now.other = Some(other.clone());
-            return self.say(format!(
-                "«{other}» ya dibuja el escritorio: cerralo primero"
+            return self.say(say!(
+                "«{other}» ya dibuja el escritorio: cerralo primero",
+                "“{other}” is already drawing the desktop: close it first"
             ));
         }
         self.stage.trial = Some((id, Instant::now()));
@@ -553,6 +558,7 @@ impl Ui {
             clicks: c.clicks && k.scene.may(Grant::Clicks),
             rhythm: c.spectrum && k.scene.may(Grant::Spectrum),
             quiet: !motion::allowed(&self.c),
+            english: !crate::lang::spanish(),
             develop: false,
         }
     }
@@ -666,7 +672,7 @@ impl Ui {
         let icons = spec.as_ref().is_some_and(|s| s.place == "icons");
         if icons && !self.compat.good(Part::Scenes) {
             self.stage
-                .close("Windows cambió el escritorio: queda el fondo fijo");
+                .close(tr!("Windows cambió el escritorio: queda el fondo fijo"));
             return self.show_stage();
         }
         let blocked = spec
@@ -674,8 +680,10 @@ impl Ui {
             .filter(|_| icons && !self.stage.running())
             .and_then(|_| wallpaper::other());
         if let Some(other) = blocked {
-            self.stage
-                .close(&format!("«{other}» ya dibuja el escritorio"));
+            self.stage.close(&say!(
+                "«{other}» ya dibuja el escritorio",
+                "“{other}” is already drawing the desktop"
+            ));
             return self.show_stage();
         }
         let situation = spec.as_ref().map(|s| self.situation(s)).unwrap_or_default();
@@ -736,7 +744,7 @@ impl Ui {
                 && !list.iter().any(|k| k.scene.id == self.c.scenes.active);
             back.scenes = list;
             if lost {
-                self.stage.close("Falta la carpeta de esta escena")
+                self.stage.close(tr!("Falta la carpeta de esta escena"))
             } else {
                 self.stage_now()
             }
@@ -817,7 +825,7 @@ impl Ui {
             Purpose::WallFolder if !w.folders.contains(&text) => w.folders.push(text),
             Purpose::WallImage => {
                 if !library::image(path) {
-                    status = "Ese archivo no es una imagen".into()
+                    status = tr!("Ese archivo no es una imagen").into()
                 } else if !w.files.contains(&text) {
                     w.files.insert(0, text)
                 }
@@ -842,7 +850,7 @@ impl Ui {
             }
             Purpose::SceneFolder => {
                 tab = 1;
-                status = "Copiando la escena…".into();
+                status = tr!("Copiando la escena…").into();
                 self.bring(path)
             }
             Purpose::SceneFile(id, option, _) => {
@@ -888,7 +896,11 @@ impl Ui {
                 files::recycle,
             );
             match done {
-                Ok(s) => format!("«{}» ya está entre tus escenas", s.name),
+                Ok(s) => say!(
+                    "«{}» ya está entre tus escenas",
+                    "“{}” is already one of your scenes",
+                    s.name
+                ),
                 Err(e) => e,
             }
         })

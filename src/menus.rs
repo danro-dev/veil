@@ -12,7 +12,7 @@ use std::path::Path;
 pub const KINDS: [(&str, &str); 7] = [
     ("dock", "Aplicación"),
     ("dock_back", "Dock"),
-    ("flower", "Flor"),
+    ("flower", "Logo"),
     ("bar_back", "Barra"),
     ("media", "Música"),
     ("sound", "Sonido"),
@@ -234,42 +234,53 @@ pub fn with(mut rows: Vec<Item>, more: &[Item]) -> Vec<Item> {
 }
 pub fn copy_path(path: &str) -> Item {
     let copy = Action::Copy(path.into());
-    Item::run("buscar.ruta", "Copiar ruta", "\u{e8c8}", copy).at(1)
+    Item::run("buscar.ruta", tr!("Copiar ruta"), "\u{e8c8}", copy).at(1)
 }
 pub fn leave_folder(i: usize, path: &str) -> Item {
     let leave = Action::LeaveFolder(i, path.into());
-    Item::run("buscar.sacar", "Quitar de la carpeta", "\u{e8de}", leave).at(2)
+    Item::run(
+        "buscar.sacar",
+        tr!("Quitar de la carpeta"),
+        "\u{e8de}",
+        leave,
+    )
+    .at(2)
 }
 /// Carpeta del lanzador.
 pub fn folder(i: usize) -> Vec<Item> {
     vec![
-        Item::run("", "Abrir carpeta", "\u{e8b7}", Action::Folder(i)),
-        Item::run("", "Cambiar nombre…", "\u{e70f}", Action::RenameFolder(i)),
-        Item::run("", "Deshacer carpeta", "\u{e74d}", Action::Unfold(i))
+        Item::run("", tr!("Abrir carpeta"), "\u{e8b7}", Action::Folder(i)),
+        Item::run(
+            "",
+            tr!("Cambiar nombre…"),
+            "\u{e70f}",
+            Action::RenameFolder(i),
+        ),
+        Item::run("", tr!("Deshacer carpeta"), "\u{e74d}", Action::Unfold(i))
             .at(1)
-            .asking("¿Deshacerla?".into()),
+            .asking(tr!("¿Deshacerla?").into()),
     ]
 }
 pub fn clip(clip: &crate::clips::Clip, paused: bool) -> Vec<Item> {
     use crate::clips::Do;
     let run = |title: &str, icon, what| Item::run("", title, icon, Action::Clip(what));
     let (fix, icon) = if clip.fixed {
-        ("Dejar de fijar", "\u{e77a}")
+        (tr!("Dejar de fijar"), "\u{e77a}")
     } else {
-        ("Fijar arriba", "\u{e718}")
+        (tr!("Fijar arriba"), "\u{e718}")
     };
     let pause = if paused {
-        "Volver a guardar"
+        tr!("Volver a guardar")
     } else {
-        "Pausar 10 minutos"
+        tr!("Pausar 10 minutos")
     };
     vec![
-        Item::run("", "Copiar", "\u{e8c8}", Action::Paste(clip.id)),
+        Item::run("", tr!("Copiar"), "\u{e8c8}", Action::Paste(clip.id)),
         run(fix, icon, Do::Fix(clip.id)),
-        run("Borrar", "\u{e74d}", Do::Drop(clip.id)).at(1),
-        run("Borrar todo", "\u{e74d}", Do::Clear)
+        run(tr!("Borrar"), "\u{e74d}", Do::Drop(clip.id)).at(1),
+        run(tr!("Borrar todo"), "\u{e74d}", Do::Clear)
             .at(1)
-            .asking("¿Borrar lo no fijado?".into()),
+            .asking(tr!("¿Borrar lo no fijado?").into()),
         run(pause, "\u{e769}", Do::Pause).at(2),
     ]
 }
@@ -278,18 +289,22 @@ pub fn widget(id: &str, note: Option<&std::path::Path>, c: &Config) -> Vec<Item>
     use crate::panel::Do;
     let run = |title: &str, icon, what| Item::run("", title, icon, Action::Desk(what));
     let mut out = vec![
-        run("Opciones…", "\u{e713}", Do::Options(id.into())),
-        run("Editar escritorio…", "\u{e70f}", Do::Edit(Some(id.into()))),
+        run(tr!("Opciones…"), "\u{e713}", Do::Options(id.into())),
+        run(
+            tr!("Mover y ordenar…"),
+            "\u{e70f}",
+            Do::Edit(Some(id.into())),
+        ),
     ];
     if let Some(path) = note.filter(|p| p.exists()) {
         let show = Action::Reveal(path.to_string_lossy().into_owned());
-        out.push(Item::run("", "Mostrar el archivo", "\u{e8b7}", show))
+        out.push(Item::run("", tr!("Mostrar el archivo"), "\u{e8b7}", show))
     }
-    out.push(Item::toggle("", "Mostrar los widgets", Toggle::Desk, c).at(1));
+    out.push(Item::toggle("", tr!("Mostrar los widgets"), Toggle::Desk, c).at(1));
     out.push(
-        run("Quitar", "\u{e74d}", Do::Remove(id.into()))
+        run(tr!("Quitar"), "\u{e74d}", Do::Remove(id.into()))
             .at(1)
-            .asking("¿Quitarlo?".into()),
+            .asking(tr!("¿Quitarlo?").into()),
     );
     out
 }
@@ -298,39 +313,39 @@ pub fn result(action: &Action, finder: &crate::search::Finder) -> Vec<Item> {
     let run = |title: &str, icon, a: Action| Item::run("", title, icon, a);
     match action {
         Action::File(path) => {
-            let mut open = run("Abrir", "\u{e8a5}", action.clone());
+            let mut open = run(tr!("Abrir"), "\u{e8a5}", action.clone());
             if crate::files::runs(path) {
-                open = open.asking("Es un programa. ¿Abrirlo?".into())
+                open = open.asking(tr!("Es un programa. ¿Abrirlo?").into())
             }
             vec![
                 open,
                 run(
-                    "Mostrar en carpeta",
+                    tr!("Mostrar en carpeta"),
                     "\u{e8b7}",
                     Action::Reveal(path.clone()),
                 ),
-                run("Copiar ruta", "\u{e8c8}", Action::Copy(path.clone())),
+                run(tr!("Copiar ruta"), "\u{e8c8}", Action::Copy(path.clone())),
             ]
         }
         Action::Web(text) => vec![
-            run("Buscar", "\u{e774}", action.clone()),
+            run(tr!("Buscar"), "\u{e774}", action.clone()),
             run(
-                "Copiar dirección",
+                tr!("Copiar dirección"),
                 "\u{e8c8}",
                 Action::Copy(finder.address(text)),
             ),
         ],
-        Action::Copy(_) => vec![run("Copiar", "\u{e8c8}", action.clone())],
+        Action::Copy(_) => vec![run(tr!("Copiar"), "\u{e8c8}", action.clone())],
         Action::Query(_) => vec![],
         a if catalog::title(a).is_some() => vec![
-            run("Ejecutar", "\u{e768}", a.clone()),
+            run(tr!("Ejecutar"), "\u{e768}", a.clone()),
             run(
-                "Asignar atajo…",
+                tr!("Asignar atajo…"),
                 "\u{e765}",
                 Action::Settings(crate::panel::section::KEYS),
             ),
         ],
-        a => vec![run("Abrir", "\u{e8a7}", a.clone())],
+        a => vec![run(tr!("Abrir"), "\u{e8a7}", a.clone())],
     }
 }
 /// Menú terminado: preferencias, filas propias, atajos, separadores y la fila final.
@@ -352,7 +367,7 @@ pub fn finish(kind: &'static str, rows: Vec<Item>, c: &Config) -> Vec<Item> {
         rows.push(
             Item::new(
                 "menu.personalizar",
-                "Personalizar este menú…",
+                tr!("Personalizar este menú…"),
                 "\u{e70f}",
                 Command::Customize(kind),
             )
@@ -367,7 +382,7 @@ pub fn finish(kind: &'static str, rows: Vec<Item>, c: &Config) -> Vec<Item> {
                 .find(|i| &i.action == action)
                 .and_then(|i| c.hotkeys.get(i.id))
             {
-                row.hint = key.clone()
+                row.hint = crate::hotkey::shown(key)
             }
         }
     }
@@ -387,22 +402,22 @@ pub fn dock_back(c: &Config) -> Vec<Item> {
     vec![
         Item::new(
             "dock.tamano",
-            "Tamaño de iconos",
+            tr!("Tamaño de iconos"),
             "\u{e7f4}",
             Command::Slide(Knob::Size),
         ),
-        Item::toggle("dock.tapado", "Ocultar si lo tapan", Toggle::Hide, c),
+        Item::toggle("dock.tapado", tr!("Ocultar si lo tapan"), Toggle::Hide, c),
         Item::sub(
             "dock.agregar",
-            "Agregar al dock",
+            tr!("Agregar al dock"),
             "\u{e710}",
             crate::extras::NEW
-                .map(|(title, icon, what)| Item::run("", title, icon, Action::Extra(what)))
+                .map(|(title, icon, what)| Item::run("", tr!(title), icon, Action::Extra(what)))
                 .into(),
         ),
         Item::new(
             "dock.personalizar",
-            "Personalizar dock",
+            tr!("Personalizar dock"),
             "\u{e713}",
             Command::Run(Action::Settings(crate::panel::section::DOCK)),
         )
@@ -434,28 +449,28 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
         rows.push(if documents.is_empty() {
             Item::run(
                 "app.recientes",
-                "Recientes",
+                tr!("Recientes"),
                 "\u{e823}",
-                Action::Disabled("Consultando"),
+                Action::Disabled(tr!("Consultando")),
             )
         } else {
-            Item::sub("app.recientes", "Recientes", "\u{e823}", documents)
+            Item::sub("app.recientes", tr!("Recientes"), "\u{e823}", documents)
         })
     }
     let n = app.windows.len();
     if n > 0 {
         let all = [
-            (5, "Minimizar", "\u{e921}"),
-            (6, "Maximizar", "\u{e922}"),
-            (7, "Restaurar", "\u{e923}"),
+            (5, tr!("Minimizar"), "\u{e921}"),
+            (6, tr!("Maximizar"), "\u{e922}"),
+            (7, tr!("Restaurar"), "\u{e923}"),
         ]
         .into_iter()
         .map(|(n, title, icon)| Item::new("", title, icon, Command::App(n)))
         .collect();
         let name = if n == 1 {
-            "Ventana"
+            tr!("Ventana")
         } else {
-            "Todas las ventanas"
+            tr!("Todas las ventanas")
         };
         rows.push(Item::sub("app.ventana", name, "\u{e7c4}", all));
         let targets = crate::displays()
@@ -464,7 +479,7 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
             .map(|(i, d)| {
                 Item::new(
                     "",
-                    &format!("Pantalla {}", i + 1),
+                    &say!("Pantalla {}", "Display {}", i + 1),
                     "\u{e7f4}",
                     Command::Move(d.id),
                 )
@@ -473,21 +488,21 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
         if targets.len() > 1 {
             rows.push(Item::sub(
                 "app.mover",
-                "Mover ventanas a",
+                tr!("Mover ventanas a"),
                 "\u{e7f4}",
                 targets,
             ))
         }
     }
     for (id, n, title, icon) in [
-        ("app.nueva", 1, "Nueva ventana", "\u{e710}"),
+        ("app.nueva", 1, tr!("Nueva ventana"), "\u{e710}"),
         (
             "app.administrador",
             9,
-            "Abrir como administrador",
+            tr!("Abrir como administrador"),
             "\u{ea18}",
         ),
-        ("app.carpeta", 10, "Mostrar en carpeta", "\u{e8b7}"),
+        ("app.carpeta", 10, tr!("Mostrar en carpeta"), "\u{e8b7}"),
     ] {
         // Una aplicación de la Store no tiene carpeta ni se abre como administrador.
         if n == 1 || crate::apps::packaged(&app.path).is_none() {
@@ -495,17 +510,17 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
         }
     }
     let look = Action::App(app.key.clone());
-    rows.push(Item::run("app.aspecto", "Icono y nombre…", "\u{e70f}", look).at(2));
+    rows.push(Item::run("app.aspecto", tr!("Icono y nombre…"), "\u{e70f}", look).at(2));
     let (pin, icon) = if app.pinned {
-        ("Quitar del dock", "\u{e77a}")
+        (tr!("Quitar del dock"), "\u{e77a}")
     } else {
-        ("Fijar en el dock", "\u{e718}")
+        (tr!("Fijar en el dock"), "\u{e718}")
     };
     rows.push(Item::new("app.fijar", pin, icon, Command::App(2)).at(2));
     rows.push(
         Item::new(
             "app.restaurar",
-            "Restaurar anclados de Windows",
+            tr!("Restaurar anclados de Windows"),
             "\u{e72c}",
             Command::App(3),
         )
@@ -513,9 +528,12 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
     );
     if n > 0 {
         let (title, question) = if n == 1 {
-            ("Cerrar ventana", None)
+            (tr!("Cerrar ventana"), None)
         } else {
-            ("Cerrar todas", Some(format!("¿Cerrar {n} ventanas?")))
+            (
+                tr!("Cerrar todas"),
+                Some(say!("¿Cerrar {n} ventanas?", "Close {n} windows?")),
+            )
         };
         let mut close = Item::new("app.cerrar", title, "\u{e711}", Command::App(8)).at(3);
         close.ask = question;
@@ -534,7 +552,7 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
         .collect();
     let tasks = catalog::LINKS
         .into_iter()
-        .map(|(label, key)| Item::run("", label, "\u{e7f4}", Action::System(key)))
+        .map(|(label, key)| Item::run("", tr!(label), "\u{e7f4}", Action::System(key)))
         .collect();
     let open = |i| Action::Space(crate::spaces::Do::Open(i));
     let own = c.spaces.iter().enumerate();
@@ -542,53 +560,70 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
         .map(|(i, s)| Item::run("", &s.name, "\u{e737}", open(i)))
         .collect();
     let all = Action::Page(Page::Spaces);
-    spaces.push(Item::run("", "Ver y guardar…", "\u{e74e}", all).at(1));
+    spaces.push(Item::run("", tr!("Ver y guardar…"), "\u{e74e}", all).at(1));
     let power = vec![
-        Item::new("", "Suspender", "\u{e708}", Command::Power(1)),
-        Item::new("", "Reiniciar", "\u{e777}", Command::Power(2)).asking("¿Reiniciar?".into()),
-        Item::new("", "Apagar", "\u{e7e8}", Command::Power(3)).asking("¿Apagar?".into()),
+        Item::new("", tr!("Suspender"), "\u{e708}", Command::Power(1)),
+        Item::new("", tr!("Reiniciar"), "\u{e777}", Command::Power(2))
+            .asking(tr!("¿Reiniciar?").into()),
+        Item::new("", tr!("Apagar"), "\u{e7e8}", Command::Power(3)).asking(tr!("¿Apagar?").into()),
     ];
     vec![
         Item::run(
             "flor.buscar",
-            "Buscar",
+            tr!("Buscar"),
             "\u{e721}",
             Action::Page(Page::Overview),
         ),
         Item::run(
             "flor.lanzador",
-            "Lanzador",
+            tr!("Lanzador"),
             "\u{e71d}",
             Action::Page(Page::Launcher),
         ),
-        Item::sub("flor.tareas", "Tareas de Windows", "\u{e782}", tasks),
-        Item::sub("flor.perfil", "Perfil", "\u{e790}", looks),
-        Item::sub("flor.espacios", "Espacios", "\u{e737}", spaces),
+        Item::sub("flor.tareas", tr!("Tareas de Windows"), "\u{e782}", tasks),
+        Item::sub("flor.perfil", tr!("Perfil"), "\u{e790}", looks),
+        Item::sub("flor.espacios", tr!("Espacios"), "\u{e737}", spaces),
+        Item::run(
+            "flor.widgets",
+            "Widgets",
+            "\u{e80a}",
+            Action::Settings(crate::panel::section::DESK),
+        ),
         Item::run(
             "flor.reposo",
-            "Vista de reposo",
+            tr!("Vista de reposo"),
             "\u{e708}",
             Action::Desk(crate::panel::Do::Rest),
         )
         .at(1),
-        Item::new("flor.bloquear", "Bloquear", "\u{e72e}", Command::Power(0)).at(1),
-        Item::sub("flor.energia", "Energía", "\u{e7e8}", power).at(1),
+        Item::new(
+            "flor.bloquear",
+            tr!("Bloquear"),
+            "\u{e72e}",
+            Command::Power(0),
+        )
+        .at(1),
+        Item::sub("flor.energia", tr!("Energía"), "\u{e7e8}", power).at(1),
         Item::run(
             "flor.ajustes",
-            "Ajustes",
+            tr!("Ajustes"),
             "\u{e713}",
             Action::Page(Page::Settings),
         )
         .at(2),
-        Item::run("flor.salir", "Salir de VEIL", "\u{e89f}", Action::Exit).at(2),
+        Item::run("flor.salir", tr!("Salir de VEIL"), "\u{e89f}", Action::Exit).at(2),
     ]
 }
 /// `screen` identifica el monitor de esa barra.
 pub fn bar_back(c: &Config, screen: &str) -> Vec<Item> {
-    let shapes = [("Curva", "curve"), ("Flotante", "float"), ("Recta", "flat")]
-        .into_iter()
-        .map(|(label, s)| Item::check("", label, c.bar_shape == s, Command::Run(Action::Shape(s))))
-        .collect();
+    let shapes = [
+        (tr!("Curva"), "curve"),
+        (tr!("Flotante"), "float"),
+        (tr!("Recta"), "flat"),
+    ]
+    .into_iter()
+    .map(|(label, s)| Item::check("", label, c.bar_shape == s, Command::Run(Action::Shape(s))))
+    .collect();
     let used = modules::lists(c, screen);
     let list = modules::all()
         .filter(|m| !m.repeats())
@@ -600,16 +635,21 @@ pub fn bar_back(c: &Config, screen: &str) -> Vec<Item> {
     vec![
         Item::new(
             "barra.alto",
-            "Altura",
+            tr!("Altura"),
             "\u{e740}",
             Command::Slide(Knob::BarHeight),
         ),
-        Item::sub("barra.forma", "Forma", "\u{e746}", shapes),
-        Item::sub("barra.modulos", "Módulos", "\u{e71d}", list),
-        Item::new("barra.editar", "Editar barra", "\u{e70f}", Command::EditBar),
+        Item::sub("barra.forma", tr!("Forma"), "\u{e746}", shapes),
+        Item::sub("barra.modulos", tr!("Módulos"), "\u{e71d}", list),
+        Item::new(
+            "barra.editar",
+            tr!("Editar barra"),
+            "\u{e70f}",
+            Command::EditBar,
+        ),
         Item::new(
             "barra.personalizar",
-            "Personalizar barra",
+            tr!("Personalizar barra"),
             "\u{e713}",
             Command::Run(Action::Settings(crate::panel::section::BAR)),
         )
@@ -621,19 +661,19 @@ fn timers() -> Vec<Item> {
     let run = |title: &str, what| Item::run("", title, "\u{e916}", Action::Short(what));
     let mut out: Vec<_> = PRESETS
         .iter()
-        .map(|m| run(&format!("{m} minutos"), Do::Timer(*m)))
+        .map(|m| run(&say!("{m} minutos", "{m} minutes"), Do::Timer(*m)))
         .collect();
     out.push(run("Pomodoro", Do::Pomodoro));
-    out.push(Item::run("", "Ver…", "\u{e712}", Action::Page(Page::Timer)).at(1));
+    out.push(Item::run("", tr!("Ver…"), "\u{e712}", Action::Page(Page::Timer)).at(1));
     out
 }
 fn awake() -> Vec<Item> {
     use crate::short::Do;
     [
-        ("30 minutos", Do::Awake(Some(30))),
-        ("1 hora", Do::Awake(Some(60))),
-        ("Hasta apagarlo", Do::Awake(None)),
-        ("Apagar", Do::Sleep),
+        (tr!("30 minutos"), Do::Awake(Some(30))),
+        (tr!("1 hora"), Do::Awake(Some(60))),
+        (tr!("Hasta apagarlo"), Do::Awake(None)),
+        (crate::lang::pick("Apagar", "Turn off"), Do::Sleep),
     ]
     .map(|(title, what)| Item::run("", title, "\u{ec32}", Action::Short(what)))
     .into()
@@ -641,7 +681,7 @@ fn awake() -> Vec<Item> {
 pub fn clock(c: &Config, zones: &[(String, String)]) -> Vec<Item> {
     let mut list = vec![Item::check(
         "",
-        "Ninguna",
+        tr!("Ninguna"),
         c.second_zone.is_empty(),
         Command::Zone(String::new()),
     )];
@@ -649,15 +689,32 @@ pub fn clock(c: &Config, zones: &[(String, String)]) -> Vec<Item> {
         Item::check("", name, c.second_zone == *key, Command::Zone(key.clone()))
     }));
     vec![
-        Item::toggle("reloj.segundos", "Segundos", Toggle::Seconds, c),
-        Item::toggle("reloj.formato", "Formato de 12 horas", Toggle::Clock12, c),
-        Item::toggle("reloj.fecha", "Fecha", Toggle::Date, c),
-        Item::sub("reloj.zona", "Segunda zona horaria", "\u{e774}", list).at(1),
-        Item::sub("reloj.temporizador", "Temporizador", "\u{e916}", timers()).at(1),
-        Item::sub("reloj.despierto", "Mantener despierto", "\u{ec32}", awake()).at(1),
+        Item::toggle("reloj.segundos", tr!("Segundos"), Toggle::Seconds, c),
+        Item::toggle(
+            "reloj.formato",
+            tr!("Formato de 12 horas"),
+            Toggle::Clock12,
+            c,
+        ),
+        Item::toggle("reloj.fecha", tr!("Fecha"), Toggle::Date, c),
+        Item::sub("reloj.zona", tr!("Segunda zona horaria"), "\u{e774}", list).at(1),
+        Item::sub(
+            "reloj.temporizador",
+            tr!("Temporizador"),
+            "\u{e916}",
+            timers(),
+        )
+        .at(1),
+        Item::sub(
+            "reloj.despierto",
+            tr!("Mantener despierto"),
+            "\u{ec32}",
+            awake(),
+        )
+        .at(1),
         Item::run(
             "reloj.windows",
-            "Fecha y hora en Windows",
+            tr!("Fecha y hora en Windows"),
             "\u{e823}",
             Action::Launch("ms-settings:dateandtime".into()),
         )
@@ -668,25 +725,25 @@ pub fn sound() -> Vec<Item> {
     vec![
         Item::run(
             "sonido.subir",
-            "Subir volumen",
+            tr!("Subir volumen"),
             "\u{e995}",
             Action::Volume(2),
         ),
         Item::run(
             "sonido.bajar",
-            "Bajar volumen",
+            tr!("Bajar volumen"),
             "\u{e993}",
             Action::Volume(-2),
         ),
         Item::run(
             "sonido.silenciar",
-            "Silenciar o activar",
+            tr!("Silenciar o activar"),
             "\u{e74f}",
             Action::Volume(0),
         ),
         Item::run(
             "sonido.salida",
-            "Salida de audio en Windows",
+            tr!("Salida de audio en Windows"),
             "\u{e767}",
             Action::Launch("ms-settings:sound".into()),
         )
@@ -696,7 +753,7 @@ pub fn sound() -> Vec<Item> {
 pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
     let mut rows = vec![Item::run(
         "musica.abrir",
-        "Abrir reproductor",
+        tr!("Abrir reproductor"),
         "\u{e8d6}",
         Action::Page(Page::Media),
     )];
@@ -704,7 +761,7 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
         let choose = |id: Option<String>| Command::Run(Action::Player(Order::Choose(id)));
         let mut choices = vec![Item::check(
             "",
-            "Automático",
+            tr!("Automático"),
             state.chosen.is_none(),
             choose(None),
         )];
@@ -724,13 +781,13 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
         );
         rows.push(Item::sub(
             "musica.elegir",
-            "Elegir reproductor",
+            tr!("Elegir reproductor"),
             "\u{e8ab}",
             choices,
         ));
         for (id, label, icon, d) in [
-            ("musica.subir", "Subir volumen", "\u{e995}", 2),
-            ("musica.bajar", "Bajar volumen", "\u{e993}", -2),
+            ("musica.subir", tr!("Subir volumen"), "\u{e995}", 2),
+            ("musica.bajar", tr!("Bajar volumen"), "\u{e993}", -2),
         ] {
             let change = crate::mixer::Change::Step(d);
             let action = Action::Player(Order::Mix(song.app.clone(), change));
@@ -739,7 +796,11 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
         rows.push(
             Item::new(
                 "musica.ignorar",
-                &format!("No mostrar {}", crate::shell::stem(&song.app)),
+                &say!(
+                    "No mostrar {}",
+                    "Don’t show {}",
+                    crate::shell::stem(&song.app)
+                ),
                 "\u{ed1a}",
                 Command::Ignore(song.app.clone()),
             )
@@ -747,9 +808,9 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
         );
     }
     let when = [
-        ("Automático", "auto"),
-        ("Siempre", "always"),
-        ("Nunca", "never"),
+        (tr!("Automático"), "auto"),
+        (tr!("Siempre"), "always"),
+        (tr!("Nunca"), "never"),
     ]
     .into_iter()
     .map(|(label, v)| {
@@ -761,7 +822,7 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
         )
     })
     .collect();
-    rows.push(Item::sub("musica.mostrar", "Mostrar", "\u{e7b3}", when).at(2));
+    rows.push(Item::sub("musica.mostrar", tr!("Mostrar"), "\u{e7b3}", when).at(2));
     rows
 }
 /// Contenido de ejemplo para el editor y la vista previa. Sin datos de la persona.
@@ -774,21 +835,21 @@ pub fn sample(kind: &str, c: &Config) -> Vec<Item> {
                     pid: 0,
                     thread: 0,
                 },
-                title: format!("Ventana {i}"),
+                title: say!("Ventana {i}", "Window {i}"),
                 monitor: 0,
                 minimized: false,
             };
             let app = Entry {
-                name: "Aplicación".into(),
+                name: tr!("Aplicación").into(),
                 pinned: true,
                 windows: vec![window(1), window(2)],
                 ..Default::default()
             };
-            let files = ["Documento.txt".to_owned()];
+            let files = [tr!("Documento.txt").to_owned()];
             application(&app, c.recent_files.then_some(&files[..]))
         }
         "dock_back" => dock_back(c),
-        "flower" => flower(c, &[("impulso".into(), "Impulso".into(), false)]),
+        "flower" => flower(c, &[("impulso".into(), tr!("Impulso").into(), false)]),
         "bar_back" => bar_back(c, ""),
         "media" => {
             let mut state = crate::media::State::default();
@@ -812,7 +873,7 @@ pub fn editable(kind: &str, c: &Config) -> Vec<(Item, bool)> {
         .filter(|r| seen.insert(r.id))
         .map(|mut r| {
             if r.id == "app.ventanas" {
-                r.title = "Ventanas abiertas".into()
+                r.title = tr!("Ventanas abiertas").into()
             }
             let shown = fixed(r.id) || !a.hide.iter().any(|id| id == r.id);
             (r, shown)
@@ -913,7 +974,7 @@ fn custom_rows_never_take_arguments() {
     let row = |action: &str| {
         Custom {
             menu: "flower".into(),
-            title: "Trabajo".into(),
+            title: tr!("Trabajo").into(),
             action: action.into(),
         }
         .resolve()

@@ -3,7 +3,7 @@ use super::*;
 
 pub struct Scenery;
 pub fn options() -> Vec<Opt> {
-    vec![option("scene", "Escena", "scene", "".into())]
+    vec![option("scene", tr!("Escena"), "scene", "".into())]
 }
 impl Widget for Scenery {
     fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
@@ -12,17 +12,20 @@ impl Widget for Scenery {
             p.target(
                 [8, 8, p.w - 16, p.h - 16],
                 12,
-                "Elegir una escena",
+                tr!("Elegir una escena"),
                 Act::Options,
             );
-            p.note("Elegir una escena…", "\u{e8b2}");
+            p.note(tr!("Elegir una escena…"), "\u{e8b2}");
             return Ok(());
         }
         if d.live {
             return Ok(());
         }
         // Mientras arranca, sin batería o si no hay WebView2.
-        p.note("La escena se muestra cuando está en marcha", "\u{e8b2}");
+        p.note(
+            tr!("La escena se muestra cuando está en marcha"),
+            "\u{e8b2}",
+        );
         Ok(())
     }
 }

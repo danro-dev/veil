@@ -1,4 +1,4 @@
-//! Sección Escritorio: los widgets puestos, las opciones de cada uno y la vista de reposo.
+//! Sección Widgets: los widgets puestos, las opciones de cada uno y la vista de reposo.
 use super::{settings::*, *};
 use crate::{
     desk::{self, Spot},
@@ -13,6 +13,8 @@ use toml::Value;
 pub enum Do {
     /// Modo edición, con un widget elegido si se dice cuál.
     Edit(Option<String>),
+    /// Uno nuevo, por su tipo, en el primer hueco.
+    Add(&'static str),
     Options(String),
     Remove(String),
     /// Opción del widget que se está mirando.
@@ -48,7 +50,7 @@ impl Panel {
     /// Reloj, Reloj 2, Reloj 3: iguales de nombre se distinguen por su orden.
     pub fn widget_name(c: &Config, i: usize) -> String {
         let s = &c.desk[i];
-        let name = desk::find(&s.kind).map_or("Widget de otra versión", |k| k.name);
+        let name = desk::find(&s.kind).map_or(tr!("Widget de otra versión"), |k| tr!(k.name));
         let before = c.desk[..i].iter().filter(|o| o.kind == s.kind).count();
         match before {
             0 => name.into(),
@@ -63,144 +65,167 @@ impl Panel {
             Kind::Choice(items.collect())
         };
         let mut rows = vec![
-            Row::title("Widgets"),
-            Row::toggle(Toggle::Desk, c).words("escritorio reloj notas"),
-            Row::button("Lugar y tamaño", "Editar escritorio", run(Do::Edit(None)))
-                .words("mover arrastrar agregar grilla bandeja"),
+            Row::title(tr!("Agregar al escritorio")),
+            Row::new(
+                tr!("Elegí uno"),
+                "",
+                Kind::Names(
+                    desk::KINDS
+                        .iter()
+                        .map(|k| (tr!(k.name).into(), run(Do::Add(k.id)), false))
+                        .collect(),
+                ),
+            )
+            .words(tr!(
+                "widget reloj notas tareas clima fotos calendario poner nuevo"
+            )),
+            Row::note(
+                tr!("Van sobre el fondo, detrás de tus ventanas. Con Windows + D los ves."),
+                1,
+            ),
+            Row::title(tr!("Los que tenés")),
+            Row::toggle(Toggle::Desk, c).words(tr!("escritorio reloj notas")),
+            Row::button(
+                tr!("Lugar y tamaño"),
+                tr!("Mover y ordenar"),
+                run(Do::Edit(None)),
+            )
+            .words(tr!("editar escritorio arrastrar agregar grilla bandeja")),
         ];
         if c.desk.is_empty() {
-            rows.push(Row::note(
-                "Todavía no hay ninguno. En «Editar escritorio» los arrastrás desde la bandeja.",
-                1,
-            ))
+            rows.push(Row::note(tr!("Todavía no pusiste ninguno."), 1))
         }
         rows.extend(c.desk.iter().enumerate().map(|(i, s)| {
             let kind = Kind::Pair(
-                "Opciones".into(),
+                tr!("Opciones").into(),
                 run(Do::Options(s.id.clone())),
-                "Quitar".into(),
+                tr!("Quitar").into(),
                 run(Do::Remove(s.id.clone())),
             );
-            Row::new(&Self::widget_name(c, i), "", kind).words("widget escritorio")
+            Row::new(&Self::widget_name(c, i), "", kind).words(tr!("widget escritorio"))
         }));
         let r = &c.rest;
         rows.extend([
-            Row::title("Vista de reposo"),
+            Row::title(tr!("Vista de reposo")),
             Row::button(
-                "Tu hora, tu música y tu fondo",
-                "Verla ahora",
+                tr!("Tu hora, tu música y tu fondo"),
+                tr!("Verla ahora"),
                 run(Do::Rest),
             )
-            .words("reposo descanso pantalla completa"),
+            .words(tr!("reposo descanso pantalla completa")),
             Row::knob(Knob::RestIdle),
             Row::new(
-                "Bloqueo",
+                tr!("Bloqueo"),
                 "rest.lock",
                 set(
                     "rest.lock",
                     &r.lock,
                     &[
-                        ("Nunca", "never"),
-                        ("Al volver", "after"),
-                        ("Al entrar", "now"),
+                        (tr!("Nunca"), "never"),
+                        (tr!("Al volver"), "after"),
+                        (tr!("Al entrar"), "now"),
                     ],
                 ),
             )
-            .words("sesión clave seguridad"),
-            Row::knob(Knob::RestGrace).unless(r.lock == "never", "Solo si se bloquea"),
+            .words(tr!("sesión clave seguridad")),
+            Row::knob(Knob::RestGrace).unless(r.lock == "never", tr!("Solo si se bloquea")),
             Row::note(
-                "La vista de reposo no protege tu sesión. Para eso, activá el bloqueo.",
+                tr!("La vista de reposo no protege tu sesión. Para eso, activá el bloqueo."),
                 1,
             ),
             Row::new(
-                "Fondo",
+                tr!("Fondo"),
                 "rest.background",
                 set(
                     "rest.background",
                     &r.background,
                     &[
-                        ("El tuyo", "wallpaper"),
-                        ("Color", "color"),
-                        ("Carpeta", "folder"),
-                        ("Escena", "scene"),
+                        (tr!("El tuyo"), "wallpaper"),
+                        (tr!("Color"), "color"),
+                        (tr!("Carpeta"), "folder"),
+                        (tr!("Escena"), "scene"),
                     ],
                 ),
             ),
         ]);
         if r.background == "folder" {
             let text = if r.folder.is_empty() {
-                "Elegir…".into()
+                tr!("Elegir…").into()
             } else {
                 name_of(&r.folder)
             };
-            let mut row = Row::button("Carpeta de imágenes", &text, run(Do::RestFolder));
+            let mut row = Row::button(tr!("Carpeta de imágenes"), &text, run(Do::RestFolder));
             row.keys = vec!["rest.folder"];
             rows.push(row)
         }
         if r.background == "scene" {
             let known = self.back.scenes.iter().find(|k| k.scene.id == r.scene);
-            let text = known.map_or("Elegir…", |k| &k.scene.name);
+            let text = known.map_or(tr!("Elegir…"), |k| &k.scene.name);
             let pick = Action::Pick(Pick::RestScene);
-            let mut row = Row::button("Escena de reposo", text, pick);
+            let mut row = Row::button(tr!("Escena de reposo"), text, pick);
             row.keys = vec!["rest.scene"];
             rows.push(row)
         }
         let picture = matches!(r.background.as_str(), "wallpaper" | "folder");
         rows.extend([
-            Row::knob(Knob::RestBlur).unless(!picture, "Solo con una imagen"),
-            Row::knob(Knob::RestDim).unless(!picture, "Solo con una imagen"),
+            Row::knob(Knob::RestBlur).unless(!picture, tr!("Solo con una imagen")),
+            Row::knob(Knob::RestDim).unless(!picture, tr!("Solo con una imagen")),
         ]);
         let blocks = rest::BLOCKS.map(|(label, id)| {
             let on = r.blocks.iter().any(|b| b == id);
-            (label, run(Do::Block(id)), on)
+            (tr!(label), run(Do::Block(id)), on)
         });
-        rows.push(Row::title(
-            "Qué muestra. Las notas las ve cualquiera que pase.",
-        ));
+        rows.push(Row::title(tr!(
+            "Qué muestra. Las notas las ve cualquiera que pase."
+        )));
         rows.push(Row::new("", "rest.blocks", Kind::Grid(blocks.to_vec())));
         if r.blocks.iter().any(|b| b == "notas") {
             let text = if r.note.is_empty() {
-                "La primera"
+                tr!("La primera")
             } else {
                 &r.note
             };
-            let mut row = Row::button("Nota de reposo", text, Action::Pick(Pick::RestNote));
+            let mut row = Row::button(tr!("Nota de reposo"), text, Action::Pick(Pick::RestNote));
             row.keys = vec!["rest.note"];
             rows.push(row)
         }
         rows.extend([
             Row::new(
-                "Lugar del texto",
+                tr!("Lugar del texto"),
                 "rest.layout",
                 set(
                     "rest.layout",
                     &r.layout,
                     &[
-                        ("Centro", "center"),
-                        ("Izquierda", "left"),
-                        ("Esquina", "corner"),
+                        (tr!("Centro"), "center"),
+                        (tr!("Izquierda"), "left"),
+                        (tr!("Esquina"), "corner"),
                     ],
                 ),
             ),
             Row::new(
-                "En qué pantallas",
+                tr!("En qué pantallas"),
                 "rest.screens",
                 set(
                     "rest.screens",
                     &r.screens,
                     &[
-                        ("Todas", "all"),
-                        ("Principal", "main"),
-                        ("Resto negro", "black"),
+                        (tr!("Todas"), "all"),
+                        (tr!("Principal"), "main"),
+                        (tr!("Resto negro"), "black"),
                     ],
                 ),
             )
             .words("monitor"),
-            Row::new("Atajo de la vista", "", Kind::Key("reposo.abrir")),
-            Row::button("Protector de pantalla", "Preparar…", run(Do::Saver))
-                .words("windows salvapantallas"),
+            Row::new(tr!("Atajo de la vista"), "", Kind::Key("reposo.abrir")),
+            Row::button(
+                tr!("Protector de pantalla"),
+                tr!("Preparar…"),
+                run(Do::Saver),
+            )
+            .words(tr!("windows salvapantallas")),
             Row::note(
-                "Copia VEIL como protector y abre el panel de Windows para que lo elijas vos.",
+                tr!("Copia VEIL como protector y abre el panel de Windows para que lo elijas vos."),
                 1,
             ),
         ]);
@@ -239,42 +264,47 @@ impl Panel {
                 "folder" => {
                     let pick = Action::Desk(Do::Folder(o.id.clone()));
                     if text.is_empty() {
-                        Kind::Button("Elegir…".into(), pick)
+                        Kind::Button(tr!("Elegir…").into(), pick)
                     } else {
-                        Kind::Pair(name_of(&text), pick, "Quitar".into(), set(&o, "".into()))
+                        Kind::Pair(
+                            name_of(&text),
+                            pick,
+                            tr!("Quitar").into(),
+                            set(&o, "".into()),
+                        )
                     }
                 }
                 "zone" => {
                     let zone = self.zones.iter().find(|z| z.0 == text);
-                    picked(zone.map(|z| z.1.clone()), "La de este equipo")
+                    picked(zone.map(|z| z.1.clone()), tr!("La de este equipo"))
                 }
                 "scene" => {
                     let known = self.back.scenes.iter().find(|k| k.scene.id == text);
-                    picked(known.map(|k| k.scene.name.clone()), "Elegir…")
+                    picked(known.map(|k| k.scene.name.clone()), tr!("Elegir…"))
                 }
-                "note" => picked((!text.is_empty()).then_some(text), "La propia"),
+                "note" => picked((!text.is_empty()).then_some(text), tr!("La propia")),
                 "links" => {
                     let list = now.as_array().cloned().unwrap_or_default();
                     let paths = list.iter().filter_map(Value::as_str).enumerate();
                     rows.push(Row::new(
-                        "Agregar una aplicación",
+                        tr!("Agregar una aplicación"),
                         "",
-                        Kind::Button("Elegir…".into(), Action::Pick(Pick::Widget)),
+                        Kind::Button(tr!("Elegir…").into(), Action::Pick(Pick::Widget)),
                     ));
                     rows.push(Row::new(
-                        "Agregar otra cosa",
+                        tr!("Agregar otra cosa"),
                         "",
                         Kind::Pair(
-                            "Archivo…".into(),
+                            tr!("Archivo…").into(),
                             Action::Desk(Do::AddLink(false)),
-                            "Carpeta…".into(),
+                            tr!("Carpeta…").into(),
                             Action::Desk(Do::AddLink(true)),
                         ),
                     ));
                     rows.extend(paths.map(|(i, path)| {
                         let known = self.links.iter().find(|l| l.1 == path);
                         let name = known.map_or_else(|| name_of(path), |l| l.0.clone());
-                        Row::button(&name, "Quitar", Action::Desk(Do::DropLink(i)))
+                        Row::button(&name, tr!("Quitar"), Action::Desk(Do::DropLink(i)))
                     }));
                     continue;
                 }
@@ -286,22 +316,22 @@ impl Panel {
             rows.push(Row::new(&o.label, "", kind))
         }
         if rows.is_empty() {
-            rows.push(Row::note("Este widget no tiene opciones.", 1))
+            rows.push(Row::note(tr!("Este widget no tiene opciones."), 1))
         }
         rows.push(Row::title(""));
         rows.push(Row::new(
-            "Lugar y tamaño",
+            tr!("Lugar y tamaño"),
             "",
             Kind::Pair(
-                "Editar escritorio".into(),
+                tr!("Mover y ordenar").into(),
                 Action::Desk(Do::Edit(Some(s.id.clone()))),
-                "Quitar".into(),
+                tr!("Quitar").into(),
                 Action::Desk(Do::Remove(s.id.clone())),
             ),
         ));
         if matches!(s.kind.as_str(), "notes" | "tasks") {
             rows.push(Row::note(
-                "Al quitarlo, su texto queda en la carpeta «notas» de VEIL.",
+                tr!("Al quitarlo, su texto queda en la carpeta «notas» de VEIL."),
                 1,
             ))
         }
@@ -314,27 +344,29 @@ impl Panel {
         };
         match o.kind.as_str() {
             "zone" => {
-                let none = (String::new(), "La de este equipo".into(), "");
+                let none = (String::new(), tr!("La de este equipo").into(), "");
                 let zones = self.zones.iter().map(|z| (z.0.clone(), z.1.clone(), ""));
                 std::iter::once(none).chain(zones).collect()
             }
             "scene" => self.known_scenes(),
             "note" => {
-                let none = (String::new(), "La propia".into(), "");
-                let list = desk::notes().into_iter().map(|id| (id.clone(), id, "Nota"));
+                let none = (String::new(), tr!("La propia").into(), "");
+                let list = desk::notes()
+                    .into_iter()
+                    .map(|id| (id.clone(), id, tr!("Nota")));
                 std::iter::once(none).chain(list).collect()
             }
             _ => {
                 let links = self.links.iter();
                 links
-                    .map(|(name, path)| (path.clone(), name.clone(), "Aplicación"))
+                    .map(|(name, path)| (path.clone(), name.clone(), tr!("Aplicación")))
                     .collect()
             }
         }
     }
     pub(super) fn known_scenes(&self) -> Vec<(String, String, &'static str)> {
         let list = self.back.scenes.iter().map(|k| &k.scene);
-        list.map(|s| (s.id.clone(), s.name.clone(), "Escena"))
+        list.map(|s| (s.id.clone(), s.name.clone(), tr!("Escena")))
             .collect()
     }
     /// La opción que se elige de una lista. Cada widget tiene una sola así.
@@ -348,7 +380,7 @@ impl Panel {
 impl Painter<'_> {
     pub(super) fn widget(&mut self, unit: i32, c: &Config) {
         let i = c.desk.iter().position(|s| s.id == self.p.widget);
-        let title = i.map_or("Ese widget ya no está".into(), |i| {
+        let title = i.map_or(tr!("Ese widget ya no está").into(), |i| {
             Panel::widget_name(c, i)
         });
         self.heading(&title);

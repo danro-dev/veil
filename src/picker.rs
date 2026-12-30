@@ -68,7 +68,7 @@ impl Dropper {
             }
             let zoom = (ZOOM as f32 * scale).round() as i32;
             let side = CELLS * zoom;
-            let cover = window("VEIL · Cuentagotas", true, true);
+            let cover = window(tr!("VEIL · Cuentagotas"), true, true);
             SetLayeredWindowAttributes(cover, 0, 1, LWA_ALPHA);
             let [x, y, w, h] = [
                 SM_XVIRTUALSCREEN,
@@ -78,7 +78,7 @@ impl Dropper {
             ]
             .map(|v| GetSystemMetrics(v));
             SetWindowPos(cover, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
-            let lens = window("VEIL · Lupa", false, true);
+            let lens = window(tr!("VEIL · Lupa"), false, true);
             SetLayeredWindowAttributes(lens, 0, 255, LWA_ALPHA);
             SetWindowPos(lens, HWND_TOPMOST, 0, 0, side, side, SWP_NOACTIVATE);
             SetWindowRgn(lens, CreateEllipticRgn(0, 0, side + 1, side + 1), 0);
@@ -96,7 +96,7 @@ impl Dropper {
                 std::ptr::null_mut(),
                 std::ptr::null(),
             );
-            let ring = overlay("VEIL · Mira");
+            let ring = overlay(tr!("VEIL · Mira"));
             let mut m = MAGTRANSFORM::default();
             (m.v[0], m.v[4], m.v[8]) = (zoom as f32, zoom as f32, 1.);
             MagSetWindowTransform(glass, &mut m);
@@ -175,7 +175,7 @@ impl Ui {
             .find(|d| d.id == at)
             .map_or(1., |d| d.scale);
         let Some(d) = Dropper::open(&self.t, scale) else {
-            return self.tell("\u{ef3c}", "Windows no pudo abrir la lupa", None);
+            return self.tell("\u{ef3c}", tr!("Windows no pudo abrir la lupa"), None);
         };
         d.follow(cursor());
         for h in [d.cover, d.lens, d.ring] {
@@ -188,7 +188,7 @@ impl Ui {
             SetTimer(self.dock, TICK, every, None);
         }
         self.dropper = Some(d);
-        self.tell("\u{ef3c}", "Clic copia el color · Esc cancela", None)
+        self.tell("\u{ef3c}", tr!("Clic copia el color · Esc cancela"), None)
     }
     pub fn stop_dropper(&mut self) {
         unsafe {
@@ -215,14 +215,14 @@ impl Ui {
         let c = pixel(p);
         self.stop_dropper();
         let Some(c) = c else {
-            self.tell("\u{ef3c}", "Ese color no se puede leer", None);
+            self.tell("\u{ef3c}", tr!("Ese color no se puede leer"), None);
             return None;
         };
         let text = hex(c);
         // Una prueba no toca el portapapeles.
         let copied = paths::isolated() || recovery::copy(self.dock, &text);
         let text = if copied {
-            format!("{text} copiado")
+            say!("{text} copiado", "{text} copied")
         } else {
             text
         };

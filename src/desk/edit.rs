@@ -337,7 +337,7 @@ impl Editor {
         card.rect(0, 0, W, h, t.radius.min(24), t.bg | 0xff00_0000);
         card.frame([0, 0, W, h], t.radius.min(24), t, 1.);
         card.text(
-            "Editar escritorio",
+            tr!("Editar escritorio"),
             [20, 12, 300, 30],
             17,
             t.fg,
@@ -346,10 +346,10 @@ impl Editor {
         );
         let about = [self.over, self.focus].into_iter().flatten().find_map(|f| {
             let Focus::Kind(i) = f else { return None };
-            Some(KINDS[i].about)
+            Some(tr!(KINDS[i].about))
         });
         let hint =
-            "Arrastrá para mover; desde la esquina cambiás el tamaño. Supr quita el elegido.";
+            tr!("Arrastrá para mover; desde la esquina cambiás el tamaño. Supr quita el elegido.");
         let line = [20, 42, W - 40, 24];
         card.text(about.unwrap_or(hint), line, 13, t.muted, false, false);
         for (i, kind) in KINDS.iter().enumerate() {
@@ -363,17 +363,24 @@ impl Editor {
                 card.outline(area, t.inner, t.accent)
             }
             card.glyph(kind.icon, [x, y + 6, w, 26], 17, t.accent);
-            card.text(kind.name, [x + 2, y + 32, w - 4, 20], 12, t.fg, false, true)
+            card.text(
+                tr!(kind.name),
+                [x + 2, y + 32, w - 4, 20],
+                12,
+                t.fg,
+                false,
+                true,
+            )
         }
         let side = if self.high {
-            "Bandeja abajo"
+            tr!("Bandeja abajo")
         } else {
-            "Bandeja arriba"
+            tr!("Bandeja arriba")
         };
         for (x, w, name, step) in [
             (18, 140, side, Step::Side),
-            (W - 18 - 266, 130, "Cancelar", Step::Cancel),
-            (W - 18 - 130, 130, "Guardar", Step::Save),
+            (W - 18 - 266, 130, tr!("Cancelar"), Step::Cancel),
+            (W - 18 - 130, 130, tr!("Guardar"), Step::Save),
         ] {
             let area = [x, h - 50, w, 36];
             let (on, over) = put(area, Focus::Button(step));
@@ -428,6 +435,40 @@ impl Ui {
         let main = screens.iter().position(|d| d.id == self.screen.0);
         (screens, grids, main.unwrap_or(0))
     }
+    /// Pone uno en el primer hueco de la pantalla del dock, sin pasar por el modo edición.
+    pub fn add_widget(&mut self, kind: &str) {
+        let (_, screens, main) = self.desk_screens();
+        let mut c = self.c.clone();
+        let mut spot = Spot {
+            id: fresh_id(&c.desk, kind, notes::taken),
+            kind: kind.into(),
+            screen: screens[main].0.clone(),
+            cell: [0, 0],
+            size: medium(),
+            options: Default::default(),
+        };
+        let all = spread(&c.desk, &screens, main).into_iter();
+        let own = all.filter(|p| p.1 == main);
+        let used: Vec<Block> = own.map(|(i, _, at)| (at, c.desk[i].cells())).collect();
+        let free = screens[main].1.free([0, 0], spot.cells(), &used);
+        let name = find(kind).map_or("Widget", |k| tr!(k.name));
+        self.panel.status = match free.filter(|_| c.desk.len() < MOST) {
+            Some(cell) => {
+                spot.cell = cell;
+                c.desk.push(spot);
+                c.show_desk = true;
+                self.replace(c);
+                say!(
+                    "{name}: ya está en el escritorio",
+                    "{name}: already on the desktop"
+                )
+            }
+            None => tr!("No queda lugar en el escritorio. Quitá o achicá alguno").into(),
+        };
+        if self.opened() {
+            self.panel()
+        }
+    }
     /// Abre el modo edición en una pantalla, con un widget elegido si se dice cuál.
     pub fn edit_desk(&mut self, monitor: isize, id: Option<&str>) {
         if recovery::safe() || self.invalid {
@@ -462,7 +503,7 @@ impl Ui {
         let index = id.and_then(|id| list.iter().position(|s| s.id == id));
         self.desk.edit = Some(Editor {
             monitor: d.id,
-            hwnd: crate::window("VEIL · Editar escritorio", true, true),
+            hwnd: crate::window(tr!("VEIL · Editar escritorio"), true, true),
             list,
             screens,
             main,

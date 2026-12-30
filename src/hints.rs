@@ -57,9 +57,9 @@ impl Ui {
         glass::place(self.hint, [x, y, w, h], [0, 0, w, h], r, alpha);
         self.hint_canvas.present(self.hint, x, y, alpha);
     }
-    fn shortcut(&self, a: &Action) -> Option<&String> {
+    fn shortcut(&self, a: &Action) -> Option<String> {
         let item = catalog::all().into_iter().find(|item| item.action == *a)?;
-        self.c.hotkeys.get(item.id)
+        self.c.hotkeys.get(item.id).map(|k| crate::hotkey::shown(k))
     }
     /// Texto, control en pantalla y escala.
     pub fn describe(&self, spot: Spot) -> Option<(String, [i32; 4], f32)> {
@@ -86,9 +86,9 @@ impl Ui {
                 let t = targets.list.iter().find(|t| t.x == slot)?;
                 let s = &self.panel.system;
                 let text = match (t.module, &t.left) {
-                    (_, Action::Media(177)) => "Anterior".into(),
-                    (_, Action::Media(179)) => "Reproducir o pausar".into(),
-                    (_, Action::Media(176)) => "Siguiente".into(),
+                    (_, Action::Media(177)) => tr!("Anterior").into(),
+                    (_, Action::Media(179)) => tr!("Reproducir o pausar").into(),
+                    (_, Action::Media(176)) => tr!("Siguiente").into(),
                     (Module::Music, _) => {
                         let song = self.last_music.as_ref()?;
                         if song.artist.is_empty() {
@@ -106,10 +106,15 @@ impl Ui {
                     // Hasta la primera lectura no hay nada que decir del volumen.
                     (Module::Sound, _) if s.sound.is_empty() => t.module.name().into(),
                     (Module::Sound, _) => s.sound.clone(),
-                    (Module::Network, a) => named(format!("Red · {}", s.net), a),
-                    (Module::Battery, _) => format!("Batería · {}", s.power),
-                    (Module::Load, _) => format!("CPU {}% · Memoria {}%", s.cpu, s.memory),
-                    (Module::Language, _) => "Idioma del teclado".into(),
+                    (Module::Network, a) => named(say!("Red · {}", "Network · {}", s.net), a),
+                    (Module::Battery, _) => say!("Batería · {}", "Battery · {}", s.power),
+                    (Module::Load, _) => say!(
+                        "CPU {}% · Memoria {}%",
+                        "CPU {}% · Memory {}%",
+                        s.cpu,
+                        s.memory
+                    ),
+                    (Module::Language, _) => tr!("Idioma del teclado").into(),
                     (Module::Zone, _) => {
                         let zones = system::zones();
                         zones.into_iter().find(|z| z.0 == self.c.second_zone)?.1

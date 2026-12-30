@@ -437,10 +437,17 @@ impl Overview {
     fn title(&mut self, t: &Theme) {
         let (s, b) = (&self.search, &self.canvas);
         b.text("VEIL", [26, 16, 78, 36], 19, t.accent, true, false);
-        b.text("Vista general", [105, 16, 235, 36], 16, t.fg, false, false);
+        b.text(
+            tr!("Vista general"),
+            [105, 16, 235, 36],
+            16,
+            t.fg,
+            false,
+            false,
+        );
         if self.pending_focus.is_some() {
             b.text(
-                "Hacé clic en la búsqueda antes de escribir",
+                tr!("Hacé clic en la búsqueda antes de escribir"),
                 [256, 16, 440, 36],
                 15,
                 t.accent,
@@ -466,17 +473,17 @@ impl Overview {
         let ([y, tall], x, w) = (f.field, f.x, f.w);
         if s.home == Home::Switch {
             let area = [x + 2, y, w - 4, tall];
-            return b.text("Cambiar de ventana", area, 16, t.fg, true, false);
+            return b.text(tr!("Cambiar de ventana"), area, 16, t.fg, true, false);
         }
         b.rect(x, y, w, tall, t.inner.max(8).min(tall / 2) + 8, t.tile);
         b.glyph("\u{e721}", [x + 14, y, 36, tall], 18, t.accent);
         let placeholder = match (s.home, s.scope) {
-            (Home::Clips, _) => "Buscar en lo que copiaste…",
-            (Home::Launcher, _) => "Buscar aplicaciones, archivos, acciones…",
-            (_, Scope::All) => "Buscar ventanas, aplicaciones o acciones…",
-            (_, Scope::Apps) => "Buscar una aplicación…",
-            (_, Scope::Windows) => "Buscar por ventana o título…",
-            (_, Scope::Commands) => "Buscar una acción…",
+            (Home::Clips, _) => tr!("Buscar en lo que copiaste…"),
+            (Home::Launcher, _) => tr!("Buscar aplicaciones, archivos, acciones…"),
+            (_, Scope::All) => tr!("Buscar ventanas, aplicaciones o acciones…"),
+            (_, Scope::Apps) => tr!("Buscar una aplicación…"),
+            (_, Scope::Windows) => tr!("Buscar por ventana o título…"),
+            (_, Scope::Commands) => tr!("Buscar una acción…"),
         };
         let empty = s.query.is_empty();
         let signs = empty && s.home == Home::Launcher && w >= 560;
@@ -518,8 +525,11 @@ impl Overview {
                 &s.query[..1]
             };
             let name = match mode {
-                Mode::Files(true) => "dentro de archivos",
-                _ => PREFIXES.iter().find(|p| p.0 == sign).map_or("", |p| p.1),
+                Mode::Files(true) => tr!("dentro de archivos"),
+                _ => PREFIXES
+                    .iter()
+                    .find(|p| p.0 == sign)
+                    .map_or("", |p| tr!(p.1)),
             };
             let text = format!("{sign}  {name}");
             let wide = b.measure(&text, 14, true) + 32;
@@ -528,6 +538,7 @@ impl Overview {
             return;
         }
         for ((scope, label), width) in SCOPES.into_iter().zip([78, 112, 136, 105]) {
+            let label = tr!(label);
             let area = [left, y, width, 34];
             let on = scope == s.scope;
             let target = Target::Filter(scope);
@@ -548,8 +559,9 @@ impl Overview {
         }
         if s.grid() && s.rows.len() > 6 {
             b.text(
-                &format!(
+                &say!(
                     "Página {} de {}",
+                    "Page {} of {}",
                     s.offset / 6 + 1,
                     s.rows.len().div_ceil(6)
                 ),
@@ -611,9 +623,9 @@ impl Overview {
                 false,
             );
             let marker = if row.minimized {
-                "Minimizada"
+                tr!("Minimizada")
             } else if Some(row.action.clone()) == self.search.origin.map(Action::Focus) {
-                "Actual"
+                tr!("Actual")
             } else {
                 ""
             };
@@ -650,7 +662,7 @@ impl Overview {
         let (offset, mut y) = (s.offset, f.top);
         let mut count = s.page;
         if s.nothing {
-            let text = format!("Nada con «{}»", s.query.trim());
+            let text = say!("Nada con «{}»", "Nothing for “{}”", s.query.trim());
             let area = [f.x + 4, y, f.w - 8, 38];
             self.canvas.text(&text, area, 17, t.fg, true, false);
             y += 46;
@@ -696,8 +708,8 @@ impl Overview {
         // Al lado de la miniatura no entra el verbo: la fila elegida lo dice en el pie.
         let verb = match () {
             _ if w < 520 && !asked => "",
-            _ if disabled => "No disponible",
-            _ if asked => "¿Abrir igual?",
+            _ if disabled => tr!("No disponible"),
+            _ if asked => tr!("¿Abrir igual?"),
             _ => row.verb(),
         };
         let room = w - 75 - if verb.is_empty() { 0 } else { 130 };
@@ -803,11 +815,11 @@ impl Overview {
         }
         if self.board.tiles.is_empty() {
             let text = if self.loading {
-                "Leyendo aplicaciones…"
+                tr!("Leyendo aplicaciones…")
             } else if self.board.folder.is_some() {
-                "Esta carpeta está vacía"
+                tr!("Esta carpeta está vacía")
             } else {
-                "No encontré aplicaciones"
+                tr!("No encontré aplicaciones")
             };
             let area = [f.x, f.top + f.height() / 2 - 20, f.w, 40];
             self.canvas.text(text, area, 18, t.fg, true, true)
@@ -915,34 +927,39 @@ impl Overview {
         let s = &self.search;
         let (mode, text) = s.mode();
         let short = text.chars().filter(|c| c.is_alphanumeric()).count() < 2;
-        let none = format!("Nada con «{text}»");
-        let hint = |sign: &str| PREFIXES.iter().find(|p| p.0 == sign).map_or("", |p| p.2);
+        let none = say!("Nada con «{text}»", "Nothing for “{text}”");
+        let hint = |sign: &str| {
+            PREFIXES
+                .iter()
+                .find(|p| p.0 == sign)
+                .map_or("", |p| tr!(p.2))
+        };
         let (title, detail) = match mode {
-            Mode::Files(_) if s.files.slow() => ("Buscando archivos…", ""),
+            Mode::Files(_) if s.files.slow() => (tr!("Buscando archivos…"), ""),
             // Recién empieza: anunciarlo haría parpadear cada letra.
             Mode::Files(_) if s.files.waiting() => ("", ""),
-            Mode::Files(_) if text.is_empty() => ("Archivos", hint("/")),
-            Mode::Files(_) if short => ("Archivos", "Escribí al menos dos letras"),
+            Mode::Files(_) if text.is_empty() => (tr!("Archivos"), hint("/")),
+            Mode::Files(_) if short => (tr!("Archivos"), tr!("Escribí al menos dos letras")),
             Mode::Files(_) => (
                 none.as_str(),
-                "El índice de Windows cubre tus carpetas habituales. Podés sumar otras en su configuración.",
+                tr!("El índice de Windows cubre tus carpetas habituales. Podés sumar otras en su configuración."),
             ),
-            Mode::Calc => ("Calculadora", hint("=")),
-            Mode::Web => ("Buscar en la web", hint("?")),
-            Mode::Emoji if text.is_empty() => ("Emojis y símbolos", hint(":")),
+            Mode::Calc => (tr!("Calculadora"), hint("=")),
+            Mode::Web => (tr!("Buscar en la web"), hint("?")),
+            Mode::Emoji if text.is_empty() => (tr!("Emojis y símbolos"), hint(":")),
             Mode::Clips if text.is_empty() => (
-                "Todavía no copiaste ningún texto",
-                "Se guardan los últimos 50, solo en memoria. Se borran al salir y al bloquear.",
+                tr!("Todavía no copiaste ningún texto"),
+                tr!("Se guardan los últimos 50, solo en memoria. Se borran al salir y al bloquear."),
             ),
             _ if !crate::shell::seen() && (s.grid() || s.home == Home::Switch) => (
-                "VEIL no ve tus ventanas",
-                "Está apagado en Personalización → Privacidad.",
+                tr!("VEIL no ve tus ventanas"),
+                tr!("Está apagado en Personalización → Privacidad."),
             ),
-            _ if s.grid() || s.home == Home::Switch => ("No hay ventanas visibles", ""),
-            Mode::Windows if text.is_empty() => ("No hay ventanas visibles", ""),
+            _ if s.grid() || s.home == Home::Switch => (tr!("No hay ventanas visibles"), ""),
+            Mode::Windows if text.is_empty() => (tr!("No hay ventanas visibles"), ""),
             _ => (
                 none.as_str(),
-                "Probá otro término o cambiá de categoría con Tab.",
+                tr!("Probá otro término o cambiá de categoría con Tab."),
             ),
         };
         let y = f.top + f.height() / 2 - 44;
@@ -957,7 +974,7 @@ impl Overview {
         let area = [x + 4, y + 6, w - 8, 36];
         if !self.note.is_empty() || self.search.lost {
             let text = if self.search.lost {
-                "La selección ya no está disponible. Elegí otra con las flechas."
+                tr!("La selección ya no está disponible. Elegí otra con las flechas.")
             } else {
                 &self.note
             };
@@ -969,15 +986,15 @@ impl Overview {
         let s = &self.search;
         let does = match s.current() {
             None => "",
-            Some(Action::Copy(_) | Action::Paste(_)) => "Enter copia",
-            Some(Action::Focus(_)) => "Enter cambia a la ventana",
-            Some(Action::Web(_)) => "Enter busca",
-            Some(_) => "Enter abre",
+            Some(Action::Copy(_) | Action::Paste(_)) => tr!("Enter copia"),
+            Some(Action::Focus(_)) => tr!("Enter cambia a la ventana"),
+            Some(Action::Web(_)) => tr!("Enter busca"),
+            Some(_) => tr!("Enter abre"),
         };
         let more = match (s.home, does) {
-            (Home::Switch, _) => "Soltá Alt para cambiar   ·   Esc cancela".into(),
-            (_, "") => "Esc vuelve".into(),
-            (_, does) => format!("{does}   ·   → más opciones"),
+            (Home::Switch, _) => tr!("Soltá Alt para cambiar   ·   Esc cancela").into(),
+            (_, "") => tr!("Esc vuelve").into(),
+            (_, does) => say!("{does}   ·   → más opciones", "{does}   ·   → more options"),
         };
         let wide = b.measure(&more, 13, false) + 12;
         let area = [x + w - wide, y + 6, wide, 36];
@@ -985,10 +1002,10 @@ impl Overview {
         let slow = s.files.slow() && !s.rows.is_empty();
         if s.home != Home::Windows || !s.query.is_empty() || slow {
             let text = match s.home {
-                _ if slow => "Buscando archivos…",
-                Home::Clips if s.clips.paused() => "En pausa: no se guarda lo que copies",
+                _ if slow => tr!("Buscando archivos…"),
+                Home::Clips if s.clips.paused() => tr!("En pausa: no se guarda lo que copies"),
                 Home::Windows | Home::Launcher if s.mode().0 == Mode::All => {
-                    "Tab cambia la categoría"
+                    tr!("Tab cambia la categoría")
                 }
                 _ => "",
             };
@@ -997,6 +1014,7 @@ impl Overview {
         }
         let mut left = x;
         for (sign, name, _) in PREFIXES {
+            let name = tr!(name);
             let wide = b.measure(sign, 14, true) + b.measure(name, 13, false) + 10;
             let area = [left, y + 8, wide, 32];
             let target = Target::Prefix(sign);
@@ -1019,18 +1037,18 @@ impl Overview {
         b.text(&self.user, [x + 34, y, w - 330, h], 13, t.fg, false, false);
         let mut right = x + w;
         let entries = [
-            (Target::Power(3), "\u{e7e8}", "Apagar"),
-            (Target::Power(1), "\u{e708}", "Suspender"),
+            (Target::Power(3), "\u{e7e8}", tr!("Apagar")),
+            (Target::Power(1), "\u{e708}", tr!("Suspender")),
             (
                 Target::Run(Action::Page(Page::Settings)),
                 "\u{e713}",
-                "Ajustes",
+                tr!("Ajustes"),
             ),
         ];
         for (target, icon, name) in entries {
             let asked = self.confirm.as_ref().is_some_and(|c| c.0 == target);
             let text = if asked {
-                format!("¿{name}?")
+                say!("¿{name}?", "{name}?")
             } else {
                 name.into()
             };
@@ -1061,7 +1079,9 @@ impl Overview {
 }
 /// Pantalla y detalle de una fila.
 fn where_is(row: &Row) -> String {
-    let screen = row.monitor.map(|i| format!("Pantalla {i}   ·   "));
+    let screen = row
+        .monitor
+        .map(|i| say!("Pantalla {i}   ·   ", "Display {i}   ·   "));
     format!("{}{}", screen.unwrap_or_default(), row.detail)
 }
 #[cfg(test)]

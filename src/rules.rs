@@ -68,21 +68,21 @@ pub fn examples() -> Vec<Rule> {
     };
     vec![
         one(
-            "Noche tranquila",
+            tr!("Noche tranquila"),
             "hours",
             "22:00-07:00",
             "profile",
             "concentracion",
         ),
-        one("Poca batería", "battery", "20", "dock", ""),
+        one(tr!("Poca batería"), "battery", "20", "dock", ""),
         one(
-            "Segunda pantalla",
+            tr!("Segunda pantalla"),
             "screen",
             "2",
             "notice",
-            "Tenés dos pantallas. ¿Abrís un espacio?",
+            tr!("Tenés dos pantallas. ¿Abrís un espacio?"),
         ),
-        one("Me levanté", "idle", "10", "rest", ""),
+        one(tr!("Me levanté"), "idle", "10", "rest", ""),
     ]
 }
 pub fn valid(list: &[Rule]) -> bool {
@@ -322,11 +322,14 @@ impl Ui {
             }
             Do::Add => {
                 if c.rules.len() >= MOST {
-                    self.panel.status = format!("Se pueden guardar hasta {MOST}");
+                    self.panel.status = say!(
+                        "Se pueden guardar hasta {MOST}",
+                        "You can save up to {MOST}"
+                    );
                     return self.panel();
                 }
                 c.rules.push(Rule {
-                    name: format!("Regla {}", c.rules.len() + 1),
+                    name: say!("Regla {}", "Rule {}", c.rules.len() + 1),
                     when: "hours".into(),
                     value: "22:00-07:00".into(),
                     then: "profile".into(),
@@ -470,14 +473,14 @@ impl Ui {
             "profile" => {
                 next = profiles::apply(&c, &r.target);
                 let name = profiles::find(&r.target).map(|f| f.name);
-                name.map(|n| format!("perfil {n}"))
+                name.map(|n| say!("perfil {n}", "profile {n}"))
             }
             "theme" => {
                 let name = crate::themes::find(&r.target).map(|f| f.name);
                 next = name
                     .is_some()
                     .then(|| crate::panel::dressed(&c, &r.target, c.theme_shape));
-                name.map(|n| format!("tema {n}"))
+                name.map(|n| say!("tema {n}", "theme {n}"))
             }
             "scene" => {
                 let mut to = c.clone();
@@ -489,18 +492,18 @@ impl Ui {
                 let mut to = c.clone();
                 to.bar = false;
                 next = Some(to);
-                Some("barra oculta".into())
+                Some(tr!("barra oculta").into())
             }
             "dock" => {
                 dock = true;
-                Some("dock oculto".into())
+                Some(tr!("dock oculto").into())
             }
             "wallpaper" => {
                 wall = std::path::Path::new(&r.target).is_file();
                 if wall {
                     self.lend_wall(Some(r.target.clone()))
                 }
-                wall.then(|| "otro fondo".into())
+                wall.then(|| tr!("otro fondo").into())
             }
             "space" => {
                 let i = c.spaces.iter().position(|s| s.name == r.target);
@@ -522,7 +525,11 @@ impl Ui {
             _ => None,
         };
         let Some(what) = what else {
-            let text = format!("«{}» no encontró qué cambiar", r.name);
+            let text = say!(
+                "«{}» no encontró qué cambiar",
+                "“{}” found nothing to change",
+                r.name
+            );
             return self.tell("\u{e7ba}", &text, None);
         };
         let patches = next.as_ref().map(|to| diff(&c, to)).unwrap_or_default();
@@ -543,7 +550,11 @@ impl Ui {
                 self.apply(to)
             }
         }
-        self.tell("\u{e823}", &format!("«{}»: {what}", r.name), None);
+        self.tell(
+            "\u{e823}",
+            &say!("«{}»: {what}", "“{}”: {what}", r.name),
+            None,
+        );
         self.edge_again()
     }
     fn end_rule(&mut self, rule: usize) {
@@ -579,8 +590,8 @@ impl Ui {
 }
 /// Cómo se cuenta una regla en su fila.
 pub fn describe(r: &Rule) -> String {
-    let when = WHEN.iter().find(|w| w.0 == r.when).map_or("", |w| w.1);
-    let then = THEN.iter().find(|t| t.0 == r.then).map_or("", |t| t.1);
+    let when = WHEN.iter().find(|w| w.0 == r.when).map_or("", |w| tr!(w.1));
+    let then = THEN.iter().find(|t| t.0 == r.then).map_or("", |t| tr!(t.1));
     let value = match r.when.as_str() {
         "app" => shell::stem(&r.value),
         _ => r.value.clone(),

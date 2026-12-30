@@ -100,6 +100,9 @@ impl Ui {
     }
     /// Lo que terminaron los otros hilos. Devuelve si hay que rehacer la vista.
     pub fn sources_ready(&mut self) -> bool {
+        if self.dock_icons.settle() {
+            self.render()
+        }
         if self.cache.settle() {
             if self.in_view() {
                 self.draw_view()
@@ -303,7 +306,7 @@ impl Ui {
             SetFocus(self.view.hwnd);
         }
     }
-    /// Clic en la flor. Con la configuración rota lleva a donde se arregla.
+    /// Clic en el logo. Con la configuración rota lleva a donde se arregla.
     pub fn flower(&mut self) {
         if !self.invalid && self.compat.marked() {
             return self.action(Action::Settings(section::ADVANCED));
@@ -373,7 +376,8 @@ impl Ui {
         let target = Target::Run(action.clone());
         if search::asks(&action) && !self.view.confirmed(&target) {
             self.view.note =
-                "Es un programa que estaba entre tus archivos. Enter otra vez para abrirlo.".into();
+                tr!("Es un programa que estaba entre tus archivos. Enter otra vez para abrirlo.")
+                    .into();
             return self.draw_view();
         }
         self.remember(&action);
@@ -487,7 +491,7 @@ impl Ui {
                     board.folder = Some(i)
                 }
                 board.naming = Some(g.name.clone());
-                self.view.note = "Escribí el nombre de la carpeta y pulsá Enter".into();
+                self.view.note = tr!("Escribí el nombre de la carpeta y pulsá Enter").into();
                 self.refill(false)
             }
             Action::LeaveFolder(i, path) => {
@@ -508,9 +512,9 @@ impl Ui {
                 self.view.search.usage = Usage::default();
                 let gone = std::fs::remove_file(uses()).is_ok() || !uses().exists();
                 self.panel.status = if gone {
-                    "Historial borrado"
+                    tr!("Historial borrado")
                 } else {
-                    "No se pudo borrar el historial"
+                    tr!("No se pudo borrar el historial")
                 }
                 .into();
                 self.panel()
@@ -523,7 +527,8 @@ impl Ui {
         if recovery::copy(self.view.hwnd, text) {
             self.dismiss(true)
         } else {
-            self.view.note = "Otra aplicación está usando el portapapeles. Probá otra vez.".into();
+            self.view.note =
+                tr!("Otra aplicación está usando el portapapeles. Probá otra vez.").into();
             self.draw_view()
         }
     }
@@ -612,7 +617,8 @@ impl Ui {
                         self.action(Action::Unfold(i))
                     } else {
                         self.view.note =
-                            "Supr otra vez deshace la carpeta. Las aplicaciones quedan.".into();
+                            tr!("Supr otra vez deshace la carpeta. Las aplicaciones quedan.")
+                                .into();
                         self.draw_view()
                     }
                 }
@@ -708,9 +714,9 @@ impl Ui {
             0
         };
         self.view.note = if over_dock {
-            "Soltala para fijarla en el dock"
+            tr!("Soltala para fijarla en el dock")
         } else {
-            "Soltala sobre otra para juntarlas, o sobre el dock para fijarla"
+            tr!("Soltala sobre otra para juntarlas, o sobre el dock para fijarla")
         }
         .into();
         if push != 0 && !over_dock {
@@ -1056,7 +1062,7 @@ impl Ui {
         let saved = self.c.clone();
         self.show_page(Page::Overview);
         for (i, row) in self.view.search.rows.iter_mut().enumerate() {
-            row.title = format!("Ventana {}", i + 1)
+            row.title = say!("Ventana {}", "Window {}", i + 1)
         }
         self.shoot("overview");
         let first = self.view.search.rows.iter().take(6);
@@ -1096,7 +1102,7 @@ impl Ui {
             self.view.search.usage.record(path, "", ambient::unix())
         }
         self.c.launcher.groups = vec![launcher::Group {
-            name: "Trabajo".into(),
+            name: tr!("Trabajo").into(),
             apps: paths.iter().step_by(7).take(5).cloned().collect(),
         }];
         for style in ["card", "full", "list"] {
@@ -1122,7 +1128,7 @@ impl Ui {
         self.shoot("view-lanzador-letra");
         self.view.board.open();
         self.view.board.folder = Some(0);
-        self.view.board.naming = Some("Trabajo".into());
+        self.view.board.naming = Some(tr!("Trabajo").into());
         self.view.fill(&self.c, &self.apps, false);
         self.shoot("view-carpeta");
         self.c = saved;
@@ -1135,12 +1141,12 @@ impl Ui {
             ("archivos", "/"),
             ("ventanas", "@"),
             ("emojis", ":fuego"),
-            ("web", "?receta de pan"),
+            ("web", tr!("?receta de pan")),
         ] {
             self.view.search.write(text, &self.apps);
             for (i, row) in self.view.search.rows.iter_mut().enumerate() {
                 if matches!(row.action, Action::Focus(_)) {
-                    row.title = format!("Ventana {}", i + 1);
+                    row.title = say!("Ventana {}", "Window {}", i + 1);
                     row.marks.clear()
                 }
             }
@@ -1152,9 +1158,9 @@ impl Ui {
             fixed,
         };
         self.view.search.clips.list = vec![
-            example(3, "Una línea de ejemplo", false),
-            example(2, "Dos líneas:\n    la segunda con sangría", false),
-            example(1, "Texto fijado", true),
+            example(3, tr!("Una línea de ejemplo"), false),
+            example(2, tr!("Dos líneas:\n    la segunda con sangría"), false),
+            example(1, tr!("Texto fijado"), true),
         ];
         self.view.search.finder.clipboard = true;
         self.show_page(Page::Clips);
@@ -1166,7 +1172,7 @@ impl Ui {
             .open(Home::Switch, None, &self.apps, Scope::Windows);
         self.place_view();
         for (i, row) in self.view.search.rows.iter_mut().enumerate() {
-            row.title = format!("Ventana {}", i + 1)
+            row.title = say!("Ventana {}", "Window {}", i + 1)
         }
         self.shoot("view-cambiador");
         self.view.close()

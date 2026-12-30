@@ -178,6 +178,9 @@ impl Audio {
         Self { orders, latest }
     }
     pub fn send(&self, order: Order) {
+        if crate::paths::tame() && order != Order::End {
+            return;
+        }
         let _ = self.orders.send(order);
     }
     pub fn now(&self) -> Option<Sound> {

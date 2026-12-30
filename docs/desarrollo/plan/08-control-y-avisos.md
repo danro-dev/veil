@@ -8,6 +8,8 @@ Los mosaicos de Controles parecen interruptores y solo abren la configuración d
 
 **Archivo:** `src/panel/controls.rs` y nuevo `src/quick.rs`.
 
+> **Cambió en la 1.1.** Modo avión, luz nocturna, salida de audio y conectar Bluetooth se resuelven dentro de VEIL, a pedido de quien lo usa. Los motivos y los cuidados están en la [decisión 016](../ARCHITECTURE.md#decisión-016--resolverlo-adentro).
+
 | Control | Vía | Estado |
 |---|---|---|
 | Volumen general | Core Audio, en `system.rs` | Funciona; pasar de botones a deslizador |

@@ -13,7 +13,7 @@ macro_rules! knobs {
         impl Knob {
             pub fn label(self) -> &'static str {
                 match self {
-                    $($name => $label,)*
+                    $($name => tr!($label),)*
                 }
             }
             /// Clave en config.toml. Con punto, dentro de una tabla.
@@ -147,11 +147,11 @@ impl Knob {
         let v = self.get(c);
         match self {
             Zoom => format!("{v:.1}×"),
-            _ if self.percent() => format!("{:.0} %", v * 100.),
-            MenuRadius if v < 0. => "Tema".into(),
-            RestIdle if v == 0. => "Nunca".into(),
+            _ if self.percent() => crate::lang::percent((v * 100.).round() as i32),
+            MenuRadius if v < 0. => tr!("Tema").into(),
+            RestIdle if v == 0. => tr!("Nunca").into(),
             DockPad if c.dock_pad == AUTO_PAD => "Auto".into(),
-            Spread | Border => format!("{v:.1}").replace(".0", "").replace('.', ","),
+            Spread | Border => crate::lang::decimal(format!("{v:.1}").replace(".0", "")),
             _ => format!("{}", v as i32),
         }
     }

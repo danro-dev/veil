@@ -147,13 +147,13 @@ impl Panel {
     fn blocked(&self) -> Option<String> {
         if !self.back.browser {
             return Some(
-                "Las escenas necesitan WebView2, el navegador de Windows, y en este equipo no está. VEIL no lo descarga: se consigue en la página de Microsoft."
+                tr!("Las escenas necesitan WebView2, el navegador de Windows, y en este equipo no está. VEIL no lo descarga: se consigue en la página de Microsoft.")
                     .into(),
             );
         }
         let other = self.back.now.other.as_ref()?;
-        Some(format!(
-            "«{other}» ya dibuja el escritorio. VEIL no compite con otro programa: cerralo para ver acá una imagen o una escena."
+        Some(say!(
+            "«{other}» ya dibuja el escritorio. VEIL no compite con otro programa: cerralo para ver acá una imagen o una escena.", "“{other}” is already drawing the desktop. VEIL doesn’t fight another program: close it to see an image or a scene here."
         ))
     }
     fn image_rows(&self, c: &Config) -> Vec<Row> {
@@ -162,36 +162,42 @@ impl Panel {
             rows.push(Row::note(&why, 2))
         }
         rows.push(Row::new(
-            "Agregar",
+            tr!("Agregar"),
             "",
             Kind::Pair(
-                "Una carpeta…".into(),
+                tr!("Una carpeta…").into(),
                 Action::Wall(Wall::AddFolder),
-                "Imágenes…".into(),
+                tr!("Imágenes…").into(),
                 Action::Wall(Wall::AddImages),
             ),
         ));
-        rows.extend(
-            c.wallpapers.folders.iter().enumerate().map(|(i, f)| {
-                Row::button(&file_name(f), "Quitar", Action::Wall(Wall::DropFolder(i)))
-            }),
-        );
+        rows.extend(c.wallpapers.folders.iter().enumerate().map(|(i, f)| {
+            Row::button(
+                &file_name(f),
+                tr!("Quitar"),
+                Action::Wall(Wall::DropFolder(i)),
+            )
+        }));
         if !c.wallpapers.files.is_empty() {
             let n = c.wallpapers.files.len();
-            let label = format!("{n} agregada{} a mano", if n == 1 { "" } else { "s" });
+            let label = say!(
+                "{n} agregada{} a mano",
+                "{n} image{} added by hand",
+                if n == 1 { "" } else { "s" }
+            );
             rows.push(Row::button(
                 &label,
-                "Quitar",
+                tr!("Quitar"),
                 Action::Wall(Wall::DropImages),
             ))
         }
         let lib = self.back.library.as_ref();
         let n = lib.map_or(0, |l| l.files.len());
         if lib.is_some_and(Library::looking) {
-            rows.push(Row::note("Buscando imágenes…", 1))
+            rows.push(Row::note(tr!("Buscando imágenes…"), 1))
         } else if n == 0 {
             rows.push(Row::note(
-                "No hay imágenes. Agregá una carpeta: VEIL solo las lee.",
+                tr!("No hay imágenes. Agregá una carpeta: VEIL solo las lee."),
                 1,
             ))
         }
@@ -205,36 +211,36 @@ impl Panel {
         let screens = &b.now.state.screens;
         if screens.len() > 1 {
             let mut items = vec![(
-                "Todas".to_owned(),
+                tr!("Todas").to_owned(),
                 Action::Wall(Wall::Screen(None)),
                 b.screen.is_none(),
             )];
             items.extend((0..screens.len()).map(|i| {
                 (
-                    format!("Pantalla {}", i + 1),
+                    say!("Pantalla {}", "Display {}", i + 1),
                     Action::Wall(Wall::Screen(Some(i))),
                     b.screen == Some(i),
                 )
             }));
-            rows.push(Row::new("Dónde", "", Kind::Names(items)))
+            rows.push(Row::new(tr!("Dónde"), "", Kind::Names(items)))
         }
         let fits = wallpaper::FITS
             .iter()
             .enumerate()
             .map(|(i, name)| {
                 let i = i as i32;
-                ((*name).to_owned(), Action::Wall(Wall::Fit(i)), b.fit == i)
+                (tr!(name).to_owned(), Action::Wall(Wall::Fit(i)), b.fit == i)
             })
             .collect();
-        rows.push(Row::new("Ajuste", "", Kind::Names(fits)));
+        rows.push(Row::new(tr!("Ajuste"), "", Kind::Names(fits)));
         rows.push(Row::knob(Knob::WallBlur));
         rows.push(Row::knob(Knob::WallDim));
         rows.push(
             Row::toggle(Toggle::WallColors, c)
-                .unless(crate::Theme::contrast(), "Windows usa contraste alto"),
+                .unless(crate::Theme::contrast(), tr!("Windows usa contraste alto")),
         );
         rows.push(Row::note(
-            "Con retoques se usa una copia. Tu imagen no se modifica.",
+            tr!("Con retoques se usa una copia. Tu imagen no se modifica."),
             1,
         ));
         rows
@@ -243,40 +249,48 @@ impl Panel {
         let w = &c.wallpapers;
         let on = self.back.now.state.slides.is_some();
         let folder = if w.slides.is_empty() {
-            "Elegir…".to_owned()
+            tr!("Elegir…").to_owned()
         } else {
             file_name(&w.slides)
         };
         let mut rows = vec![
-            Row::title("Presentación"),
-            Row::button("Carpeta", &folder, Action::Wall(Wall::SlidesFolder)),
+            Row::title(tr!("Presentación")),
+            Row::button(tr!("Carpeta"), &folder, Action::Wall(Wall::SlidesFolder)),
             Row::knob(Knob::WallMinutes),
             Row::toggle(Toggle::Shuffle, c),
         ];
-        let start = if on { "Aplicar cambios" } else { "Empezar" };
+        let start = if on {
+            tr!("Aplicar cambios")
+        } else {
+            tr!("Empezar")
+        };
         let go = Row::new(
-            if on { "En marcha" } else { "Detenida" },
+            if on {
+                tr!("En marcha")
+            } else {
+                tr!("Detenida")
+            },
             "",
             if on {
                 Kind::Pair(
                     start.into(),
                     Action::Wall(Wall::Slides),
-                    "Parar".into(),
+                    tr!("Parar").into(),
                     Action::Wall(Wall::Freeze),
                 )
             } else {
                 Kind::Button(start.into(), Action::Wall(Wall::Slides))
             },
         );
-        rows.push(go.unless(w.slides.is_empty() && !on, "Elegí una carpeta"));
+        rows.push(go.unless(w.slides.is_empty() && !on, tr!("Elegí una carpeta")));
         rows.push(Row::note(
-            "La mantiene Windows: sigue aunque cierres VEIL.",
+            tr!("La mantiene Windows: sigue aunque cierres VEIL."),
             1,
         ));
-        rows.push(Row::title("Según la hora"));
+        rows.push(Row::title(tr!("Según la hora")));
         rows.push(
             Row::toggle(Toggle::Schedule, c)
-                .unless(w.times.is_empty() && !w.schedule, "Agregá un momento"),
+                .unless(w.times.is_empty() && !w.schedule, tr!("Agregá un momento")),
         );
         rows.extend(
             w.times
@@ -286,13 +300,13 @@ impl Panel {
         );
         if w.times.len() < library::MOMENTS {
             rows.push(Row::button(
-                "Otro momento",
-                "Elegir imagen…",
+                tr!("Otro momento"),
+                tr!("Elegir imagen…"),
                 Action::Wall(Wall::AddMoment),
             ))
         }
         rows.push(Row::note(
-            "Hasta cuatro. Esto lo hace VEIL: cerrado, queda la última imagen.",
+            tr!("Hasta cuatro. Esto lo hace VEIL: cerrado, queda la última imagen."),
             1,
         ));
         rows
@@ -302,19 +316,19 @@ impl Panel {
             return vec![];
         };
         let answer = Kind::Pair(
-            "Sí, dejarla".into(),
+            tr!("Sí, dejarla").into(),
             Action::Wall(Wall::Keep),
-            "No".into(),
+            tr!("No").into(),
             Action::Wall(Wall::Reject),
         );
         let label = if left > 0 {
-            format!("¿Se ve bien? · {left} s")
+            say!("¿Se ve bien? · {left} s", "Does it look right? · {left} s")
         } else {
-            "¿Se vio bien?".into()
+            tr!("¿Se vio bien?").into()
         };
         vec![
             Row::note(
-                "La escena está detrás de los iconos. Fijate que se vean, que se puedan mover y que respondan. Si no contestás, se quita sola.",
+                tr!("La escena está detrás de los iconos. Fijate que se vean, que se puedan mover y que respondan. Si no contestás, se quita sola."),
                 2,
             ),
             Row::new(&label, "", answer),
@@ -328,7 +342,7 @@ impl Panel {
             if !b.browser {
                 rows.push(Row::button(
                     "WebView2",
-                    "Abrir la página de Microsoft",
+                    tr!("Abrir la página de Microsoft"),
                     Action::Wall(Wall::Browser),
                 ))
             }
@@ -343,12 +357,12 @@ impl Panel {
                 "",
                 match known {
                     Some(i) => Kind::Pair(
-                        "Apagar".into(),
+                        crate::lang::pick("Apagar", "Turn off").into(),
                         off,
-                        "Opciones".into(),
+                        tr!("Opciones").into(),
                         Action::Wall(Wall::Scene(i)),
                     ),
-                    None => Kind::Button("Apagar".into(), off),
+                    None => Kind::Button(crate::lang::pick("Apagar", "Turn off").into(), off),
                 },
             ));
             let used = b.used.get(&c.scenes.active).map(stage::describe);
@@ -360,28 +374,28 @@ impl Panel {
         }
         rows.push(Row::new("", "", Kind::Scenes));
         rows.push(Row::new(
-            "Tus escenas",
+            tr!("Tus escenas"),
             "",
             Kind::Pair(
-                "Traer una carpeta…".into(),
+                tr!("Traer una carpeta…").into(),
                 Action::Wall(Wall::Import),
-                "Crear una".into(),
+                tr!("Crear una").into(),
                 Action::Wall(Wall::Create),
             ),
         ));
-        rows.push(Row::title("Cómo se muestran"));
+        rows.push(Row::title(tr!("Cómo se muestran")));
         let place = |v| c.scenes.place == v;
         rows.push(Row::new(
-            "Lugar",
+            tr!("Lugar"),
             "scenes.place",
             Kind::Choice(vec![
                 (
-                    "Tras los iconos",
+                    tr!("Tras los iconos"),
                     Action::Wall(Wall::Place("icons")),
                     place("icons") || place("ask"),
                 ),
                 (
-                    "Escritorio limpio",
+                    tr!("Escritorio limpio"),
                     Action::Wall(Wall::Place("bottom")),
                     place("bottom"),
                 ),
@@ -389,17 +403,17 @@ impl Panel {
         ));
         if place("bottom") {
             rows.push(Row::note(
-                "La escena tapa los iconos del escritorio mientras está encendida.",
+                tr!("La escena tapa los iconos del escritorio mientras está encendida."),
                 1,
             ))
         }
         let power = [
-            ("Pausar", "pause"),
-            ("15 cuadros", "slow"),
-            ("Seguir", "run"),
+            (tr!("Pausar"), "pause"),
+            (tr!("15 cuadros"), "slow"),
+            (crate::lang::pick("Seguir", "Keep running"), "run"),
         ];
         rows.push(Row::new(
-            "Con batería",
+            tr!("Con batería"),
             "scenes.battery",
             Kind::Choice(
                 power
@@ -416,7 +430,7 @@ impl Panel {
         rows.push(Row::toggle(Toggle::SceneClicks, c));
         rows.push(Row::toggle(Toggle::Spectrum, c));
         rows.push(Row::note(
-            "Los clics también los reciben los iconos. Para el ritmo se mide el sonido que sale por los parlantes en 32 barras y se descarta: no se guarda ni sale del equipo.",
+            tr!("Los clics también los reciben los iconos. Para el ritmo se mide el sonido que sale por los parlantes en 32 barras y se descarta: no se guarda ni sale del equipo."),
             2,
         ));
         rows
@@ -430,29 +444,29 @@ impl Panel {
         rows.push(Row::new("", "", Kind::Poster));
         let window = Action::Wall(Wall::Window);
         rows.push(Row::button(
-            "Mirarla sin tocar el escritorio",
-            "En una ventana",
+            tr!("Mirarla sin tocar el escritorio"),
+            tr!("En una ventana"),
             window,
         ));
         if !stage::factory(&s.id) {
             rows.push(Row::new(
-                "Tu escena",
+                tr!("Tu escena"),
                 "",
                 Kind::Pair(
-                    "Editar".into(),
+                    tr!("Editar").into(),
                     Action::Wall(Wall::Edit),
-                    "Borrar".into(),
+                    tr!("Borrar").into(),
                     Action::Wall(Wall::Delete),
                 ),
             ));
             rows.push(Row::button(
-                "Para compartirla, pasá su carpeta",
-                "Abrir carpeta",
+                tr!("Para compartirla, pasá su carpeta"),
+                tr!("Abrir carpeta"),
                 Action::Wall(Wall::Reveal),
             ))
         }
         if !s.options.is_empty() {
-            rows.push(Row::title("Opciones"))
+            rows.push(Row::title(tr!("Opciones")))
         }
         rows.extend(s.options.iter().enumerate().map(|(i, o)| {
             let now = c.scenes.value(&s.id, o);
@@ -479,10 +493,10 @@ impl Panel {
                 "image" | "video" => {
                     let pick = Action::Wall(Wall::File(o.id.clone()));
                     if text.is_empty() {
-                        Kind::Button("Elegir…".into(), pick)
+                        Kind::Button(tr!("Elegir…").into(), pick)
                     } else {
                         let none = set(Value::String(String::new()));
-                        Kind::Pair(file_name(&text), pick, "Quitar".into(), none)
+                        Kind::Pair(file_name(&text), pick, tr!("Quitar").into(), none)
                     }
                 }
                 kind => Kind::Input(Field::Option {
@@ -609,15 +623,21 @@ impl Painter<'_> {
                     // Ya se intentó y Windows no la pudo abrir.
                     None if lib.shots.contains_key(path) => {
                         let area = [x, top, CARD[0], CARD[1]];
-                        self.b
-                            .text("No se puede abrir", area, 12, self.t.muted, false, true)
+                        self.b.text(
+                            tr!("No se puede abrir"),
+                            area,
+                            12,
+                            self.t.muted,
+                            false,
+                            true,
+                        )
                     }
                     None => {}
                 }
             }
             self.push(
                 area,
-                &format!("Imagen {}", stem(path)),
+                &say!("Imagen {}", "Image {}", stem(path)),
                 Action::Wall(Wall::Open(i)),
             );
         }
@@ -637,7 +657,7 @@ impl Painter<'_> {
         self.fresh();
         for i in 0..self.p.back.scenes.len() {
             let k = self.p.back.scenes[i].clone();
-            let key = format!("escena {}", k.scene.id);
+            let key = say!("escena {}", "scene {}", k.scene.id);
             let row = y + 4 + i as i32 / 3 * STEP[1];
             if self.shown(row, STEP[1]) && !self.p.back.cards.contains_key(&key) {
                 let file = k.dir.join(scene::PICTURE);
@@ -648,7 +668,12 @@ impl Painter<'_> {
             }
             let on = c.scenes.active == k.scene.id;
             let (area, _) = self.card(i, y, &key, &k.scene.name, on);
-            let name = format!("Escena {}. Recibe {}", k.scene.name, permissions(&k.scene));
+            let name = say!(
+                "Escena {}. Recibe {}",
+                "Scene {}. Receives {}",
+                k.scene.name,
+                permissions(&k.scene)
+            );
             self.push(area, &name, Action::Wall(Wall::Scene(i)));
             self.option(true, on)
         }
@@ -692,11 +717,14 @@ impl Painter<'_> {
         }
         let gray = shot.as_ref().is_some_and(|s| s.colors.is_empty());
         let note = match (w.colors, gray) {
-            (true, true) => "Es casi gris: VEIL conserva su acento.",
-            (true, false) => "VEIL ya muestra sus colores.",
-            _ => "VEIL conserva sus colores.",
+            (true, true) => tr!("Es casi gris: VEIL conserva su acento."),
+            (true, false) => tr!("VEIL ya muestra sus colores."),
+            _ => tr!("VEIL conserva sus colores."),
         };
-        let note = format!("{note} El fondo del escritorio no cambia hasta que apliques.");
+        let note = say!(
+            "{note} El fondo del escritorio no cambia hasta que apliques.",
+            "{note} The desktop wallpaper doesn’t change until you apply it."
+        );
         self.beside(y, &[(file_name(&path), true), (note, false)]);
         if let Some(s) = shot {
             let x = TEXT + SHOT[0] + 16;
@@ -712,7 +740,7 @@ impl Painter<'_> {
         if !self.shown(y, SHOT_HEIGHT) {
             return;
         }
-        let key = format!("grande {}", k.scene.id);
+        let key = say!("grande {}", "large {}", k.scene.id);
         if !self.p.back.cards.contains_key(&key) {
             let file = k.dir.join(scene::PICTURE);
             let card = self.picture(SHOT, |c| {
@@ -725,13 +753,13 @@ impl Painter<'_> {
         }
         let s = &k.scene;
         let author = match (s.author.as_str(), s.version.as_str()) {
-            ("", v) => format!("Versión {v}"),
-            (a, "") => format!("De {a}"),
-            (a, v) => format!("De {a} · {v}"),
+            ("", v) => say!("Versión {v}", "Version {v}"),
+            (a, "") => say!("De {a}", "By {a}"),
+            (a, v) => say!("De {a} · {v}", "By {a} · {v}"),
         };
         let used = self.p.back.used.get(&s.id);
         let used = used.map_or(
-            "Consumo: se mide mientras está encendida".into(),
+            tr!("Consumo: se mide mientras está encendida").into(),
             stage::describe,
         );
         self.beside(
@@ -739,10 +767,21 @@ impl Painter<'_> {
             &[
                 (author, true),
                 (
-                    format!("Recibe: {}. Nunca el teclado ni la red.", permissions(s)),
+                    say!(
+                        "Recibe: {}. Nunca el teclado ni la red.",
+                        "Receives: {}. Never the keyboard or the network.",
+                        permissions(s)
+                    ),
                     false,
                 ),
-                (format!("Hasta {} cuadros por segundo", s.fps), false),
+                (
+                    say!(
+                        "Hasta {} cuadros por segundo",
+                        "Up to {} frames per second",
+                        s.fps
+                    ),
+                    false,
+                ),
                 (used, false),
             ],
         )
@@ -780,14 +819,14 @@ impl Painter<'_> {
         let area = [CONTROL + 76, y + 1, EDGE - CONTROL - 76 - 44, h - 2];
         self.button(
             area,
-            "Cambiar imagen…",
+            tr!("Cambiar imagen…"),
             Action::Wall(Wall::MomentFile(i)),
             false,
         );
         self.icon(
             [EDGE - 38, y + 1, 38, h - 2],
             "\u{e74d}",
-            "Quitar este momento",
+            tr!("Quitar este momento"),
             Action::Wall(Wall::DropMoment(i)),
             false,
         )
@@ -797,6 +836,7 @@ impl Painter<'_> {
         let unit = c.unit();
         let tall = self.p.tall;
         for (i, (name, icon)) in TABS.into_iter().enumerate() {
+            let name = tr!(name);
             let [x, y, w, h] = [12, TOP + i as i32 * (unit + 4), 184, unit + 2];
             let on = self.p.back.tab == i;
             if on {
@@ -816,15 +856,15 @@ impl Painter<'_> {
         }
         let state = &self.p.back.now.state;
         let now = match (&state.slides, state.screens.first()) {
-            (Some(_), _) => "una presentación".to_owned(),
-            (_, Some(s)) if s.file.is_empty() => "un color liso".into(),
+            (Some(_), _) => tr!("una presentación").to_owned(),
+            (_, Some(s)) if s.file.is_empty() => tr!("un color liso").into(),
             (_, Some(s)) => stem(&s.file),
             _ => String::new(),
         };
         if !now.is_empty() {
             let y = TOP + 3 * (unit + 4) + 14;
             b.text(
-                "En Windows ahora",
+                tr!("En Windows ahora"),
                 [18, y, 178, 20],
                 12,
                 t.muted,
@@ -835,7 +875,7 @@ impl Painter<'_> {
         }
         self.button(
             [12, tall - 46, 184, 34],
-            "Volver al que tenía",
+            tr!("Volver al que tenía"),
             Action::Wall(Wall::Restore),
             false,
         );
@@ -854,11 +894,14 @@ impl Painter<'_> {
         self.rows_list(self.p.back_rows(c), top, unit, c);
         // Lo principal queda siempre a la vista, sin desplazar.
         let main = match (self.p.back.tab, self.p.back.known()) {
-            (0, _) if title.is_some() => Some(("Aplicar", Action::Wall(Wall::Apply))),
+            (0, _) if title.is_some() => Some((tr!("Aplicar"), Action::Wall(Wall::Apply))),
             (1, Some(k)) if self.p.back.trial.is_none() => Some(if c.scenes.active == k.scene.id {
-                ("Apagar", Action::Wall(Wall::Off))
+                (
+                    crate::lang::pick("Apagar", "Turn off"),
+                    Action::Wall(Wall::Off),
+                )
             } else {
-                ("Encender", Action::Wall(Wall::On(k.scene.id.clone())))
+                (tr!("Encender"), Action::Wall(Wall::On(k.scene.id.clone())))
             }),
             _ => None,
         };

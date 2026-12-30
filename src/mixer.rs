@@ -237,6 +237,9 @@ impl Watch {
         }
     }
     pub fn send(&self, key: &str, change: Change) {
+        if crate::paths::tame() {
+            return;
+        }
         let _ = self.orders.send((key.into(), change));
     }
     pub fn rows(&self) -> Vec<Row> {

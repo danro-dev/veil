@@ -181,8 +181,8 @@ impl Ui {
         self.wiped = None;
         self.panel.wipe = Wipe::No;
         self.panel.status = match left.len() {
-            0 => "Datos borrados".into(),
-            n => format!("Datos borrados, salvo {n} en uso: se van al cerrar la escena o el fondo"),
+            0 => tr!("Datos borrados").into(),
+            n => say!("Datos borrados, salvo {n} en uso: se van al cerrar la escena o el fondo", "Data deleted, except {n} in use: they go when you close the scene or the wallpaper"),
         };
         self.desk_sync();
         if self.sampler.is_some() {

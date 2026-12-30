@@ -1,4 +1,4 @@
-use crate::shell;
+use crate::{paths, shell};
 use windows::{
     core::Result,
     Networking::Connectivity::{NetworkConnectivityLevel as Level, NetworkInformation},
@@ -40,6 +40,25 @@ pub enum Command {
     /// El historial del portapapeles de Windows.
     Clipboard,
 }
+/// Espera a que se suelte la tecla que impide mandar un atajo.
+pub const HELD: usize = 28;
+/// Una tecla que cambiaría el atajo que se va a mandar, con su nombre.
+pub fn held() -> Option<&'static str> {
+    #[cfg(debug_assertions)]
+    if let Some(key) = crate::check::held() {
+        return key;
+    }
+    [
+        (VK_LWIN, "Windows"),
+        (VK_RWIN, "Windows"),
+        (VK_CONTROL, "Ctrl"),
+        (VK_MENU, "Alt"),
+        (VK_SHIFT, tr!("Mayús")),
+    ]
+    .into_iter()
+    .find(|(key, _)| unsafe { GetAsyncKeyState(*key as i32) } < 0)
+    .map(|v| v.1)
+}
 impl Command {
     fn keys(self) -> Vec<u16> {
         use Command::*;
@@ -78,13 +97,10 @@ impl Command {
         let keys = self.keys();
         let mut events = vec![];
         // No liberar teclas que el usuario estaba manteniendo pulsadas.
+        if held().is_some() || paths::tame() {
+            return false;
+        }
         unsafe {
-            if [VK_LWIN, VK_RWIN, VK_CONTROL, VK_MENU, VK_SHIFT]
-                .iter()
-                .any(|key| GetAsyncKeyState(*key as i32) < 0)
-            {
-                return false;
-            }
             for (key, up) in keys
                 .iter()
                 .map(|v| (v, false))
@@ -144,7 +160,7 @@ fn network() -> (&'static str, String) {
         Ok(Level::LocalAccess) => "Red local",
         Ok(Level::ConstrainedInternetAccess) => "Limitada",
         Ok(_) => "Sin red",
-        Err(_) => "Red",
+        Err(_) => tr!("Red"),
     };
     (state, name.unwrap_or_default())
 }
@@ -195,7 +211,7 @@ impl Status {
         let (net, network) = network();
         let mut p = SYSTEM_POWER_STATUS::default();
         let power = if unsafe { GetSystemPowerStatus(&mut p) } == 0 {
-            "Energía".into()
+            tr!("Energía").into()
         } else if p.BatteryLifePercent > 100 || p.BatteryFlag & 128 != 0 {
             "CA".into()
         } else {
@@ -401,6 +417,9 @@ fn system_shortcuts() {
 }
 
 pub fn power(n: usize) {
+    if paths::tame() {
+        return;
+    }
     use windows_sys::Win32::System::Shutdown::LockWorkStation;
     match n {
         0 => unsafe {

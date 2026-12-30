@@ -87,8 +87,8 @@ pub fn parse(path: &str) -> Option<Extra> {
 pub fn entry(path: &str) -> Option<Entry> {
     let name = match parse(path)? {
         Extra::Folder(p) => name_of(&p),
-        Extra::Bin => "Papelera".into(),
-        Extra::Gap => "Separador".into(),
+        Extra::Bin => tr!("Papelera").into(),
+        Extra::Gap => tr!("Separador").into(),
         Extra::Act(id) => catalog::find(id)?.title.into(),
     };
     Some(Entry {
@@ -101,7 +101,7 @@ pub fn entry(path: &str) -> Option<Entry> {
 }
 fn name_of(p: &Path) -> String {
     if p == downloads() {
-        return "Descargas".into();
+        return tr!("Descargas").into();
     }
     let name = p.file_name().unwrap_or(p.as_os_str());
     name.to_string_lossy().into_owned()
@@ -155,7 +155,7 @@ pub struct File {
 fn read(path: &Path) -> Result<Vec<File>, String> {
     const HIDDEN: u32 = 2;
     const SYSTEM: u32 = 4;
-    let list = std::fs::read_dir(path).map_err(|_| "No se pudo abrir la carpeta")?;
+    let list = std::fs::read_dir(path).map_err(|_| tr!("No se pudo abrir la carpeta"))?;
     let mut out: Vec<_> = list
         .flatten()
         .filter_map(|f| {
@@ -289,9 +289,9 @@ pub const NEW: [(&str, &str, Do); 5] = [
 /// «1 elemento» o «12 elementos · 340 MB».
 pub fn describe(t: Trash) -> String {
     let n = match t.items {
-        0 => return "Vacía".into(),
-        1 => "1 elemento".into(),
-        n => format!("{n} elementos"),
+        0 => return tr!("Vacía").into(),
+        1 => tr!("1 elemento").into(),
+        n => say!("{n} elementos", "{n} items"),
     };
     format!("{n} · {}", size(t.bytes))
 }
@@ -311,7 +311,7 @@ impl Ui {
         let mut c = self.c.clone();
         c.hidden.retain(|p| *p != path);
         if c.pinned.contains(&path) {
-            self.panel.status = "Eso ya está en el dock".into();
+            self.panel.status = tr!("Eso ya está en el dock").into();
             if self.opened() {
                 self.panel()
             }
@@ -415,7 +415,7 @@ impl Ui {
         if paths::isolated() {
             return self.tell(
                 "\u{e74d}",
-                "En modo de prueba no se vacía la Papelera",
+                tr!("En modo de prueba no se vacía la Papelera"),
                 None,
             );
         }
@@ -450,7 +450,11 @@ impl Ui {
                 self.dock_icons.forget(BIN_ITEM)
             }
             self.extras.trash = Some(t);
-            self.m.bin = Some(format!("Papelera · {}", describe(t).to_lowercase()));
+            self.m.bin = Some(say!(
+                "Papelera · {}",
+                "Recycle Bin · {}",
+                describe(t).to_lowercase()
+            ));
             self.render()
         }
         let files = self.extras.listing.as_ref();
@@ -470,36 +474,40 @@ impl Ui {
         let mut rows = vec![];
         match parse(&app.path) {
             Some(Extra::Folder(_)) => rows.extend([
-                item("Ver acá", "\u{e8b7}", Do::Open(own.clone())),
+                item(tr!("Ver acá"), "\u{e8b7}", Do::Open(own.clone())),
                 item(
-                    "Abrir en el Explorador",
+                    tr!("Abrir en el Explorador"),
                     "\u{ec50}",
                     Do::Explore(own.clone()),
                 ),
             ]),
             Some(Extra::Bin) => {
-                rows.push(item("Abrir", "\u{ec50}", Do::Explore(own.clone())));
+                rows.push(item(tr!("Abrir"), "\u{ec50}", Do::Explore(own.clone())));
                 let now = self.extras.trash.unwrap_or_default();
                 if now.items > 0 {
-                    let title = format!("Vaciar ({})", describe(now));
-                    let ask = format!("¿Borrar {} para siempre?", describe(now));
+                    let title = say!("Vaciar ({})", "Empty ({})", describe(now));
+                    let ask = say!(
+                        "¿Borrar {} para siempre?",
+                        "Delete {} forever?",
+                        describe(now)
+                    );
                     rows.push(item(&title, "\u{e74d}", Do::Empty).asking(ask))
                 }
             }
             Some(Extra::Act(_)) => rows.push(item(&app.name, "\u{e768}", Do::Open(own.clone()))),
             _ => {}
         }
-        rows.push(item("Quitar del dock", "\u{e77a}", Do::Drop(own)).at(1));
+        rows.push(item(tr!("Quitar del dock"), "\u{e77a}", Do::Drop(own)).at(1));
         rows
     }
 }
 pub fn sample() -> Listing {
     let files = [
-        ("Contrato firmado.pdf", false),
-        ("Fotos del viaje", true),
-        ("Presupuesto 2027.xlsx", false),
-        ("captura de pantalla larga.png", false),
-        ("música.zip", false),
+        (tr!("Contrato firmado.pdf"), false),
+        (tr!("Fotos del viaje"), true),
+        (tr!("Presupuesto 2027.xlsx"), false),
+        (tr!("captura de pantalla larga.png"), false),
+        (tr!("música.zip"), false),
         ("notas.txt", false),
     ];
     let files = files.map(|(name, folder)| File {
@@ -513,7 +521,7 @@ pub fn sample() -> Listing {
         at: 0,
     });
     Listing {
-        title: "Descargas".into(),
+        title: tr!("Descargas").into(),
         own: DOWNLOADS.into(),
         files: Some(Ok(files.into())),
     }

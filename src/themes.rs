@@ -88,7 +88,12 @@ pub fn text(color: u32) -> String {
 impl Palette {
     pub fn colors(&self, dark: bool) -> Result<Colors, String> {
         let read = |name: &str, v: &str| {
-            hex(v).ok_or_else(|| format!("{name} tiene que ser un color #rrggbb, no «{v}»"))
+            hex(v).ok_or_else(|| {
+                say!(
+                    "{name} tiene que ser un color #rrggbb, no «{v}»",
+                    "{name} has to be a #rrggbb color, not “{v}”"
+                )
+            })
         };
         let usual = if dark { 0xffff9a98 } else { 0xff992228 };
         Ok(Colors {
@@ -145,7 +150,7 @@ fn line(s: &str, field: &str) -> usize {
 /// El segundo valor cuenta lo que hubo que corregir para que se lea.
 pub fn parse(s: &str) -> Result<(File, Vec<&'static str>), String> {
     if s.len() > LIMIT {
-        return Err("Un tema ocupa menos de 64 KB".into());
+        return Err(tr!("Un tema ocupa menos de 64 KB").into());
     }
     let mut file: File = toml::from_str(s.trim_start_matches('\u{feff}')).map_err(|e| {
         let msg = e.message().to_owned();
@@ -155,24 +160,32 @@ pub fn parse(s: &str) -> Result<(File, Vec<&'static str>), String> {
             _ => line(s, field),
         };
         if msg.contains("unknown field") {
-            format!("Línea {n}: un tema no puede llevar «{field}»")
+            say!(
+                "Línea {n}: un tema no puede llevar «{field}»",
+                "Line {n}: a theme can’t have “{field}”"
+            )
         } else {
-            format!("Línea {n}: {msg}")
+            say!("Línea {n}: {msg}", "Line {n}: {msg}")
         }
     })?;
     if file.format != 1 {
-        return Err(format!("Línea {}: formato no admitido", line(s, "format")));
+        return Err(say!(
+            "Línea {}: formato no admitido",
+            "Line {}: unsupported format",
+            line(s, "format")
+        ));
     }
     let name = file.name.trim().to_owned();
     if name.is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control) {
-        return Err(format!(
+        return Err(say!(
             "Línea {}: el nombre lleva de 1 a 40 letras",
+            "Line {}: the name takes 1 to 40 letters",
             line(s, "name")
         ));
     }
     file.name = name;
     if file.dark.is_none() && file.light.is_none() {
-        return Err("Falta una paleta [dark] o [light]".into());
+        return Err(tr!("Falta una paleta [dark] o [light]").into());
     }
     let mut fixed = vec![];
     if let Some(v) = &mut file.shape {
@@ -186,12 +199,16 @@ pub fn parse(s: &str) -> Result<(File, Vec<&'static str>), String> {
         ] {
             if !(min..=max).contains(&now) {
                 let n = line(s, key);
-                return Err(format!("Línea {n}: {key} va de {min} a {max}"));
+                return Err(say!(
+                    "Línea {n}: {key} va de {min} a {max}",
+                    "Line {n}: {key} goes from {min} to {max}"
+                ));
             }
         }
         if !matches!(v.border_color.as_str(), "edge" | "accent") && hex(&v.border_color).is_none() {
-            return Err(format!(
+            return Err(say!(
                 "Línea {}: border_color admite edge, accent o #rrggbb",
+                "Line {}: border_color takes edge, accent or #rrggbb",
                 line(s, "border_color")
             ));
         }
@@ -199,25 +216,36 @@ pub fn parse(s: &str) -> Result<(File, Vec<&'static str>), String> {
     if let Some(v) = file.text.as_ref().and_then(|t| t.scale) {
         if !(0.85..=1.5).contains(&v) {
             let n = line(s, "scale");
-            return Err(format!("Línea {n}: scale va de 0,85 a 1,5"));
+            return Err(say!(
+                "Línea {n}: scale va de 0,85 a 1,5",
+                "Line {n}: scale goes from 0.85 to 1.5"
+            ));
         }
     }
     if let Some(name) = file.text.as_ref().and_then(|t| t.family.as_ref()) {
         if name.chars().count() > 60 || name.chars().any(char::is_control) {
             let n = line(s, "family");
-            return Err(format!("Línea {n}: revisá el nombre de la letra"));
+            return Err(say!(
+                "Línea {n}: revisá el nombre de la letra",
+                "Line {n}: check the font name"
+            ));
         }
     }
     for dark in [true, false] {
         let palette = if dark { &file.dark } else { &file.light };
         let Some(palette) = palette else { continue };
-        let c = palette
-            .colors(dark)
-            .map_err(|e| format!("Línea {}: {e}", line(s, e.split(' ').next().unwrap_or(""))))?;
+        let c = palette.colors(dark).map_err(|e| {
+            say!(
+                "Línea {}: {e}",
+                "Line {}: {e}",
+                line(s, e.split(' ').next().unwrap_or(""))
+            )
+        })?;
         let now = ratio(c.fg, c.bg);
         if now < READABLE {
-            return Err(format!(
+            return Err(say!(
                 "Línea {}: el texto no se lee sobre el fondo ({now:.1} a 1; hace falta 4,5)",
+                "Line {}: the text isn’t readable on the background ({now:.1} to 1; it needs 4.5)",
                 line(s, "text")
             ));
         }
@@ -225,11 +253,11 @@ pub fn parse(s: &str) -> Result<(File, Vec<&'static str>), String> {
         let clear = clear_tint(&c, tint);
         if let Some(shape) = file.shape.as_mut().filter(|_| clear > tint) {
             shape.tint = clear;
-            fixed.push("Subí el tinte para que se lea sobre cualquier ventana")
+            fixed.push(tr!("Subí el tinte para que se lea sobre cualquier ventana"))
         }
         let panel = alpha(c.bg, panel_tint(clear));
         if readable(c.accent, c.fg, panel) != c.accent {
-            fixed.push("Ajusté el acento para que se lea")
+            fixed.push(tr!("Ajusté el acento para que se lea"))
         }
     }
     fixed.dedup();
@@ -282,7 +310,11 @@ pub fn find(id: &str) -> Option<File> {
 pub fn list() -> Vec<(String, File)> {
     let mut out: Vec<_> = FACTORY
         .iter()
-        .filter_map(|(id, _)| Some(((*id).to_owned(), find(id)?)))
+        .filter_map(|(id, _)| {
+            let mut file = find(id)?;
+            file.name = tr!(&file.name).to_owned();
+            Some(((*id).to_owned(), file))
+        })
         .collect();
     let mut own: Vec<_> = fs::read_dir(folder())
         .into_iter()
@@ -313,7 +345,7 @@ pub fn store(file: &File) -> Result<String, String> {
             n => format!("{base}-{n}"),
         })
         .find(|id| !factory(id) && !folder().join(format!("{id}.toml")).exists())
-        .ok_or("Ya hay demasiados temas con ese nombre")?;
+        .ok_or(tr!("Ya hay demasiados temas con ese nombre"))?;
     let text = toml::to_string_pretty(file).map_err(|e| e.to_string())?;
     fs::write(folder().join(format!("{id}.toml")), text).map_err(|e| e.to_string())?;
     Ok(id)
@@ -453,7 +485,7 @@ fn themes_are_checked() {
     }
     // Un acento apagado se corrige y se avisa; el tema no se rechaza.
     let (_, fixed) = parse(&good.replace("#a5c5f5", "#303848")).unwrap();
-    assert_eq!(fixed, ["Ajusté el acento para que se lea"]);
+    assert_eq!(fixed, [tr!("Ajusté el acento para que se lea")]);
     let (file, fixed) = parse(&good.replace("tint = 0.62", "tint = 0.5")).unwrap();
     assert!(file.shape.unwrap().tint > 0.5 && fixed.len() == 1);
     assert_eq!(slug("Mi Tema · Año 2"), "mi-tema-ano-2");

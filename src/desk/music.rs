@@ -22,19 +22,19 @@ impl Music {
         let id = || s.id.clone();
         let play = if s.playing { s.can.pause } else { s.can.play };
         let (icon, name) = if s.playing {
-            ("\u{e769}", "Pausar")
+            ("\u{e769}", tr!("Pausar"))
         } else {
-            ("\u{e768}", "Reproducir")
+            ("\u{e768}", tr!("Reproducir"))
         };
         let list = [
             (
                 s.can.previous,
                 "\u{e892}",
-                "Anterior",
+                tr!("Anterior"),
                 Order::Previous(id()),
             ),
             (play, icon, name, Order::Toggle(id())),
-            (s.can.next, "\u{e893}", "Siguiente", Order::Next(id())),
+            (s.can.next, "\u{e893}", tr!("Siguiente"), Order::Next(id())),
         ];
         let step = w / 3;
         for (i, (on, icon, name, order)) in list.into_iter().enumerate() {
@@ -62,7 +62,7 @@ impl Widget for Music {
     fn paint(&mut self, p: &mut Paper, d: &Data) -> Result<(), String> {
         let (b, t, w, h) = (p.b, p.t, p.w, p.h);
         let Some(s) = d.song else {
-            p.note("Nada en reproducción", "\u{e8d6}");
+            p.note(tr!("Nada en reproducción"), "\u{e8d6}");
             return Ok(());
         };
         let words = |x: i32, y: i32, wide: i32, big: i32| {

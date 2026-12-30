@@ -117,7 +117,7 @@ pub fn place(over: HWND, area: [i32; 4], part: [i32; 4], shape: Shape) -> Option
         let (blur, drop) = spread(scale);
         let size = [part[2] + blur * 2, part[3] + blur * 2 + drop];
         let shade = s.list.entry(key).or_insert_with(|| Shade {
-            hwnd: overlay("VEIL · Sombra"),
+            hwnd: overlay(tr!("VEIL · Sombra")),
             canvas: Canvas::new(size[0], size[1]),
             corners: (Canvas::new(1, 1), [-1; 5]),
             form: [0; 4],

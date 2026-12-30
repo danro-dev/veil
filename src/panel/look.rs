@@ -122,47 +122,60 @@ impl Panel {
         Some(file.1.dark.is_some() && file.1.light.is_some())
     }
     pub(super) fn home_rows(&self, c: &Config) -> Vec<Row> {
-        let mut rows = vec![Row::title("Perfil")];
+        // El nombre va en los dos idiomas: hay que poder encontrarlo desde el que no se entiende.
+        let tongues = [("English", "en"), ("Español", "es")];
+        let tongues =
+            tongues.map(|(name, id)| (name, Action::Set("language", id), c.language == id));
+        let mut rows = vec![
+            Row::new(
+                "Language · Idioma",
+                "language",
+                Kind::Choice(tongues.into()),
+            )
+            .words("english inglés español spanish"),
+            Row::title(tr!("Perfil")),
+        ];
         for (id, name, own) in &self.profiles {
             let on = c.profile == *id;
-            let text = if on { "En uso" } else { "Usar" };
+            let text = if on { tr!("En uso") } else { tr!("Usar") };
             let use_it = Action::Profile(id.clone());
             rows.push(if *own {
                 let drop = Action::DropProfile(id.clone());
                 Row::new(
                     name,
                     "",
-                    Kind::Pair(text.into(), use_it, "Borrar".into(), drop),
+                    Kind::Pair(text.into(), use_it, tr!("Borrar").into(), drop),
                 )
             } else {
-                Row::button(name, text, use_it).words("perfil modo")
+                Row::button(name, text, use_it).words(tr!("perfil modo"))
             })
         }
         rows.push(
-            Row::new("Guardar el actual", "", Kind::Input(Field::Profile)).words("perfil nombre"),
+            Row::new(tr!("Guardar el actual"), "", Kind::Input(Field::Profile))
+                .words(tr!("perfil nombre")),
         );
         rows.push(Row::note(
-            "Un perfil cambia tema, medidas, módulos y comportamiento. Tus anclados, atajos y pantallas quedan como están.",
+            tr!("Un perfil cambia tema, medidas, módulos y comportamiento. Tus anclados, atajos y pantallas quedan como están."),
             2,
         ));
-        rows.push(Row::title("Lo que está en uso"));
+        rows.push(Row::title(tr!("Lo que está en uso")));
         let theme = self.themes.iter().find(|v| v.0 == c.theme);
         rows.push(Row::button(
-            "Tema",
-            theme.map_or("A medida", |v| &v.1.name),
+            tr!("Tema"),
+            theme.map_or(tr!("A medida"), |v| &v.1.name),
             Action::Section(section::LOOK),
         ));
         let state = if c.replace_taskbar {
-            "Oculta · volver a mostrarla"
+            tr!("Oculta · volver a mostrarla")
         } else {
-            "A la vista"
+            tr!("A la vista")
         };
         let show = if c.replace_taskbar {
             Action::ShowTaskbar
         } else {
             Action::Section(section::BAR)
         };
-        rows.push(Row::button("Barra de Windows", state, show).words("tareas"));
+        rows.push(Row::button(tr!("Barra de Windows"), state, show).words("tareas"));
         rows
     }
     pub(super) fn look_rows(&self, c: &Config, t: &Theme) -> Vec<Row> {
@@ -176,58 +189,60 @@ impl Panel {
                     .collect();
                 choice(label, key, items)
             };
-        let contrast = "Windows usa contraste alto";
+        let contrast = tr!("Windows usa contraste alto");
         let themed = self.themes.iter().any(|v| v.0 == c.theme);
         let mut rows = vec![
-            Row::title("Tema"),
-            Row::new("Temas", "", Kind::Gallery).words("paleta colores aspecto"),
-            Row::toggle(Toggle::ThemeShape, c).words("bordes redondeo sombra"),
+            Row::title(tr!("Tema")),
+            Row::new(tr!("Temas"), "", Kind::Gallery).words(tr!("paleta colores aspecto")),
+            Row::toggle(Toggle::ThemeShape, c).words(tr!("bordes redondeo sombra")),
         ];
         rows.extend(
             self.themes
                 .iter()
                 .filter(|v| !themes::factory(&v.0))
                 .map(|v| {
-                    Row::button(&v.1.name, "Borrar", Action::DropTheme(v.0.clone()))
-                        .words("tema propio")
+                    Row::button(&v.1.name, tr!("Borrar"), Action::DropTheme(v.0.clone()))
+                        .words(tr!("tema propio"))
                 }),
         );
         rows.extend([
-            Row::button("Compartir", "Exportar tema", Action::ExportTheme).words("guardar archivo"),
-            Row::button("Traer uno", "Importar tema", Action::ImportTheme).words("abrir archivo"),
+            Row::button(tr!("Compartir"), tr!("Exportar tema"), Action::ExportTheme)
+                .words(tr!("guardar archivo")),
+            Row::button(tr!("Traer uno"), tr!("Importar tema"), Action::ImportTheme)
+                .words(tr!("abrir archivo")),
             Row::button(
-                "Fondo del escritorio",
-                "Fondos y escenas",
+                tr!("Fondo del escritorio"),
+                tr!("Fondos y escenas"),
                 Action::Page(Page::Backgrounds),
             )
-            .words("wallpaper imagen tapiz html animado"),
-            Row::title("Colores"),
+            .words(tr!("wallpaper imagen tapiz html animado")),
+            Row::title(tr!("Colores")),
             set(
-                "Claro u oscuro",
+                tr!("Claro u oscuro"),
                 "mode",
                 &c.mode,
                 &[
-                    ("Oscuro", "dark"),
-                    ("Claro", "light"),
+                    (tr!("Oscuro"), "dark"),
+                    (tr!("Claro"), "light"),
                     ("Windows", "windows"),
-                    ("Horario", "schedule"),
+                    (tr!("Horario"), "schedule"),
                 ],
             )
-            .words("modo noche día automático")
+            .words(tr!("modo noche día automático"))
             .unless(t.contrast, contrast)
             .unless(
                 self.paired(c) == Some(false),
-                "Este tema tiene una sola versión",
+                tr!("Este tema tiene una sola versión"),
             ),
         ]);
         if c.mode == "schedule" {
             rows.push(Row::new(
-                "Claro desde",
+                tr!("Claro desde"),
                 "light_from",
                 Kind::Input(Field::Light),
             ));
             rows.push(Row::new(
-                "Oscuro desde",
+                tr!("Oscuro desde"),
                 "dark_from",
                 Kind::Input(Field::Dark),
             ))
@@ -235,13 +250,13 @@ impl Panel {
         if themed {
             rows.push(
                 set(
-                    "Acento",
+                    tr!("Acento"),
                     "accent_from",
                     &c.accent_from,
                     &[
-                        ("Del tema", "theme"),
-                        ("Del fondo", "wallpaper"),
-                        ("A mano", "manual"),
+                        (tr!("Del tema"), "theme"),
+                        (tr!("Del fondo"), "wallpaper"),
+                        (tr!("A mano"), "manual"),
                     ],
                 )
                 .unless(t.contrast, contrast),
@@ -250,127 +265,131 @@ impl Panel {
         rows.push(
             Row::toggle(Toggle::Wall, c)
                 .unless(t.contrast, contrast)
-                .unless(themed, "Con un tema, se elige en Acento"),
+                .unless(themed, tr!("Con un tema, se elige en Acento")),
         );
-        let mut colors = Row::new("Color de acento", "seed", Kind::Colors);
+        let mut colors = Row::new(tr!("Color de acento"), "seed", Kind::Colors);
         if t.tuned {
             colors.words = "acento";
         }
         rows.push(colors.unless(t.contrast, contrast));
         if !self.swatches.is_empty() {
             rows.push(
-                Row::new("Colores del fondo", "", Kind::Shades(self.swatches.clone()))
-                    .words("acento imagen papel tapiz")
-                    .unless(t.contrast, contrast),
+                Row::new(
+                    tr!("Colores del fondo"),
+                    "",
+                    Kind::Shades(self.swatches.clone()),
+                )
+                .words(tr!("acento imagen papel tapiz"))
+                .unless(t.contrast, contrast),
             )
         }
         rows.push(
-            Row::new("Acento propio", "", Kind::Input(Field::Accent))
-                .words("color hexadecimal")
+            Row::new(tr!("Acento propio"), "", Kind::Input(Field::Accent))
+                .words(tr!("color hexadecimal"))
                 .unless(t.contrast, contrast),
         );
         if t.tuned {
             rows.push(Row::note(
-                "Ajusté el acento para que se lea sobre los paneles.",
+                tr!("Ajusté el acento para que se lea sobre los paneles."),
                 1,
             ))
         }
         rows.extend([
-            Row::title("Superficie"),
+            Row::title(tr!("Superficie")),
             choice(
-                "Estilo",
+                tr!("Estilo"),
                 "style",
                 vec![
-                    ("Cristal", Preference("glass"), c.style == "glass"),
+                    (tr!("Cristal"), Preference("glass"), c.style == "glass"),
                     ("Material", Preference("material"), c.style == "material"),
                     ("Minimal", Preference("minimal"), c.style == "minimal"),
                 ],
             )
             .words("aspecto")
-            .unless(themed, "Con un tema, manda su forma"),
+            .unless(themed, tr!("Con un tema, manda su forma")),
             Row::toggle(Toggle::Blur, c)
-                .words("cristal vidrio blur transparencia")
+                .words(tr!("cristal vidrio blur transparencia"))
                 .unless(t.contrast, contrast),
             Row::knob(Knob::Tint)
                 .unless(t.contrast, contrast)
-                .unless(!c.blur, "Encendé el desenfoque")
-                .unless(!t.glass, "Windows apagó la transparencia"),
+                .unless(!c.blur, tr!("Encendé el desenfoque"))
+                .unless(!t.glass, tr!("Windows apagó la transparencia")),
             Row::toggle(Toggle::Motion, c).words("movimiento").unless(
                 c.motion && !crate::motion::allowed(c),
-                "Windows tiene apagadas las animaciones",
+                tr!("Windows tiene apagadas las animaciones"),
             ),
-            Row::title("Bordes y sombra"),
+            Row::title(tr!("Bordes y sombra")),
         ]);
         rows.extend(knob::EDGE.map(|k| {
             Row::knob(k)
-                .words("esquinas contorno")
+                .words(tr!("esquinas contorno"))
                 .unless(
                     t.contrast && !matches!(k, Knob::PanelRadius | Knob::InnerRadius),
                     contrast,
                 )
                 .unless(
                     k == Knob::BorderAlpha && c.border == 0.,
-                    "Sin borde no se ve",
+                    tr!("Sin borde no se ve"),
                 )
         }));
         let own = !matches!(c.border_color.as_str(), "edge" | "accent");
         rows.push(
             choice(
-                "Color del borde",
+                tr!("Color del borde"),
                 "border_color",
                 vec![
                     (
-                        "Suave",
+                        tr!("Suave"),
                         Set("border_color", "edge"),
                         c.border_color == "edge",
                     ),
                     (
-                        "Acento",
+                        tr!("Acento"),
                         Set("border_color", "accent"),
                         c.border_color == "accent",
                     ),
-                    ("Propio", Action::Write(Field::Border), own),
+                    (tr!("Propio"), Action::Write(Field::Border), own),
                 ],
             )
             .unless(t.contrast, contrast),
         );
         if own || self.editing.as_ref().is_some_and(|e| e.0 == Field::Border) {
-            rows.push(Row::new("Borde propio", "", Kind::Input(Field::Border)).words("color"))
+            rows.push(Row::new(tr!("Borde propio"), "", Kind::Input(Field::Border)).words("color"))
         }
         rows.push(
             Row::toggle(Toggle::Glow, c)
-                .words("luz cristal")
+                .words(tr!("luz cristal"))
                 .unless(t.contrast, contrast),
         );
-        rows.push(Row::title("Tamaños y letra"));
+        rows.push(Row::title(tr!("Tamaños y letra")));
         rows.push(
             set(
-                "Letra",
+                tr!("Letra"),
                 "font",
                 &c.font,
                 &[
                     ("Windows", "Segoe UI"),
                     ("Variable", "Segoe UI Variable Text"),
-                    ("Técnica", "Bahnschrift"),
+                    (tr!("Técnica"), "Bahnschrift"),
                     ("Mono", "Cascadia Mono"),
                 ],
             )
-            .words("tipografía fuente texto"),
+            .words(tr!("tipografía fuente texto")),
         );
-        rows.extend(knob::SCALE.map(|k| Row::knob(k).words("escala grande chico zoom")));
+        rows.extend(knob::SCALE.map(|k| Row::knob(k).words(tr!("escala grande chico zoom"))));
         rows.push(
             set(
-                "Densidad",
+                tr!("Densidad"),
                 "density",
                 &c.density,
                 &[
-                    ("Compacta", "compact"),
+                    (tr!("Compacta"), "compact"),
                     ("Normal", "normal"),
-                    ("Amplia", "wide"),
+                    (tr!("Amplia"), "wide"),
                 ],
             )
-            .words("filas alto espacio")
-            .unless(c.touch, "Manda el tamaño táctil"),
+            .words(tr!("filas alto espacio"))
+            .unless(c.touch, tr!("Manda el tamaño táctil")),
         );
         rows
     }
@@ -416,7 +435,7 @@ impl Painter<'_> {
                 ..Default::default()
             }
         }
-        let mut cards = vec![(String::new(), "A medida".to_owned())];
+        let mut cards = vec![(String::new(), tr!("A medida").to_owned())];
         cards.extend(
             self.p
                 .themes
@@ -453,7 +472,11 @@ impl Painter<'_> {
                 b.text(&name, [x, y + CARD[1] + 3, CARD[0], 24], 13, t.fg, on, true);
             }
             let on = id == base.theme;
-            self.push(area, &format!("Tema {name}"), Action::Theme(id));
+            self.push(
+                area,
+                &say!("Tema {name}", "{name} theme"),
+                Action::Theme(id),
+            );
             self.option(true, on)
         }
     }
@@ -461,7 +484,7 @@ impl Painter<'_> {
         let Some((key, name, path)) = self.p.apps.get(i).cloned() else {
             return;
         };
-        self.heading(&format!("Icono y nombre de {name}"));
+        self.heading(&say!("Icono y nombre de {name}", "Icon and name of {name}"));
         let y = TOP + 58;
         let mut icons = std::mem::take(&mut self.p.icons);
         self.b.icon(&mut icons, &path, &name, TEXT + 4, y, 72);
@@ -469,20 +492,31 @@ impl Painter<'_> {
         let x = TEXT + 100;
         self.button(
             [x, y, 180, 34],
-            "Elegir icono…",
+            tr!("Elegir icono…"),
             Action::PickIcon(key.clone()),
             false,
         );
         if c.icons.contains_key(&key) || c.names.contains_key(&key) {
             let plain = Action::PlainApp(key.clone());
-            self.button([x, y + 40, 180, 34], "Volver al original", plain, false)
+            self.button(
+                [x, y + 40, 180, 34],
+                tr!("Volver al original"),
+                plain,
+                false,
+            )
         }
         let y = y + 96;
-        self.b
-            .text("Nombre", [TEXT, y, 90, unit], 13, self.t.fg, false, false);
+        self.b.text(
+            tr!("Nombre"),
+            [TEXT, y, 90, unit],
+            13,
+            self.t.fg,
+            false,
+            false,
+        );
         self.input([x, y, EDGE - x, unit], "nombre", Field::Name(key), c, true);
         self.b.paragraph(
-            "Sirven imágenes PNG, JPG, BMP e ICO. VEIL guarda una copia y no recuerda dónde estaba la original.",
+            tr!("Sirven imágenes PNG, JPG, BMP e ICO. VEIL guarda una copia y no recuerda dónde estaba la original."),
             [TEXT - 3, y + unit + 12, EDGE - TEXT, 48],
             2,
             13,
@@ -496,7 +530,7 @@ impl Painter<'_> {
             return;
         };
         let name = new.file.name.clone();
-        self.heading(&format!("Importar «{name}»"));
+        self.heading(&say!("Importar «{name}»", "Import “{name}”"));
         let mut after = c.clone();
         new.file.dress(&mut after);
         let look = |c: &Config, own: Option<&themes::File>, wall: &str| {
@@ -511,8 +545,8 @@ impl Painter<'_> {
         let next = look(&after, Some(&new.file), &self.p.wall);
         let px = [236, 148].map(|v| (v as f32 * k).round() as i32);
         for (x, label, c, t2) in [
-            (TEXT, "Ahora", c, &before),
-            (TEXT + 260, "Después", &after, &next),
+            (TEXT, tr!("Ahora"), c, &before),
+            (TEXT + 260, tr!("Después"), &after, &next),
         ] {
             let y = TOP + 46;
             let shot = miniature(c, t2, px, k * 236. / 500., None);
@@ -520,10 +554,10 @@ impl Painter<'_> {
             b.text(label, [x, y + 150, 236, 26], 13, t.fg, true, true);
         }
         let mut lines: Vec<String> = [
-            ("Fondo", before.bg, next.bg),
-            ("Texto", before.fg, next.fg),
-            ("Acento", before.accent, next.accent),
-            ("Alerta", before.alert, next.alert),
+            (tr!("Fondo"), before.bg, next.bg),
+            (tr!("Texto"), before.fg, next.fg),
+            (tr!("Acento"), before.accent, next.accent),
+            (tr!("Alerta"), before.alert, next.alert),
         ]
         .into_iter()
         .filter(|(_, a, b)| a != b)
@@ -536,7 +570,12 @@ impl Painter<'_> {
                 .map(|k| format!("{}: {} → {}", k.label(), k.text(c), k.text(&after))),
         );
         if diff.has("font") {
-            lines.push(format!("Letra: {} → {}", c.font, after.font))
+            lines.push(say!(
+                "Letra: {} → {}",
+                "Typeface: {} → {}",
+                c.font,
+                after.font
+            ))
         }
         lines.extend(new.fixed.iter().map(|s| s.to_string()));
         let top = TOP + 230;
@@ -554,11 +593,16 @@ impl Painter<'_> {
         let y = self.p.tall - 48;
         self.button(
             [EDGE - 330, y, 160, 36],
-            "Guardar y usar",
+            tr!("Guardar y usar"),
             Action::AcceptTheme,
             true,
         );
-        self.button([EDGE - 160, y, 160, 36], "Cancelar", Action::Back, false);
+        self.button(
+            [EDGE - 160, y, 160, 36],
+            tr!("Cancelar"),
+            Action::Back,
+            false,
+        );
         self.p.incoming = Some(new);
     }
 }

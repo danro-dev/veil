@@ -19,13 +19,20 @@ main{text-align:center;user-select:none}
 <script>
 const main = document.getElementById('m'), big = main.children[0], small = main.children[1]
 const o = { forma: 'fino', segundos: false, doce: false }
-const day = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' })
-const names = ['doce', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once']
+const english = veil.idioma === 'en'
+const day = new Intl.DateTimeFormat(english ? 'en-US' : 'es', { weekday: 'long', day: 'numeric', month: 'long' })
+const names = english ? ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven']
+  : ['doce', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once']
 const past = ['en punto', 'y cinco', 'y diez', 'y cuarto', 'y veinte', 'y veinticinco', 'y media']
 const missing = ['', 'cinco', 'diez', 'cuarto', 'veinte', 'veinticinco']
+const steps = ['', 'five', 'ten', 'quarter', 'twenty', 'twenty-five', 'half']
 const two = n => String(n).padStart(2, '0')
 function words(h, m) {
   const step = Math.round(m / 5), next = step > 6 ? h + 1 : h, name = names[next % 12]
+  if (english) {
+    if (step % 12 === 0) return `It’s <em>${name}</em> o’clock`
+    return `It’s ${step > 6 ? steps[12 - step] + ' to' : steps[step] + ' past'} <em>${name}</em>`
+  }
   const verb = name === 'una' ? 'Es la' : 'Son las'
   if (step > 6 && step < 12) return `${verb} <em>${name}</em> menos ${missing[12 - step]}`
   return `${verb} <em>${name}</em> ${past[step % 12]}`

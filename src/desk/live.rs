@@ -120,7 +120,7 @@ impl Face {
         };
         let widget = &mut *self.widget;
         recovery::guarded(|| f(widget, &data)).unwrap_or_else(|| {
-            self.broken = Some("Tuvo un problema".into());
+            self.broken = Some(tr!("Tuvo un problema").into());
             R::default()
         })
     }
@@ -179,7 +179,7 @@ impl Face {
     }
     /// La placa de uno que falló: qué pasó y las dos salidas.
     fn excuse(&self, t: &Theme, [w, h]: [i32; 2], hits: &mut Vec<(Area, String, Act)>) {
-        let name = find(&self.spot.kind).map_or("Widget", |k| k.name);
+        let name = find(&self.spot.kind).map_or("Widget", |k| tr!(k.name));
         let b = &self.canvas;
         let wide = w > 120;
         let top = h / 2 - if wide { 34 } else { 30 };
@@ -191,8 +191,8 @@ impl Face {
         let y = top + if wide { 40 } else { 26 };
         let half = (w - 24) / 2;
         for (i, (label, icon, act)) in [
-            ("Reintentar", "\u{e72c}", Act::Retry),
-            ("Quitar", "\u{e74d}", Act::Remove),
+            (tr!("Reintentar"), "\u{e72c}", Act::Retry),
+            (tr!("Quitar"), "\u{e74d}", Act::Remove),
         ]
         .into_iter()
         .enumerate()
@@ -484,7 +484,7 @@ impl Desk {
         for tile in &mut self.tiles {
             let widget = &mut *tile.face.widget;
             if recovery::guarded(|| widget.flush()).is_none() {
-                tile.face.broken = Some("No se pudo guardar".into())
+                tile.face.broken = Some(tr!("No se pudo guardar").into())
             }
         }
     }
@@ -518,7 +518,7 @@ impl Desk {
     pub fn surfaces(&self) -> Vec<(HWND, uia::Surface)> {
         let read = |tile: &Tile| {
             let face = &tile.face;
-            let name = find(&face.spot.kind).map_or("Widget", |k| k.name);
+            let name = find(&face.spot.kind).map_or("Widget", |k| tr!(k.name));
             let mut s = uia::Surface::new(name);
             let place = |area: Area| {
                 let [x, y, w, h] = area.map(|v| (v as f32 * face.scale).round() as i32);
@@ -735,7 +735,7 @@ impl Ui {
             let tile = &mut self.desk.tiles[i];
             let widget = &mut *tile.face.widget;
             if recovery::guarded(|| widget.leave()).is_none() {
-                tile.face.broken = Some("No se pudo guardar".into())
+                tile.face.broken = Some(tr!("No se pudo guardar").into())
             }
             if !self.desk.raised {
                 self.desk.tiles[i].put(HWND_BOTTOM)

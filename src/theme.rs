@@ -17,6 +17,9 @@ pub struct Config {
     pub tint: f32,
     pub motion: bool,
     pub clock: bool,
+    /// Idioma de la interfaz: `en` o `es`.
+    #[serde(default = "english")]
+    pub language: String,
     #[serde(default)]
     pub theme: String,
     #[serde(default = "yes")]
@@ -252,6 +255,9 @@ fn automatic() -> String {
 fn rest() -> u8 {
     5
 }
+fn english() -> String {
+    "en".into()
+}
 fn tint() -> f32 {
     0.62
 }
@@ -282,12 +288,14 @@ impl Config {
         crate::hotkey::validate(&c.hotkeys)?;
         if let Some(k) = knob::all().find(|k| !k.valid(c)) {
             let (min, max, _) = k.range();
-            return Err(format!(
+            return Err(say!(
                 "Revisá config.toml: {} va de {min} a {max}",
+                "Check config.toml: {} goes from {min} to {max}",
                 k.label().to_lowercase()
             ));
         }
-        if !matches!(c.bar_media.as_str(), "auto" | "always" | "never")
+        if !matches!(c.language.as_str(), "en" | "es")
+            || !matches!(c.bar_media.as_str(), "auto" | "always" | "never")
             || !matches!(c.bar_language.as_str(), "auto" | "always")
             || !matches!(c.bar_battery.as_str(), "auto" | "always")
             || !matches!(c.mode.as_str(), "dark" | "light" | "windows" | "schedule")
@@ -329,7 +337,7 @@ impl Config {
                 .iter()
                 .all(|p| crate::apps::pinnable(p) || crate::extras::parse(p).is_some())
         {
-            return Err("Revisá los valores de config.toml".into());
+            return Err(tr!("Revisá los valores de config.toml").into());
         }
         Ok(())
     }
@@ -397,7 +405,7 @@ impl Config {
     }
     pub fn save(&self) -> Result<(), String> {
         if crate::recovery::safe() {
-            return Err("Reiniciá para guardar fuera del modo seguro".into());
+            return Err(tr!("Reiniciá para guardar fuera del modo seguro").into());
         }
         crate::config::save_at(self, &crate::paths::config())
     }

@@ -362,12 +362,12 @@ fn move_windows(work: &Receiver<Order>, tell: impl Fn(Report)) {
                 checks.retain(|c| c.1.id != m.id);
                 let old = before(m.id);
                 let result = if !m.id.valid() || !responds(m.id) {
-                    Err("no responde")
+                    Err(tr!("no responde"))
                 } else if settle(&m) {
                     checks.push((Instant::now() + SETTLE, m));
                     Ok(old)
                 } else {
-                    Err(ADMIN)
+                    Err(tr!(ADMIN))
                 };
                 tell(report(&m, result, false))
             }
@@ -461,7 +461,7 @@ impl Opening {
     fn expire(&mut self, now: Instant) {
         if now.duration_since(self.since) >= PATIENCE {
             for s in self.steps.iter_mut().filter(|s| s.2 == Step::Waiting) {
-                s.2 = Step::Failed("no abrió otra ventana")
+                s.2 = Step::Failed(tr!("no abrió otra ventana"))
             }
         }
     }
@@ -483,7 +483,7 @@ impl Opening {
             })
             .collect();
         match failed.as_slice() {
-            [] => format!("«{}» está listo", self.name),
+            [] => say!("«{}» está listo", "“{}” is ready", self.name),
             list => format!("«{}»: {}", self.name, list.join(" · ")),
         }
     }
@@ -568,11 +568,14 @@ impl Ui {
         match what {
             Do::Keep => {
                 if c.spaces.len() >= MOST {
-                    self.panel.spaces.text = format!("Se pueden guardar hasta {MOST}")
+                    self.panel.spaces.text = say!(
+                        "Se pueden guardar hasta {MOST}",
+                        "You can save up to {MOST}"
+                    )
                 } else {
                     let mut n = c.spaces.len() + 1;
                     let taken = |n: usize| {
-                        let name = format!("Espacio {n}");
+                        let name = say!("Espacio {n}", "Space {n}");
                         c.spaces.iter().any(|s| s.name == name)
                     };
                     while taken(n) {
@@ -580,10 +583,10 @@ impl Ui {
                     }
                     let windows = self.capture();
                     if windows.is_empty() {
-                        self.panel.spaces.text = "No hay ventanas a la vista".into()
+                        self.panel.spaces.text = tr!("No hay ventanas a la vista").into()
                     } else {
                         c.spaces.push(Space {
-                            name: format!("Espacio {n}"),
+                            name: say!("Espacio {n}", "Space {n}"),
                             profile: String::new(),
                             windows,
                         });
@@ -594,7 +597,7 @@ impl Ui {
             Do::Again(i) => {
                 let windows = self.capture();
                 if let Some(s) = c.spaces.get_mut(i).filter(|_| !windows.is_empty()) {
-                    self.panel.spaces.text = format!("«{}» actualizado", s.name);
+                    self.panel.spaces.text = say!("«{}» actualizado", "“{}” updated", s.name);
                     s.windows = windows;
                     self.save(c)
                 }
@@ -621,7 +624,7 @@ impl Ui {
             Do::Cancel => {
                 if let Some(o) = self.spaces.opening.take() {
                     self.panel.spaces = Progress {
-                        text: format!("«{}» quedó por la mitad", o.name),
+                        text: say!("«{}» quedó por la mitad", "“{}” was left halfway", o.name),
                         running: false,
                         undo: !self.spaces.undo.is_empty(),
                     }
@@ -632,7 +635,7 @@ impl Ui {
                 let undo = std::mem::take(&mut self.spaces.undo);
                 self.order_windows(Order::Restore(undo));
                 self.panel.spaces = Progress {
-                    text: "Cada ventana volvió a su lugar".into(),
+                    text: tr!("Cada ventana volvió a su lugar").into(),
                     ..Default::default()
                 }
             }
@@ -647,7 +650,7 @@ impl Ui {
     fn arrange(&mut self, to: impl Fn(Area) -> Area) {
         let mut windows = self.apps.iter().flat_map(|a| &a.windows);
         let Some(id) = windows.find(|w| w.id.hwnd == self.active).map(|w| w.id) else {
-            return self.tell("\u{e737}", "Elegí primero una ventana", None);
+            return self.tell("\u{e737}", tr!("Elegí primero una ventana"), None);
         };
         let screens = displays();
         let on = id.monitor();
@@ -688,7 +691,7 @@ impl Ui {
                 }
                 (Err(why), Some(s)) => s.2 = Step::Failed(why),
                 (Err(why), None) => {
-                    let text = format!("Esa ventana {why}");
+                    let text = say!("Esa ventana {why}", "That window {why}");
                     self.tell("\u{e7ba}", &text, None)
                 }
             }
@@ -756,7 +759,13 @@ impl Ui {
             text: if end {
                 o.summary()
             } else {
-                format!("Abriendo «{}» · {} de {}", o.name, o.done(), o.steps.len())
+                say!(
+                    "Abriendo «{}» · {} de {}",
+                    "Opening “{}” · {} of {}",
+                    o.name,
+                    o.done(),
+                    o.steps.len()
+                )
             },
             running: !end,
             undo: end && !self.spaces.undo.is_empty(),

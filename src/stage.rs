@@ -126,9 +126,9 @@ pub fn all() -> Vec<Known> {
         .iter()
         .filter_map(|(id, _)| {
             let dir = base.join(id);
-            scene::Scene::read(&dir)
-                .ok()
-                .map(|scene| Known { scene, dir })
+            let mut scene = scene::Scene::read(&dir).ok()?;
+            scene.translate();
+            Some(Known { scene, dir })
         })
         .collect();
     let own = scene::list(&own_folder()).into_iter();
@@ -140,28 +140,41 @@ pub fn all() -> Vec<Known> {
 }
 /// Copia la plantilla a una carpeta nueva y devuelve dónde quedó.
 pub fn create(into: &Path) -> Result<Known, String> {
-    const FILES: [(&str, &[u8]); 3] = [
-        (
-            "escena.toml",
+    let texts: [&[u8]; 2] = if crate::lang::spanish() {
+        [
             include_bytes!("../assets/escenas/plantilla/escena.toml"),
-        ),
-        (
-            "index.html",
             include_bytes!("../assets/escenas/plantilla/index.html"),
+        ]
+    } else {
+        [
+            include_bytes!("../assets/escenas/plantilla/en/escena.toml"),
+            include_bytes!("../assets/escenas/plantilla/en/index.html"),
+        ]
+    };
+    let files: [(&str, &[u8]); 3] = [
+        ("escena.toml", texts[0]),
+        ("index.html", texts[1]),
+        (
+            "vista.jpg",
+            include_bytes!("../assets/escenas/plantilla/vista.jpg"),
         ),
-        ("vista.jpg", include_bytes!("../assets/escenas/plantilla/vista.jpg")),
     ];
     let id = (1..1000)
         .map(|n| match n {
-            1 => "mi-escena".to_owned(),
-            n => format!("mi-escena-{n}"),
+            1 => crate::lang::pick("mi-escena", "my-scene").to_owned(),
+            n => say!("mi-escena-{n}", "my-scene-{n}"),
         })
         .find(|id| !into.join(id).exists())
-        .ok_or("Hay demasiadas escenas sin nombre")?;
+        .ok_or(tr!("Hay demasiadas escenas sin nombre"))?;
     let dir = into.join(&id);
-    let failed = |e: std::io::Error| format!("No se pudo crear la escena: {e}");
+    let failed = |e: std::io::Error| {
+        say!(
+            "No se pudo crear la escena: {e}",
+            "Couldn’t create the scene: {e}"
+        )
+    };
     std::fs::create_dir_all(&dir).map_err(failed)?;
-    for (name, data) in FILES {
+    for (name, data) in files {
         let text = String::from_utf8(data.to_vec()).map(|t| t.replace("mi-escena", &id));
         let data = text.map_or(data.to_vec(), String::into_bytes);
         std::fs::write(dir.join(name), data).map_err(failed)?
@@ -234,11 +247,11 @@ impl Judge {
         let resting = s.battery && battery == "pause";
         let mut hidden = resting || !s.covered.is_empty() && s.covered.iter().all(|c| *c);
         let closed = if s.full {
-            Some("Cerrada mientras hay algo a pantalla completa")
+            Some(tr!("Cerrada mientras hay algo a pantalla completa"))
         } else if s.saver {
-            Some("Cerrada por el ahorro de energía")
+            Some(tr!("Cerrada por el ahorro de energía"))
         } else if s.remote {
-            Some("Cerrada en una sesión remota")
+            Some(tr!("Cerrada en una sesión remota"))
         } else {
             None
         };
@@ -254,9 +267,9 @@ impl Judge {
         }
         if since.is_some_and(|t| now.duration_since(t) > HIDDEN) {
             return Want::Closed(if resting {
-                "Cerrada con batería"
+                tr!("Cerrada con batería")
             } else {
-                "Cerrada mientras no se ve"
+                tr!("Cerrada mientras no se ve")
             });
         }
         Want::Open {
@@ -333,6 +346,7 @@ pub struct Spec {
     pub clicks: bool,
     pub rhythm: bool,
     pub quiet: bool,
+    pub english: bool,
     pub develop: bool,
 }
 impl Spec {
@@ -356,6 +370,7 @@ impl Spec {
             (self.clicks, "--clics"),
             (self.rhythm, "--ritmo"),
             (self.quiet, "--quieta"),
+            (self.english, "--ingles"),
             (self.develop, "--desarrollo"),
         ] {
             if on {
@@ -492,10 +507,10 @@ fn run(
     tx: &Sender<Event>,
     tell: &(impl Fn(&Sender<Event>, Event) + Clone + Send + 'static),
 ) -> Result<i32, String> {
-    let exe = program().ok_or("Falta veil-scene.exe junto a veil.exe")?;
+    let exe = program().ok_or(tr!("Falta veil-scene.exe junto a veil.exe"))?;
     let data = paths::root().join("cache/webview");
     let start = Instant::now();
-    let job = job::Job::new(job::MEMORY).ok_or("Windows no dejó crear el encierro")?;
+    let job = job::Job::new(job::MEMORY).ok_or(tr!("Windows no dejó crear el encierro"))?;
     let mut child = Command::new(exe)
         .args(spec.arguments(&data))
         .stdin(Stdio::piped())
@@ -503,14 +518,19 @@ fn run(
         .stderr(Stdio::null())
         .creation_flags(0x0800_0000)
         .spawn()
-        .map_err(|e| format!("No se pudo abrir la escena: {e}"))?;
+        .map_err(|e| {
+            say!(
+                "No se pudo abrir la escena: {e}",
+                "Couldn’t open the scene: {e}"
+            )
+        })?;
     // El navegador tarda en arrancar: el proceso entra al encierro mucho antes.
     if !job.take(child.as_raw_handle() as isize) {
         let _ = child.kill();
-        return Err("Windows no dejó encerrar la escena".into());
+        return Err(tr!("Windows no dejó encerrar la escena").into());
     }
-    let mut input = child.stdin.take().ok_or("Sin entrada")?;
-    let output = child.stdout.take().ok_or("Sin salida")?;
+    let mut input = child.stdin.take().ok_or(tr!("Sin entrada"))?;
+    let output = child.stdout.take().ok_or(tr!("Sin salida"))?;
     let closed = Arc::new(Mutex::new(None::<Instant>));
     let mark = closed.clone();
     std::thread::spawn(move || {
@@ -725,7 +745,7 @@ impl Stage {
             if !paused.is_empty() && paused.iter().all(|p| *p) {
                 return;
             }
-            self.why = "Abriendo…".into();
+            self.why = tr!("Abriendo…").into();
             self.live = false;
             (self.slow, self.heavy) = (false, None);
             self.paused = vec![false; paused.len()];
@@ -771,15 +791,19 @@ impl Stage {
             match e {
                 Event::Ready(ms) => {
                     self.live = true;
-                    self.why = format!("En marcha · tardó {:.1} s", ms as f32 / 1000.)
+                    self.why = say!(
+                        "En marcha · tardó {:.1} s",
+                        "Running · took {:.1} s",
+                        ms as f32 / 1000.
+                    )
                 }
                 Event::Used(u) => {
                     self.used.insert(id.clone(), u);
                     if u.gpu > HEAVY {
                         let since = *self.heavy.get_or_insert_with(Instant::now);
                         if since.elapsed() > LONG && !self.slow {
-                            notice = Some(format!(
-                                "«{name}» usaba mucho la placa de video: bajé sus cuadros"
+                            notice = Some(say!(
+                                "«{name}» usaba mucho la placa de video: bajé sus cuadros", "“{name}” was using a lot of the graphics card, so I lowered its frames"
                             ))
                         }
                     } else if !self.slow {
@@ -804,13 +828,16 @@ impl Stage {
                     self.crashes.push(Instant::now());
                     if self.crashes.len() >= 3 {
                         self.broken = Some(id.clone());
-                        self.why = "Falló tres veces y la apagué".into();
-                        notice = Some(format!("La escena «{name}» falló tres veces y la apagué"))
+                        self.why = tr!("Falló tres veces y la apagué").into();
+                        notice = Some(say!(
+                            "La escena «{name}» falló tres veces y la apagué",
+                            "The scene “{name}” failed three times and I turned it off"
+                        ))
                     } else {
                         self.why = match code {
-                            3 => "Dejó de responder",
-                            7 => "Usó demasiada memoria",
-                            _ => "Se cerró sola",
+                            3 => tr!("Dejó de responder"),
+                            7 => tr!("Usó demasiada memoria"),
+                            _ => tr!("Se cerró sola"),
                         }
                         .into()
                     }
@@ -938,8 +965,9 @@ fn base64(data: &[u8]) -> String {
 }
 /// Escrita en el nombre del proceso para la página de diagnóstico y el panel.
 pub fn describe(u: &Use) -> String {
-    format!(
+    say!(
         "CPU {:.1} % · GPU {:.0} % · {} MB",
+        "CPU {:.1}% · GPU {:.0}% · {} MB",
         u.cpu,
         u.gpu,
         u.memory >> 20

@@ -4,27 +4,30 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let changed = self.p.compat.trouble[1];
         let (label, action) = match c.replace_taskbar {
-            true => ("Mostrar barra de Windows", Action::ShowTaskbar),
+            true => (tr!("Mostrar barra de Windows"), Action::ShowTaskbar),
             // A la vista: alcanza con llevar el teclado a su bandeja.
-            false => ("Abrir la bandeja de Windows", Action::System(Cmd::Tray)),
+            false => (
+                tr!("Abrir la bandeja de Windows"),
+                Action::System(Cmd::Tray),
+            ),
         };
         self.button([18, 94, 232, 36], label, action, false);
         self.button(
             [256, 94, 190, 36],
-            "Personalizar",
+            tr!("Personalizar"),
             settings("taskbar"),
             false,
         );
         self.icon(
             [453, 94, 44, 36],
             "\u{e72c}",
-            "Actualizar",
+            tr!("Actualizar"),
             Action::Page(Page::Tray),
             true,
         );
         if self.p.rows.is_empty() {
             b.text(
-                "Accesos de VEIL",
+                tr!("Accesos de VEIL"),
                 [20, 154, 478, 38],
                 15,
                 t.muted,
@@ -32,12 +35,12 @@ impl Painter<'_> {
                 true,
             );
             for (i, (label, a)) in [
-                ("Red e Internet", Action::Page(Page::Network)),
-                ("Volumen y energía", Action::Page(Page::Controls)),
+                (tr!("Red e Internet"), Action::Page(Page::Network)),
+                (tr!("Volumen y energía"), Action::Page(Page::Controls)),
                 ("Bluetooth", settings("bluetooth")),
                 ("USB", settings("usb")),
-                ("Seguridad", settings("windowsdefender")),
-                ("Notificaciones", settings("notifications")),
+                (tr!("Seguridad"), settings("windowsdefender")),
+                (tr!("Notificaciones"), settings("notifications")),
             ]
             .into_iter()
             .enumerate()
@@ -50,11 +53,11 @@ impl Painter<'_> {
                 )
             }
             let why = if changed {
-                "Windows cambió su bandeja y VEIL ya no puede leerla."
+                tr!("Windows cambió su bandeja y VEIL ya no puede leerla.")
             } else if !c.tray {
-                "Leer la bandeja está apagado en Avanzado."
+                tr!("Leer la bandeja está apagado en Avanzado.")
             } else {
-                "Los iconos de terceros requieren la barra de Windows."
+                tr!("Los iconos de terceros requieren la barra de Windows.")
             };
             b.text(why, [20, 374, 478, 44], 13, t.muted, false, true);
             return;
@@ -73,14 +76,14 @@ impl Painter<'_> {
         self.icon(
             [18, 449, 44, 38],
             "\u{e76b}",
-            "Anterior",
+            tr!("Anterior"),
             Action::Scroll(-12),
             true,
         );
         self.icon(
             [453, 449, 44, 38],
             "\u{e76c}",
-            "Siguiente",
+            tr!("Siguiente"),
             Action::Scroll(12),
             true,
         );

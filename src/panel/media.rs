@@ -9,9 +9,9 @@ impl Painter<'_> {
             let off = !c.privacy.music;
             b.text(
                 if off {
-                    "Apagada en Privacidad"
+                    tr!("Apagada en Privacidad")
                 } else {
-                    "Nada en reproducción"
+                    tr!("Nada en reproducción")
                 },
                 [18, 72, 368, 56],
                 16,
@@ -22,9 +22,9 @@ impl Painter<'_> {
             self.button(
                 [92, 136, 220, 38],
                 if off {
-                    "Cambiarlo"
+                    tr!("Cambiarlo")
                 } else {
-                    "Ajustes de música"
+                    tr!("Ajustes de música")
                 },
                 Action::Settings(if off {
                     section::PRIVACY
@@ -61,16 +61,30 @@ impl Painter<'_> {
         let id = &s.id;
         let can = s.can;
         for (i, (enabled, g, name, order)) in [
-            (can.shuffle, "\u{e8b1}", "Aleatorio", Shuffle(id.clone())),
-            (can.previous, "\u{e892}", "Anterior", Previous(id.clone())),
+            (
+                can.shuffle,
+                "\u{e8b1}",
+                tr!("Aleatorio"),
+                Shuffle(id.clone()),
+            ),
+            (
+                can.previous,
+                "\u{e892}",
+                tr!("Anterior"),
+                Previous(id.clone()),
+            ),
             (
                 if s.playing { can.pause } else { can.play },
                 if s.playing { "\u{e769}" } else { "\u{e768}" },
-                if s.playing { "Pausar" } else { "Reproducir" },
+                if s.playing {
+                    tr!("Pausar")
+                } else {
+                    tr!("Reproducir")
+                },
                 Toggle(id.clone()),
             ),
-            (can.next, "\u{e893}", "Siguiente", Next(id.clone())),
-            (can.repeat, "\u{e8ee}", "Repetir", Repeat(id.clone())),
+            (can.next, "\u{e893}", tr!("Siguiente"), Next(id.clone())),
+            (can.repeat, "\u{e8ee}", tr!("Repetir"), Repeat(id.clone())),
         ]
         .into_iter()
         .enumerate()
@@ -109,9 +123,9 @@ impl Painter<'_> {
                     self.target(
                         area,
                         if delta < 0. {
-                            "Retroceder 10 segundos"
+                            tr!("Retroceder 10 segundos")
                         } else {
-                            "Adelantar 10 segundos"
+                            tr!("Adelantar 10 segundos")
                         },
                         Player(Seek(id.clone(), (at + delta).clamp(0., s.length))),
                     )
@@ -132,11 +146,11 @@ impl Painter<'_> {
             self.icon(
                 [18, 211, 36, 32],
                 if level.muted { "\u{e74f}" } else { "\u{e767}" },
-                "Silenciar o activar",
+                tr!("Silenciar o activar"),
                 Player(Mix(s.app.clone(), Mute)),
                 level.muted,
             );
-            self.toggles(level.muted, "Silenciar", "");
+            self.toggles(level.muted, tr!("Silenciar"), "");
             track(227, level.value as f64 / 100., t.accent);
             self.p.tracks.push(([61, 211, 282, 32], Slider::App));
             b.figures(
@@ -148,7 +162,7 @@ impl Painter<'_> {
             );
         } else {
             b.text(
-                "Volumen de la aplicación no disponible",
+                tr!("Volumen de la aplicación no disponible"),
                 [18, 212, 368, 28],
                 12,
                 t.muted,

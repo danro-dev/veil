@@ -109,7 +109,7 @@ pub fn start(dock: isize) -> Session {
                     .map(|i| {
                         format!(
                             "{}{}",
-                            if i.button { "Menú · " } else { "" },
+                            if i.button { tr!("Menú · ") } else { "" },
                             i.name.split_whitespace().collect::<Vec<_>>().join(" ")
                         )
                     })
@@ -132,7 +132,7 @@ pub fn start(dock: isize) -> Session {
                             if item.invoke(menu).is_err() {
                                 windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
                                 std::ptr::null_mut(),
-                                wide("El elemento cambió o Windows no admite esta acción. Usá la barra original.").as_ptr(),
+                                wide(tr!("El elemento cambió o Windows no admite esta acción. Usá la barra original.")).as_ptr(),
                                 wide("VEIL").as_ptr(),48
                             );
                             }
@@ -157,8 +157,12 @@ fn inspect_without_invoking() {
         .unwrap();
     println!(
         "Controles: {}; botones de aplicación: {}",
-        rows.iter().filter(|s| !s.starts_with("Menú · ")).count(),
-        rows.iter().filter(|s| s.starts_with("Menú · ")).count()
+        rows.iter()
+            .filter(|s| !s.starts_with(tr!("Menú · ")))
+            .count(),
+        rows.iter()
+            .filter(|s| s.starts_with(tr!("Menú · ")))
+            .count()
     );
     assert!(rows.iter().all(|s| !s.is_empty()));
 }

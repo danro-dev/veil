@@ -59,7 +59,7 @@ impl Widget for Load {
         };
         if d.cells[1] == 1 {
             let half = (w - 36) / 2;
-            for (x, name, v) in [(12, "CPU", s.cpu), (24 + half, "Memoria", s.memory)] {
+            for (x, name, v) in [(12, "CPU", s.cpu), (24 + half, tr!("Memoria"), s.memory)] {
                 b.text(name, [x, 10, half, 18], 12, t.muted, false, false);
                 b.figures(&percent(v), [x - 4, 26, half, 30], 21, t.fg, true);
                 Self::bar(p, [x, 66, half], v, tone(v))
@@ -78,14 +78,14 @@ impl Widget for Load {
             false,
         );
         Self::curve(p, d, [12, 38, w - 24, 38]);
-        label(12, 82, w - 24, "Memoria", &percent(s.memory));
+        label(12, 82, w - 24, tr!("Memoria"), &percent(s.memory));
         Self::bar(p, [12, 102, w - 24], s.memory, tone(s.memory));
         let free = if known {
-            format!("{} libres", size(s.free))
+            say!("{} libres", "{} free", size(s.free))
         } else {
             "–".into()
         };
-        label(12, 112, w - 24, "Disco", &free);
+        label(12, 112, w - 24, tr!("Disco"), &free);
         Self::bar(p, [12, 132, w - 24], s.disk, tone(s.disk));
         for (x, icon, v) in [(12, "\u{e74b}", s.down), (w / 2 + 4, "\u{e74a}", s.up)] {
             b.glyph(icon, [x, 150, 14, 22], 11, t.accent);

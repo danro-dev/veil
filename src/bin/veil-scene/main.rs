@@ -3,6 +3,10 @@
 //! Al cortarse la entrada, termina.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 // La importación y las listas las usa solo veil.exe.
+#[macro_use]
+#[allow(dead_code)]
+#[path = "../../lang.rs"]
+mod lang;
 mod desk;
 mod ears;
 #[allow(dead_code)]
@@ -71,6 +75,7 @@ struct Args {
     clicks: bool,
     rhythm: bool,
     quiet: bool,
+    english: bool,
     develop: bool,
     fps: Option<u32>,
     picture: Option<PathBuf>,
@@ -86,6 +91,7 @@ impl Args {
             clicks: false,
             rhythm: false,
             quiet: false,
+            english: false,
             develop: false,
             fps: None,
             picture: None,
@@ -97,6 +103,7 @@ impl Args {
                 "--clics" => out.clicks = true,
                 "--ritmo" => out.rhythm = true,
                 "--quieta" => out.quiet = true,
+                "--ingles" => out.english = true,
                 "--desarrollo" => out.develop = true,
                 "--datos" => out.data = args.next()?.into(),
                 "--escena" => out.scene = args.next()?.into(),
@@ -792,7 +799,8 @@ fn open(
                 "FPS",
                 &args.fps.unwrap_or(scene.fps).min(scene.fps).to_string(),
             )
-            .replace("QUIET", if args.quiet { "true" } else { "false" });
+            .replace("QUIET", if args.quiet { "true" } else { "false" })
+            .replace("LANGUAGE", if args.english { "'en'" } else { "'es'" });
         page.AddScriptToExecuteOnDocumentCreated(
             &HSTRING::from(script),
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))),
@@ -985,6 +993,7 @@ fn main() {
         );
         std::process::exit(2)
     };
+    lang::set(if args.english { "en" } else { "es" });
     let scene = match Scene::read(&args.scene) {
         Ok(s) => s,
         Err(e) => {

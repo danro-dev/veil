@@ -40,7 +40,7 @@ pub fn list() -> Vec<String> {
     out
 }
 pub fn options() -> Vec<Opt> {
-    vec![option("file", "Nota", "note", "".into())]
+    vec![option("file", tr!("Nota"), "note", "".into())]
 }
 
 /// Un archivo de texto que se guarda solo.
@@ -64,7 +64,7 @@ impl Paged {
         (out, text)
     }
     fn read(&mut self) -> Result<String, String> {
-        let broken = |_| "No se pudo leer la nota".to_owned();
+        let broken = |_| tr!("No se pudo leer la nota").to_owned();
         let size = match fs::metadata(&self.path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 self.known.clear();
@@ -74,10 +74,11 @@ impl Paged {
         };
         // Más larga de lo que se puede escribir: mostrarla cortada y guardarla la perdería.
         if size > text::LIMIT as u64 {
-            return Err("La nota es demasiado larga".into());
+            return Err(tr!("La nota es demasiado larga").into());
         }
         let bytes = fs::read(&self.path).map_err(broken)?;
-        let text = String::from_utf8(bytes).map_err(|_| "La nota no es texto UTF-8".to_owned())?;
+        let text =
+            String::from_utf8(bytes).map_err(|_| tr!("La nota no es texto UTF-8").to_owned())?;
         self.known = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
         Ok(self.known.clone())
     }
@@ -241,7 +242,7 @@ impl Widget for Notes {
         self.height = p.h - 20;
         self.fit(p.w - 2 * EDGE, b.zoom());
         if self.text.get().is_empty() && !d.typing {
-            p.note("Escribí algo acá", "\u{e70b}");
+            p.note(tr!("Escribí algo acá"), "\u{e70b}");
             return Ok(());
         }
         if std::mem::take(&mut self.follow) {

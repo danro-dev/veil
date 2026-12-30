@@ -70,6 +70,7 @@ veil.on('ritmo',   r => {})  // { bandas: 32 números de 0 a 1 }, 30 por segundo
 veil.on('pausa',   p => {})  // { si }: se detuvo o volvió
 veil.quieto                  // la persona pidió menos movimiento
 veil.cuadros                 // cuadros por segundo vigentes
+veil.idioma                  // idioma de VEIL: 'en' o 'es'
 ```
 
 Lo último que hubo de cada cosa llega apenas te suscribís: no hace falta pedir nada.

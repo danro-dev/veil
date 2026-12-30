@@ -1,71 +1,88 @@
 <div align="center">
 
-<img src="docs/capturas/icono.png" alt="La flor de VEIL" width="96" height="96">
+<img src="docs/capturas/portada.webp" alt="VEIL. Your Windows 11 desktop, your way. Below, a desktop with the bar on top, clock, tasks, calendar and music widgets, and the dock with one icon enlarged" width="100%">
 
-# VEIL
+<br><br>
 
-**Tu escritorio de Windows 11, a tu manera.**<br>
-Dock, barra, lanzador, widgets y fondos animados en un solo programa. Sin reemplazar Windows.
+**A dock, a top bar, search, widgets and animated wallpapers that all share one style.**<br>
+A 9 MB program that sits on top of Windows without replacing it.
 
-![Versión 1.0.0](https://img.shields.io/badge/versión-1.0.0-f4b6a6?labelColor=232326)
-![Windows 11 de 64 bits](https://img.shields.io/badge/Windows_11-x64-3d3d44?labelColor=232326)
-![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-3d3d44?labelColor=232326&logo=rust&logoColor=white)
-![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-3d3d44?labelColor=232326)
-[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-3d3d44?labelColor=232326)](LICENSE)
+**English** · [Español](README.es.md)
 
-[Qué trae](#qué-trae) · [Instalar](#instalar) · [Primeros pasos](#primeros-pasos) · [Privacidad](#privacidad) · [Cómo funciona](#cómo-funciona) · [Guía completa](docs/GUIA.md)
+![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Windows 11, 64-bit](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
+![Made with Rust](https://img.shields.io/badge/Rust-native_Win32-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
+![No telemetry](https://img.shields.io/badge/telemetry-none-4b5bdc?style=flat-square&labelColor=241a55)
+[![MIT license](https://img.shields.io/badge/license-MIT-4b5bdc?style=flat-square&labelColor=241a55)](LICENSE)
+
+**[Install](#install)** · [First steps](#first-steps) · [Privacy](#privacy) · [How it works](#how-it-works) · [Full guide](docs/GUIDE.md)
 
 </div>
 
+<br>
+
+## One click changes everything
+
+Pick a theme and the dock, the bar, the widgets and the panels change together. Eight come built in; yours are saved in a file you can share.
+
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/capturas/claro.png">
-  <img alt="Un escritorio con VEIL: la barra arriba, widgets de reloj, tareas, calendario y música, y el dock abajo con un icono ampliado" src="docs/capturas/escritorio.png" width="100%">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/capturas/temas-quieto.webp">
+  <img alt="The same desktop goes through VEIL’s eight themes: Night, Paper, Ember, Lavender, Forest, Neon, Ocean and Graphite" src="docs/capturas/temas.webp" width="100%">
 </picture>
+
+## A dock that responds
+
+Put it on any of the four edges. It steps aside when a window covers it, and it shows live thumbnails, folders, the Recycle Bin and each app’s notifications.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/capturas/dock-quieto.webp">
+  <img alt="The pointer moves along the dock and the icons grow as it passes" src="docs/capturas/dock.webp" width="100%">
+</picture>
+
+## Everything within reach
 
 <table>
   <tr>
-    <td width="33%" valign="top">
-      <b>Todo en uno</b><br>
-      Dock con ampliación, barra por módulos, buscador, widgets, fondos y centro de controles que comparten tema, atajos y ajustes.
-    </td>
-    <td width="33%" valign="top">
-      <b>Liviano de verdad</b><br>
-      Un ejecutable de 8 MB, sin Electron. En reposo usa menos del 0,1 % del procesador, y con juegos deja de dibujar.
-    </td>
-    <td width="33%" valign="top">
-      <b>Nada irreversible</b><br>
-      Tu barra de Windows queda como está hasta que elijas ocultarla. Si VEIL se cierra, un segundo proceso la devuelve.
-    </td>
+    <td width="50%" valign="top"><a href="docs/capturas/buscador.webp"><img alt="The search with app and action results" src="docs/capturas/buscador-detalle.webp"></a><br><b>Search</b><br>Apps, windows, files, math, conversions and emoji. It understands typos.</td>
+    <td width="50%" valign="top"><a href="docs/capturas/claro.webp"><img alt="The Controls panel with Wi-Fi, Bluetooth, dark mode, volume and brightness" src="docs/capturas/controles-detalle.webp"></a><br><b>Controls</b><br>Connect your headphones, choose where sound plays, and set volume, brightness and night light.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/capturas/escritorio.webp"><img alt="Clock and task widgets over the wallpaper" src="docs/capturas/widgets-detalle.webp"></a><br><b>Widgets</b><br>Clock, tasks, calendar, notes, photos and six more. Add them with a click and drag them into place.</td>
+    <td width="50%" valign="top"><a href="docs/capturas/musica.webp"><img alt="The music panel with cover, progress and volume" src="docs/capturas/musica-detalle.webp"></a><br><b>Music</b><br>What’s playing, with its cover and the volume of each app.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/capturas/personalizacion.webp"><img alt="The theme gallery in Personalization" src="docs/capturas/personalizacion-detalle.webp"></a><br><b>Personalization</b><br>Move the pointer over a theme to see how it looks before you choose it.</td>
+    <td width="50%" valign="top"><a href="docs/capturas/reposo.webp"><img alt="The idle view with the time over a landscape" src="docs/capturas/reposo-detalle.webp"></a><br><b>Idle view</b><br>Your time, your music and your wallpaper while you’re away.</td>
   </tr>
 </table>
 
-## Qué trae
+## Wallpapers that move
+
+<img alt="The eight animated wallpapers: Aurora, Rain, Constellation, Depth, Waves, Vinyl, Clock and Your video" src="docs/capturas/escenas.webp" width="100%">
+
+Eight scenes come built in. Some follow the pointer or the music, and they all stop during full-screen games. You can also [make your own in HTML](docs/SCENES.md).
+
+<details>
+<summary><b>See everything it includes</b></summary>
+<br>
 
 | | |
 |---|---|
-| **Dock** | En los cuatro bordes, con miniaturas en vivo, carpetas, Papelera y avisos por aplicación. Se aparta solo si una ventana lo tapa. |
-| **Barra** | 18 módulos para ordenar arrastrando: música, ventanas, reloj, red, sonido, batería, bandeja y más. Curva, flotante o recta. |
-| **Buscador** | Aplicaciones, ventanas, archivos, acciones, emojis, cuentas y conversiones. Entiende errores de tipeo y aprende de lo que más abrís. |
-| **Aspecto** | Ocho temas, cuatro perfiles, cristal, bordes, sombras y todas las medidas. Los temas se exportan en un archivo para compartir. |
-| **Fondos** | Imagen por pantalla, presentación, cambio según la hora y ocho escenas animadas. Podés [hacer la tuya](docs/ESCENAS.md) en HTML. |
-| **Widgets** | Once: reloj, calendario, música, sistema, batería, notas, tareas, accesos, fotos, cuenta atrás y escena. |
-| **Controles** | Wi-Fi, Bluetooth, volumen por aplicación y brillo por pantalla, con el estado real de Windows. |
-| **Automatismos** | Espacios de trabajo que reabren y ubican tus ventanas, reglas, temporizador, esquinas activas y vista de reposo. |
+| **Dock** | On any of the four edges, with live thumbnails, folders, Recycle Bin and notifications per app. It steps aside only when a window covers it. |
+| **Bar** | 18 modules you arrange by dragging: music, windows, clock, network, sound, battery, tray and more. Curve, floating or straight. |
+| **Search** | Apps, windows, files, actions, emoji, math and conversions. It understands typos and learns from what you open most. |
+| **Look** | Eight themes, four profiles, glass, borders, shadows and every measure. Themes export to a file you can share. |
+| **Wallpapers** | An image per display, slideshow, changes by time of day and eight animated scenes. You can [make your own](docs/SCENES.md) in HTML. |
+| **Widgets** | Eleven: clock, calendar, music, system, battery, notes, tasks, quick links, photos, countdown and scene. |
+| **Controls** | Wi-Fi, connecting Bluetooth headphones, choosing the output and the microphone, night light, airplane mode, volume per app and brightness per display. |
+| **Automation** | Workspaces that reopen and place your windows, rules, timer, hot corners and idle view. |
+| **Languages** | English and Spanish. You can switch at any time in Personalization. |
 
-<table>
-  <tr>
-    <td width="50%"><a href="docs/capturas/buscador.png"><img alt="El buscador con resultados de aplicaciones, ventanas y archivos" src="docs/capturas/buscador-detalle.jpg"></a><br><sub><b>Buscador.</b> Un solo lugar para abrir, calcular y encontrar</sub></td>
-    <td width="50%"><a href="docs/capturas/musica.png"><img alt="El panel de música con portada, avance y volumen" src="docs/capturas/musica-detalle.jpg"></a><br><sub><b>Música.</b> Lo que suena, con el volumen de cada aplicación</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/capturas/personalizacion.png"><img alt="La galería de temas en Personalización" src="docs/capturas/personalizacion-detalle.jpg"></a><br><sub><b>Personalización.</b> Pasá el puntero por un tema y mirá cómo queda</sub></td>
-    <td width="50%"><a href="docs/capturas/reposo.png"><img alt="La vista de reposo con la hora sobre un paisaje" src="docs/capturas/reposo-detalle.jpg"></a><br><sub><b>Vista de reposo.</b> Tu hora, tu música y tu fondo</sub></td>
-  </tr>
-</table>
+</details>
 
-## Instalar
+## Install
 
-Todavía no hay una descarga publicada. Se compila en tu equipo con [Rust y las herramientas de C++ de Visual Studio](docs/desarrollo/COMPILAR.md):
+There’s no published download yet. You build it on your computer with [Rust and the Visual Studio C++ tools](docs/desarrollo/COMPILAR.md):
 
 ```powershell
 git clone https://github.com/danro-dev/veil.git
@@ -73,90 +90,107 @@ cd veil
 .\empaquetar.cmd
 ```
 
-En `target\entrega` quedan las dos versiones:
+Both versions end up in `target\entrega`:
 
-| | Instalada | Portable |
+| | Installed | Portable |
 |---|---|---|
-| Archivo | `VEIL-1.0.0.exe` | `VEIL-1.0.0-portable.zip` |
-| Cómo se usa | Abrilo y elegí **Instalar** | Descomprimila y abrí `veil.exe` |
-| Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
-| Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |
+| File | `VEIL-1.1.0.exe` | `VEIL-1.1.0-portable.zip` |
+| How to use it | Open it and choose **Install** | Extract it and open `veil.exe` |
+| Your data | `%LOCALAPPDATA%\VEIL` | The program’s own folder |
+| Removing it | Settings → Apps | Quit VEIL and delete the folder |
 
-No pide permisos de administrador ni se abre con Windows si no lo aceptás. El programa no está firmado, así que Windows puede avisar que no lo reconoce.
+It doesn’t ask for administrator rights, and it doesn’t start with Windows unless you accept. The program isn’t signed, so Windows may say it doesn’t recognize it.
 
-## Primeros pasos
+## First steps
 
-La primera vez, una bienvenida de cuatro pasos te deja elegir estilo, aplicaciones y qué hacer con la barra de Windows. Después, con esto alcanza:
+The first time, a four-step welcome lets you choose a style, your apps and what to do with the Windows taskbar. After that, this is enough:
 
-| Atajo o gesto | Qué hace |
+| Shortcut or gesture | What it does |
 |---|---|
-| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>O</kbd> | Vista general y buscador |
-| Clic en la flor | Lanzador con todas tus aplicaciones |
-| Clic derecho en la flor | Personalización, energía y salida |
-| <kbd>Ctrl</kbd> + rueda sobre el dock o la barra | Cambia el tamaño |
-| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F6</kbd> | Entra en la barra con el teclado; otra vez, en el dock |
-| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>/</kbd> | Muestra todos los atajos |
-| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Mayús</kbd> + <kbd>T</kbd> | **Devuelve la barra de Windows**, aunque VEIL no responda |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>O</kbd> | Overview and search |
+| Click the logo | Launcher with all your apps |
+| Right-click the logo | Personalization, power and exit |
+| <kbd>Ctrl</kbd> + wheel over the dock or the bar | Changes the size |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F6</kbd> | Enters the bar with the keyboard; press it again for the dock |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>/</kbd> | Shows every shortcut |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | **Brings back the Windows taskbar**, even if VEIL isn’t responding |
 
-En el buscador, el primer signo cambia lo que hace: `=` calcula, `>` acciones, `/` archivos, `@` ventanas, `:` emojis y `?` la web.
+In the search, the first sign changes what it does: `=` calculates, `>` actions, `/` files, `@` windows, `:` emoji and `?` the web.
 
-El resto está en la **[guía completa](docs/GUIA.md)**, y si algo falla, en la **[ayuda](docs/AYUDA.md)**.
+**¿Preferís español?** Personalization → Home → Language · Idioma. It changes right away.
 
-## Privacidad
+The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in the **[help](docs/HELP.md)**.
 
-**Nada sale de tu equipo.** VEIL no tiene cuenta, no mide cómo lo usás y no se conecta a Internet. Una búsqueda web se abre en tu navegador, y solo cuando la confirmás.
+## Privacy
 
-- **Personalización → Privacidad** muestra las ocho cosas que VEIL puede leer, dónde queda cada una y un interruptor para apagarla.
-- El portapapeles y los avisos vienen apagados. Ninguno de los dos se guarda en disco.
-- **Borrar datos** elimina historial, notas y registros, y conserva tus temas y ajustes.
-- Las escenas corren en un proceso aparte, sin red ni teclado.
+**Nothing leaves your computer.** VEIL has no account, doesn’t track how you use it and never connects to the internet. A web search opens in your browser, and only once you confirm it.
 
-## Cómo funciona
+- **Personalization → Privacy** shows the eight things VEIL can read, where each one is kept and a switch to turn it off.
+- The clipboard and the notifications are off by default. Neither is saved to disk.
+- You can delete the history, notes and logs in one step, and keep your themes and settings.
+- Scenes run in a separate process, with no network or keyboard.
+
+## How it works
 
 ```mermaid
 flowchart TB
-    V["<b>veil.exe</b><br>dock, barra, paneles y widgets"]
-    G["<b>veil.exe</b>, auxiliar<br>cuida la barra de Windows"]
-    S["<b>veil-scene.exe</b>, opcional<br>fondos en HTML, sin red"]
-    V <-->|"si uno se cierra, el otro<br>devuelve la barra"| G
-    V -->|"abre, detiene<br>y cierra"| S
+    V["<b>veil.exe</b><br>dock, bar, panels and widgets"]
+    G["<b>veil.exe</b>, helper<br>looks after the Windows taskbar"]
+    S["<b>veil-scene.exe</b>, optional<br>HTML wallpapers, no network"]
+    V <-->|"if one closes, the other<br>brings the taskbar back"| G
+    V -->|"opens, pauses<br>and closes"| S
 ```
 
-Explorer sigue funcionando debajo. VEIL dibuja sus ventanas con Win32 y GDI+, y pide a Windows el desenfoque, las miniaturas, el sonido y la música. Solo `veil-scene.exe` carga WebView2, y nada más que mientras hay una escena.
+Explorer keeps running underneath. VEIL draws its windows with Win32 and GDI+, and asks Windows for the blur, the thumbnails, the sound and the music. Only `veil-scene.exe` loads WebView2, and only while there’s a scene.
 
-Cuatro funciones usan partes de Windows sin contrato público: ocultar su barra, leer la bandeja, leer los anclados y poner escenas detrás de los iconos. VEIL las comprueba al iniciar. Si una actualización las cambia, usa una alternativa y te lo explica.
+Your Windows taskbar stays as it is until you choose to hide it. If VEIL closes, a second process brings it back.
 
-| Medido en Windows 11, con 12 procesadores y una pantalla al 125 % | |
+<details>
+<summary><b>Measured usage and the parts of Windows it relies on</b></summary>
+<br>
+
+| Measured on Windows 11, with 12 processors and one display at 125% | |
 |---|---|
-| Procesador en reposo, sin widgets | 0,065 % del equipo |
-| Procesador con Sistema y Música en el escritorio | 0,090 % del equipo |
-| Barra de Windows de vuelta al cerrar VEIL a la fuerza | 256 ms como mucho |
-| Memoria tras abrir y cerrar 5600 superficies | de 52,7 a 55,1 MB |
+| Processor at rest, without widgets | 0.065% of the computer |
+| Processor with System and Music on the desktop | 0.090% of the computer |
+| Windows taskbar back after force-closing VEIL | 256 ms at most |
+| Memory after opening and closing 5600 surfaces | from 52.7 to 55.1 MB |
 
-La barra se midió con una ficticia, y la memoria, en una compilación de desarrollo. [El detalle está en Arquitectura](docs/desarrollo/ARCHITECTURE.md).
+The taskbar was measured with a stand-in, and the memory in a development build. [The details are in Architecture](docs/desarrollo/ARCHITECTURE.md), in Spanish.
 
-## Estado
+Six features use parts of Windows with no public contract: hiding its taskbar, reading the tray, reading the pinned apps, placing scenes behind the icons, choosing the audio output, and night light. VEIL checks that they respond as expected. If an update changes them, it uses an alternative and tells you.
 
-La 1.0 tiene todo lo planeado y pasa 245 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador y juegos en pantalla completa exclusiva. [La lista entera](docs/desarrollo/ROADMAP.md).
+</details>
 
-La interfaz está en español. ¿Encontraste un fallo? [Abrí un aviso](https://github.com/danro-dev/veil/issues) con el texto de **Personalización → Avanzado → Diagnóstico**: no incluye títulos de ventanas ni rutas.
+## Status
 
-## El repositorio
+Version 1.1 has everything that was planned and passes 258 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, and games in exclusive full screen. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
+
+Found a problem? [Open an issue](https://github.com/danro-dev/veil/issues), in English or Spanish, with the text from **Personalization → Advanced → Diagnostics**: it doesn’t include window titles or paths.
+
+## For developers
+
+These documents are in Spanish: [Build and test](docs/desarrollo/COMPILAR.md) · [Behavior contract](docs/desarrollo/SPEC.md) · [Architecture](docs/desarrollo/ARCHITECTURE.md). In English: [Make a scene](docs/SCENES.md).
+
+<details>
+<summary><b>What’s in each folder</b></summary>
+<br>
 
 ```text
-src/                 el programa, en Rust
-  bin/veil-scene/    proceso de los fondos en HTML
-  bin/veil-instalar  instalador
-assets/              icono, temas, perfiles y escenas de fábrica
-tests/               escena hostil y recuperación de la barra
-docs/                guía, ayuda, escenas y capturas
-docs/desarrollo/     contrato de uso, arquitectura, plan y recorrido
+src/                 the program, in Rust
+  lang/              English texts
+  bin/veil-scene/    process for the HTML wallpapers
+  bin/veil-instalar  installer
+assets/              logo, themes, profiles and built-in scenes
+tests/               hostile scene and taskbar recovery
+docs/                guide, help, scenes and screenshots
+docs/desarrollo/     behavior contract, architecture, plan and roadmap
 ```
 
-[Compilar y probar](docs/desarrollo/COMPILAR.md) · [Contrato de uso](docs/desarrollo/SPEC.md) · [Arquitectura](docs/desarrollo/ARCHITECTURE.md) · [Hacer una escena](docs/ESCENAS.md)
+</details>
 
-## Licencia y créditos
+## License and credits
 
-[MIT](LICENSE) · desarrollado por [danrodev](https://github.com/danro-dev). Las bibliotecas incluidas conservan [sus licencias](docs/LICENCIAS.txt).
+[MIT](LICENSE) · developed by [danrodev](https://github.com/danro-dev). The bundled libraries keep [their licenses](docs/LICENCIAS.txt).
 
-Inspirado en [illogical-impulse, de end-4](https://github.com/end-4/dots-hyprland), en [Hyprland](https://hypr.land) y en el dock de macOS. VEIL es independiente de esos proyectos y de Microsoft.
+Inspired by [end-4’s illogical-impulse](https://github.com/end-4/dots-hyprland), [Hyprland](https://hypr.land) and the macOS dock. VEIL is independent of those projects and of Microsoft.

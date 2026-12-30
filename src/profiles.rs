@@ -13,7 +13,8 @@ pub const FACTORY: [(&str, &str); 4] = [
     ("tactil", include_str!("../assets/perfiles/tactil.toml")),
 ];
 /// Lo que un perfil no toca: anclados, pantallas, atajos, datos propios y la barra de Windows.
-const OWN: [&str; 35] = [
+const OWN: [&str; 36] = [
+    "language",
     "tray",
     "corners",
     "quiet",
@@ -70,7 +71,9 @@ fn parse(text: &str) -> Option<File> {
 }
 pub fn find(id: &str) -> Option<File> {
     if let Some((_, text)) = FACTORY.iter().find(|f| f.0 == id) {
-        return parse(text);
+        let mut file = parse(text)?;
+        file.name = tr!(&file.name).to_owned();
+        return Some(file);
     }
     if id.is_empty() || !themes::safe_id(id) {
         return None;
@@ -85,7 +88,7 @@ pub fn find(id: &str) -> Option<File> {
 pub fn list() -> Vec<(String, String, bool)> {
     let mut out: Vec<_> = FACTORY
         .iter()
-        .filter_map(|(id, text)| Some((id.to_string(), parse(text)?.name, false)))
+        .filter_map(|(id, _)| Some((id.to_string(), find(id)?.name, false)))
         .collect();
     let mut own: Vec<_> = fs::read_dir(folder())
         .into_iter()
@@ -139,11 +142,11 @@ pub fn apply(c: &Config, id: &str) -> Option<Config> {
 pub fn store(c: &Config, name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 40 {
-        return Err("Poné un nombre de hasta 40 letras".into());
+        return Err(tr!("Poné un nombre de hasta 40 letras").into());
     }
     let id = themes::slug(name);
     if FACTORY.iter().any(|f| f.0 == id) {
-        return Err("Ese nombre es de un perfil de fábrica".into());
+        return Err(tr!("Ese nombre es de un perfil de fábrica").into());
     }
     let file = File {
         format: 1,
@@ -163,12 +166,12 @@ pub fn forget(id: &str) -> bool {
 pub fn changes(a: &Config, b: &Config) -> String {
     let mut diff = crate::config::Changes::new(a, b);
     let named = [
-        ("theme", "Tema"),
-        ("dock_edge", "Posición del dock"),
-        ("bar_shape", "Forma de la barra"),
-        ("bar_left", "Módulos"),
-        ("density", "Densidad"),
-        ("bar_media", "Música en la barra"),
+        ("theme", tr!("Tema")),
+        ("dock_edge", tr!("Posición del dock")),
+        ("bar_shape", tr!("Forma de la barra")),
+        ("bar_left", tr!("Módulos")),
+        ("density", tr!("Densidad")),
+        ("bar_media", tr!("Música en la barra")),
     ];
     let mut out: Vec<&str> = named
         .into_iter()
@@ -180,9 +183,9 @@ pub fn changes(a: &Config, b: &Config) -> String {
     out.extend(toggles.chain(knobs).filter(|v| diff.has(v.0)).map(|v| v.1));
     let more = out.len().saturating_sub(3);
     match (out.len(), more) {
-        (0, _) => "Ya estaba así".into(),
+        (0, _) => tr!("Ya estaba así").into(),
         (_, 0) => out.join(", "),
-        _ => format!("{} y {more} más", out[..3].join(", ")),
+        _ => say!("{} y {more} más", "{} and {more} more", out[..3].join(", ")),
     }
 }
 #[test]
@@ -198,7 +201,7 @@ fn profiles_keep_what_is_yours() {
         action: r"C:\App\uno.exe".into(),
     }];
     c.launcher.groups = vec![crate::launcher::Group {
-        name: "Trabajo".into(),
+        name: tr!("Trabajo").into(),
         apps: vec![r"C:\App\uno.exe".into()],
     }];
     c.search.web = "brave".into();
@@ -228,7 +231,7 @@ fn profiles_keep_what_is_yours() {
             (&after.wallpapers, &after.scenes),
             (&c.wallpapers, &c.scenes)
         );
-        assert_ne!(changes(&c, &after), "Ya estaba así");
+        assert_ne!(changes(&c, &after), tr!("Ya estaba así"));
         // Volver a aplicarlo no cambia nada, venga de donde venga.
         let other = apply(&apply(&c, "tactil").unwrap(), id).unwrap();
         assert_eq!(other, after);
@@ -239,7 +242,7 @@ fn profiles_keep_what_is_yours() {
         values: values(&c),
     })
     .unwrap();
-    assert!(!["uno.exe", "Ctrl+Alt", "Fotos"]
+    assert!(!["uno.exe", "Ctrl+Alt", tr!("Fotos")]
         .iter()
         .any(|v| saved.contains(v)));
     assert!(parse(&saved).is_some());

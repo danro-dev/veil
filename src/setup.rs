@@ -4,6 +4,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     ptr::{null, null_mut},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 use windows::{
@@ -23,10 +24,12 @@ use windows_sys::Win32::{
 #[cfg_attr(not(test), allow(dead_code))]
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Lo único que se copia al instalar y lo único que se borra de esa carpeta al quitar.
-pub const FILES: [&str; 4] = [
+pub const FILES: [&str; 6] = [
     "veil.exe",
     "veil-scene.exe",
+    "Restore taskbar.cmd",
     "Restaurar barra.cmd",
+    "Help.md",
     "Ayuda.md",
 ];
 /// Lo que VEIL escribe en su carpeta de datos. Lo demás que haya ahí no es suyo.
@@ -106,12 +109,27 @@ pub fn shortcut(at: &Path, target: &Path) -> Result<(), String> {
             link.cast::<IPersistFile>()?.Save(&HSTRING::from(at), true)
         }
     };
-    make().map_err(|e| format!("No pude crear {}: {}", at.display(), e.message()))
+    make().map_err(|e| {
+        say!(
+            "No pude crear {}: {}",
+            "I couldn’t create {}: {}",
+            at.display(),
+            e.message()
+        )
+    })
+}
+static TEST: AtomicBool = AtomicBool::new(false);
+/// Una copia de prueba solo trata con otras de prueba.
+#[allow(dead_code)]
+pub fn only_tests() {
+    TEST.store(true, Ordering::Relaxed)
 }
 /// Dock de una copia abierta. Las de prueba llevan otro título y no cuentan.
 fn open_dock() -> Option<(HWND, u32)> {
     unsafe {
-        let (class, title) = (wide("VeilNative"), wide("VEIL"));
+        let test = TEST.load(Ordering::Relaxed);
+        let title = wide(if test { "VEIL · prueba" } else { "VEIL" });
+        let class = wide("VeilNative");
         let mut h = null_mut();
         loop {
             h = FindWindowExW(null_mut(), h, class.as_ptr(), title.as_ptr());
@@ -126,8 +144,22 @@ fn open_dock() -> Option<(HWND, u32)> {
         }
     }
 }
+/// Le avisa a la copia abierta que la volvieron a abrir: muestra el dock.
+#[allow(dead_code)]
+pub fn call_open(message: u32) {
+    if let Some((dock, _)) = open_dock() {
+        unsafe {
+            PostMessageW(dock, message, 0, 0);
+        }
+    }
+}
+/// La copia abierta es otro programa: otra versión, o la misma en otra carpeta.
+#[allow(dead_code)]
+pub fn other_open() -> bool {
+    let own = std::env::current_exe().ok();
+    running().zip(own).is_some_and(|(a, b)| !same(&a, &b))
+}
 /// Programa de la copia abierta, si hay una.
-#[cfg(feature = "instalador")]
 #[allow(dead_code)]
 pub fn running() -> Option<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
@@ -159,14 +191,14 @@ pub fn close_open(wait: Duration) -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("VEIL está abierto y no contesta. No lo cierro a la fuerza para no dejarte sin la barra de Windows: salí desde su flor y volvé a intentar.".into())
+    Err(tr!("VEIL está abierto y no contesta. No lo cierro a la fuerza para no dejarte sin la barra de Windows: salí desde su logo y volvé a intentar.").into())
 }
 pub fn starts_with_windows() -> bool {
     Places::real().is_some_and(|p| p.startup.exists())
 }
 /// Pone o saca el acceso de la carpeta de Inicio. Solo a pedido de la persona.
 pub fn start_with_windows(on: bool) -> Result<(), String> {
-    let p = Places::real().ok_or("No encontré la carpeta de Inicio")?;
+    let p = Places::real().ok_or(tr!("No encontré la carpeta de Inicio"))?;
     if on {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         shortcut(&p.startup, &exe)
@@ -324,7 +356,7 @@ pub fn ask(
     unsafe {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         c.hInstance = GetModuleHandleW(null());
-        // El recurso 1 es la flor.
+        // El recurso 1 es la marca.
         c.Anonymous1.pszMainIcon = std::ptr::without_provenance(1);
         let (mut chosen, mut on) = (0, 0);
         TaskDialogIndirect(&c, &mut chosen, null_mut(), &mut on);
@@ -377,7 +409,12 @@ pub mod install {
     /// lado, después se cambian los nombres. Si algo falla, vuelven los de antes.
     pub fn swap(dir: &Path, files: &[(&str, &[u8])]) -> Result<(), String> {
         use io::Write;
-        fs::create_dir_all(dir).map_err(|e| format!("No pude crear la carpeta: {e}"))?;
+        fs::create_dir_all(dir).map_err(|e| {
+            say!(
+                "No pude crear la carpeta: {e}",
+                "I couldn’t create the folder: {e}"
+            )
+        })?;
         let names: Vec<_> = files.iter().map(|f| f.0).collect();
         mend(dir, &names);
         let clean = || {
@@ -393,7 +430,10 @@ pub mod install {
             };
             if let Err(e) = write() {
                 clean();
-                return Err(format!("No pude copiar {name}: {e}"));
+                return Err(say!(
+                    "No pude copiar {name}: {e}",
+                    "I couldn’t copy {name}: {e}"
+                ));
             }
         }
         let mut done = vec![];
@@ -419,8 +459,9 @@ pub mod install {
                     }
                 }
                 clean();
-                return Err(format!(
-                    "No pude reemplazar {name}: {e}. Quedó como estaba."
+                return Err(say!(
+                    "No pude reemplazar {name}: {e}. Quedó como estaba.",
+                    "I couldn’t replace {name}: {e}. It stayed as it was."
                 ));
             }
             done.push((*name, had))
@@ -513,8 +554,9 @@ pub mod install {
                 )
             };
             if error != 0 {
-                return Err(format!(
-                    "No pude anotar VEIL en Aplicaciones instaladas ({error})"
+                return Err(say!(
+                    "No pude anotar VEIL en Aplicaciones instaladas ({error})",
+                    "I couldn’t add VEIL to Installed apps ({error})"
                 ));
             }
         }

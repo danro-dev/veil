@@ -10,8 +10,8 @@ pub struct Calendar {
 pub fn options() -> Vec<Opt> {
     vec![choice(
         "first",
-        "La semana empieza",
-        &[("monday", "Lunes"), ("sunday", "Domingo")],
+        tr!("La semana empieza"),
+        &[("monday", tr!("Lunes")), ("sunday", tr!("Domingo"))],
     )]
 }
 /// Día que cae en cada casilla; fuera del mes, negativo o de más.
@@ -47,27 +47,35 @@ impl Widget for Calendar {
         let sunday = d.text("first") == "sunday";
         let blank = cells(first, sunday);
         let name = if self.away == 0 {
-            MONTHS[month].to_owned()
+            tr!(MONTHS[month]).to_owned()
         } else {
-            format!("{} {year}", MONTHS[month])
+            format!("{} {year}", tr!(MONTHS[month]))
         };
-        p.target([10, 8, w - 80, 26], 8, "Volver a este mes", Act::Own(1));
+        p.target(
+            [10, 8, w - 80, 26],
+            8,
+            tr!("Volver a este mes"),
+            Act::Own(1),
+        );
         b.text(&name, [12, 8, w - 84, 26], 14, t.fg, true, false);
         p.button(
             [w - 66, 8, 28, 26],
             "\u{e76b}",
             11,
-            "Mes anterior",
+            tr!("Mes anterior"),
             Act::Own(0),
         );
         p.button(
             [w - 36, 8, 28, 26],
             "\u{e76c}",
             11,
-            "Mes siguiente",
+            tr!("Mes siguiente"),
             Act::Own(2),
         );
-        let mut names = ["L", "M", "X", "J", "V", "S", "D"];
+        let mut names: Vec<_> = crate::lang::pick("LMXJVSD", "MTWTFSS")
+            .chars()
+            .map(String::from)
+            .collect();
         if sunday {
             names.rotate_right(1)
         }

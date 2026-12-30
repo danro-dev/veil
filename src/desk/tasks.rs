@@ -11,8 +11,8 @@ const CLEAN: u32 = 1;
 
 pub fn options() -> Vec<Opt> {
     vec![
-        option("title", "Título", "text", "Tareas".into()),
-        option("file", "Lista", "note", "".into()),
+        option("title", tr!("Título"), "text", tr!("Tareas").into()),
+        option("file", tr!("Lista"), "note", "".into()),
     ]
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -147,7 +147,7 @@ impl Widget for Tasks {
                 [w - 40, 8, 30, 24],
                 "\u{e74d}",
                 12,
-                "Quitar las hechas",
+                tr!("Quitar las hechas"),
                 act,
             )
         }
@@ -178,9 +178,9 @@ impl Widget for Tasks {
             }
             let lifted = self.held.is_some_and(|h| h.0 == i && h.2);
             let Some(task) = task else {
-                p.target(area, 6, "Agregar una tarea", Act::Own(100 + i as u32));
+                p.target(area, 6, tr!("Agregar una tarea"), Act::Own(100 + i as u32));
                 b.glyph("\u{e710}", [12, y + 5, 17, 17], 11, t.muted);
-                b.text("Agregar…", line, SIZE, t.muted, false, false);
+                b.text(tr!("Agregar…"), line, SIZE, t.muted, false, false);
                 continue;
             };
             p.target(area, 6, &task.text, Act::Own(100 + i as u32));

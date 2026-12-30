@@ -5,7 +5,7 @@
 VEIL no toca tu barra de Windows hasta que elijas ocultarla. Para recuperarla, cualquiera de estas:
 
 1. **Ctrl + Alt + Mayús + T**. Funciona aunque VEIL no responda.
-2. Clic derecho en la flor → **Barra → Volver a mostrarla**.
+2. Clic derecho en el logo → **Barra → Volver a mostrarla**.
 3. Doble clic en `Restaurar barra.cmd`, en la carpeta del programa.
 4. Salir de VEIL: la barra vuelve sola.
 
@@ -36,9 +36,13 @@ Nada sale de tu equipo: VEIL no tiene cuenta ni envía estadísticas. En **Perso
 
 ## Algo falla
 
+- **Quiero otro idioma.** **Personalización → Inicio → Language · Idioma**: English o Español. Cambia en el momento.
 - **No abre.** Abrilo de nuevo desde el menú Inicio. Al segundo fallo en un minuto entra en modo seguro, con los ajustes de fábrica y sin tocar los tuyos. Al tercero deja de intentarlo.
-- **Un cambio quedó mal.** `Ctrl + Z` en Personalización. Si el archivo de ajustes se dañó, la flor muestra **!**: pulsala para recuperar la última copia válida.
-- **La flor muestra ! después de actualizar Windows.** Una parte de Windows cambió y VEIL dejó de usarla. En **Personalización → Avanzado** dice cuál es y qué usa en su lugar.
+- **Un cambio quedó mal.** `Ctrl + Z` en Personalización. Si el archivo de ajustes se dañó, el logo muestra **!**: pulsalo para recuperar la última copia válida.
+- **El logo muestra ! después de actualizar Windows.** Una parte de Windows cambió y VEIL dejó de usarla. En **Personalización → Avanzado** dice cuál es y qué usa en su lugar.
+- **El dock no se ve.** Con **Ocultar si lo tapan** se aparta cuando una ventana ocupa su lugar: llevá el puntero al borde inferior y dejalo un instante. Volver a abrir VEIL también lo muestra unos segundos.
+- **Abrí una versión nueva.** Reemplaza a la que estaba abierta. En **Acerca de VEIL** ves cuál tenés.
+- **Un atajo de Windows tarda en abrirse.** Si otra aplicación mantiene apretado Alt, Ctrl, Mayús o Windows, como hacen algunos programas de dictado, VEIL espera a que la suelte y lo dice.
 - **No aparece la música, los avisos o la bandeja.** Revisá su interruptor en **Personalización → Privacidad**. Algunas aplicaciones no publican lo que reproducen.
 - **Quiero contarle a alguien qué pasó.** **Avanzado → Diagnóstico** muestra el texto antes de copiarlo. Nada se envía solo.
 - **Quiero empezar de cero.** Salí de VEIL y cambiale el nombre a `config.toml`. Al abrir vuelve la bienvenida.

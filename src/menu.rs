@@ -242,10 +242,10 @@ impl Pane {
                 t.fg
             };
             if confirm == Some(i) {
-                let ask = row.ask.as_deref().unwrap_or("¿Confirmar?");
+                let ask = row.ask.as_deref().unwrap_or(tr!("¿Confirmar?"));
                 b.text(ask, [16, y, w - 116, tall], 13, t.fg, true, false);
-                b.text("Sí", [w - 98, y, 44, tall], 13, t.alert, true, true);
-                b.text("No", [w - 54, y, 44, tall], 13, t.accent, true, true);
+                b.text(tr!("Sí"), [w - 98, y, 44, tall], 13, t.alert, true, true);
+                b.text(tr!("No"), [w - 54, y, 44, tall], 13, t.accent, true, true);
                 continue;
             }
             if c.menus.icons || row.on.is_some() {
@@ -385,8 +385,8 @@ pub struct Menu {
 impl Menu {
     pub fn new() -> Self {
         Self {
-            hwnd: window("VEIL · Menú", true, true),
-            sub: window("VEIL · Submenú", false, true),
+            hwnd: window(tr!("VEIL · Menú"), true, true),
+            sub: window(tr!("VEIL · Submenú"), false, true),
             root: None,
             child: None,
             kind: "",
@@ -429,7 +429,7 @@ impl Menu {
     pub fn surfaces(&self, c: &Config) -> [Option<Surface>; 2] {
         let open = self.child.is_some();
         let build = |p: &Pane, inside: bool| {
-            let mut s = Surface::new("Menú");
+            let mut s = Surface::new(tr!("Menú"));
             s.menu = true;
             let px = |v: i32| (v as f32 * p.scale).round() as i32;
             let seen = p.visible();
@@ -454,8 +454,11 @@ impl Menu {
                     _ => row.on.map_or(State::Plain, State::Toggle),
                 };
                 if confirm == Some(i) {
-                    let ask = row.ask.as_deref().unwrap_or("¿Confirmar?");
-                    n.name = format!("{ask} Enter confirma, Esc cancela")
+                    let ask = row.ask.as_deref().unwrap_or(tr!("¿Confirmar?"));
+                    n.name = say!(
+                        "{ask} Enter confirma, Esc cancela",
+                        "{ask} Enter confirms, Esc cancels"
+                    )
                 }
                 s.add((row.id, &row.title), n)
             }
@@ -679,7 +682,7 @@ fn recents_do_not_move_the_pointed_row() {
                 pid: 0,
                 thread: 0,
             },
-            title: "Ventana".into(),
+            title: tr!("Ventana").into(),
             monitor: 0,
             minimized: false,
         }],
@@ -697,7 +700,7 @@ fn recents_do_not_move_the_pointed_row() {
             (&c, m.scale),
         )
     };
-    let files = ["Documento.txt".to_owned()];
+    let files = [tr!("Documento.txt").to_owned()];
     let y = |p: &Pane, id: &str| {
         let i = p.rows.iter().position(|r| r.id == id).unwrap();
         p.at[1] + (p.top(i) as f32 * p.scale).round() as i32
@@ -958,7 +961,7 @@ impl Ui {
                     .as_mut()
                     .and_then(|p| p.rows.iter_mut().find(|r| r.id == "app.recientes"))
                 {
-                    row.title = "Sin recientes".into()
+                    row.title = tr!("Sin recientes").into()
                 }
             }
             return reserved;

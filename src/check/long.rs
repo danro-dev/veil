@@ -25,6 +25,11 @@ const NAMES: [&str; 6] = [
     "hilos",
     "ventanas",
 ];
+fn title(h: isize) -> String {
+    let mut text = [0u16; 96];
+    let n = unsafe { GetWindowTextW(h as HWND, text.as_mut_ptr(), 96) };
+    String::from_utf16_lossy(&text[..n as usize])
+}
 impl Held {
     fn now() -> Self {
         unsafe extern "system" fn count(h: HWND, total: isize) -> i32 {
@@ -100,7 +105,7 @@ impl Ui {
             ..Default::default()
         });
     }
-    fn breathe(&mut self, ms: u64) {
+    pub(super) fn breathe(&mut self, ms: u64) {
         self.turn(Duration::from_millis(ms), |_| false);
     }
     /// En reposo y con lo de siempre abierto, para comparar igual con igual.
@@ -127,6 +132,8 @@ impl Ui {
         self.render();
         self.topbar();
         visible(self.dock, true);
+        // El indicador crea su cristal la primera vez que aparece: acá, para no contarlo después.
+        self.tell("\u{e7ba}", "prueba", None);
         visible(self.top, true);
         self.put_desk(&["clock", "calendar", "system", "music", "tasks"]);
 
@@ -149,6 +156,7 @@ impl Ui {
         );
 
         let (names, count) = (self.app_names(), Held::now().windows);
+        let dressed = crate::glass::dressed();
         for i in 0..50 {
             // Bloqueo, suspensión, pantalla apagada; a veces varias y en otro orden.
             let flags: &[usize] = [&[2][..], &[1, 2], &[4, 2, 1]][i % 3];
@@ -181,7 +189,13 @@ impl Ui {
         let shell = self.settle_down();
         println!("Tras 20 avisos de Explorer y de pantallas: {shell}");
         assert_eq!(self.app_names(), names);
-        assert_eq!(shell.windows, count);
+        let more = crate::glass::dressed();
+        let more: Vec<_> = more
+            .iter()
+            .filter(|h| !dressed.contains(h))
+            .map(|h| title(*h))
+            .collect();
+        assert_eq!(shell.windows, count, "con cristal nuevo: {more:?}");
 
         let mut bad = vec![];
         for (what, from, end) in [
