@@ -10,6 +10,29 @@ use crate::{
 use std::time::Instant;
 use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
+const WIDTH: i32 = 240;
+const HEIGHT: i32 = 194;
+
+fn page_size(room: i32, windows: usize) -> usize {
+    windows.min((room / WIDTH).clamp(1, 4) as usize)
+}
+
+#[test]
+fn frame_follows_the_actual_group() {
+    for scale in [1., 1.25, 1.5, 1.75, 2.] {
+        for windows in 1..=6 {
+            let room = (1920. / scale) as i32;
+            let count = page_size(room, windows);
+            assert_eq!(count, windows.min(4));
+            assert_eq!(
+                (WIDTH * count as i32) as f32 * scale,
+                240. * windows.min(4) as f32 * scale
+            );
+        }
+    }
+    assert_eq!(page_size(719, 4), 2);
+}
+
 pub struct Peek {
     pub hwnd: HWND,
     pub canvas: Canvas,
@@ -54,14 +77,15 @@ impl Peek {
             .group
             .as_ref()?
             .windows
-            .get(self.offset + (x / 240) as usize)?
+            .get(self.offset + (x / WIDTH) as usize)?
             .id;
-        Some((id, x % 240 >= 202 && y < 36))
+        Some((id, x % WIDTH >= 202 && y < 36))
     }
-    fn resize(&mut self, cards: i32, scale: f32) {
+    fn resize(&mut self, room: i32, windows: usize, scale: f32) {
         let px = |v: i32| (v as f32 * scale).round() as i32;
+        self.count = page_size(room, windows);
         self.scale = scale;
-        self.canvas = Canvas::new(px(240 * cards), px(194));
+        self.canvas = Canvas::new(px(WIDTH * self.count as i32), px(HEIGHT));
         self.canvas.scale(scale);
     }
     pub fn hide(&mut self) {
@@ -156,15 +180,14 @@ impl Ui {
         let edge = self.l.edge;
         let dock = if edge.tall() { self.l.width } else { 0 };
         let room = ((self.work.right - self.work.left - dock) as f32 / self.scale) as i32;
-        self.peek.count = (room / 240).clamp(1, 4) as usize;
-        let cards = self.peek.count.min(app.windows.len()) as i32;
-        self.peek.resize(cards, self.scale);
+        self.peek.resize(room, app.windows.len(), self.scale);
         let (w, h) = (self.peek.canvas.w, self.peek.canvas.h);
         let [_, _, long, deep] = edge.flat([0, 0, w, h], 0);
         let [at, ..] = edge.flat([p.x, p.y, 1, 1], 0);
         let work = edge.flat_rect(self.work);
         let along = (at - long / 2).clamp(work.left, (work.right - long).max(work.left));
-        let [x, y, ..] = edge.out([along, self.peek_line() - deep, long, deep], 0);
+        let across = (self.peek_line() - deep).max(work.top);
+        let [x, y, ..] = edge.out([along, across, long, deep], 0);
         self.peek.position = POINT { x, y };
         self.paint_peek(true);
     }
@@ -173,8 +196,8 @@ impl Ui {
         let px = |v: f32| (v * self.scale).round() as i32;
         let (l, o) = (&self.l, self.dock_origin);
         let [_, dock, ..] = l.edge.flat([o.x, o.y, l.width, l.height], 0);
-        let peak = (l.size as f32 * self.c.zoom).ceil() as i32;
-        dock + l.deep - peak - px(80.) + px(194.) - (158. * self.scale) as i32
+        // El lienzo del dock ya incluye el espacio del nombre y del icono ampliado.
+        dock - px(6.)
     }
     pub fn preview_group(&mut self) {
         let Some(mut app) = self
@@ -189,8 +212,15 @@ impl Ui {
         for (i, w) in app.windows.iter_mut().enumerate() {
             w.title = say!("Ventana {}", "Window {}", i + 1)
         }
-        self.peek.count = app.windows.len().min(4);
-        self.peek.resize(self.peek.count as i32, self.scale);
+        let room = ((self.work.right - self.work.left) as f32 / self.scale) as i32;
+        self.peek.resize(room, 1, self.scale);
+        let mut single = app.clone();
+        single.windows.truncate(1);
+        single.windows[0].minimized = true;
+        self.peek.group = Some(single);
+        self.paint_peek(false);
+        self.peek.canvas.save("group-single.preview.png");
+        self.peek.resize(room, app.windows.len(), self.scale);
         self.peek.group = Some(app);
         self.paint_peek(false);
         self.peek.canvas.save("group.preview.png");
@@ -209,7 +239,7 @@ impl Ui {
         peek.thumbs.clear();
         let b = &peek.canvas;
         b.clear();
-        let whole = [0, 0, 240 * peek.count as i32, 194];
+        let whole = [0, 0, WIDTH * peek.count as i32, HEIGHT];
         let radius = self.t.menu;
         b.rect(0, 0, whole[2], whole[3], radius, self.t.panel);
         b.frame(whole, radius, &self.t, 1.);
@@ -220,7 +250,7 @@ impl Ui {
             .take(peek.count)
             .enumerate()
         {
-            let x = i as i32 * 240;
+            let x = i as i32 * WIDTH;
             b.text(&w.title, [x + 12, 0, 184, 36], 13, self.t.fg, true, false);
             b.glyph("\u{e711}", [x + 202, 0, 38, 36], 11, self.t.accent);
             b.rect(x + 8, 37, 224, 122, (radius - 8).clamp(4, 10), self.t.tile);

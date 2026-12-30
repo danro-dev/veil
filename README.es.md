@@ -9,7 +9,7 @@ Un programa de 9 MB que va encima de Windows, sin reemplazarlo.
 
 [English](README.md) · **Español**
 
-![Versión 1.1.1](https://img.shields.io/badge/versión-1.1.1-7b5cf0?style=flat-square&labelColor=241a55)
+![Versión 1.1.2](https://img.shields.io/badge/versión-1.1.2-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11 de 64 bits](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-4b5bdc?style=flat-square&labelColor=241a55)
@@ -91,7 +91,7 @@ Hay dos formas de usarlo:
 
 | | Instalada | Portable |
 |---|---|---|
-| Archivo | `VEIL-1.1.1.exe` | `VEIL-1.1.1-portable.zip` |
+| Archivo | `VEIL-1.1.2.exe` | `VEIL-1.1.2-portable.zip` |
 | Cómo se usa | Abrilo y elegí **Instalar** | Descomprimila y abrí `veil.exe` |
 | Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
 | Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |
