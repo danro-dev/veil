@@ -2219,11 +2219,16 @@ fn every_icon_is_in_both_fonts() {
             let n = GetTextFaceW(dc, 64, real.as_mut_ptr()) as usize;
             // En Windows 10 la primera no está.
             if real[..n] == face[..] {
-                for (code, file) in &used {
-                    let mut glyph = 0;
-                    GetGlyphIndicesW(dc, code, 1, &mut glyph, GGI_MARK_NONEXISTING_GLYPHS);
-                    assert_ne!(glyph, 0xffff, "{name} no tiene {code:x}, de {file}");
-                }
+                let missing: Vec<_> = used
+                    .iter()
+                    .filter(|(code, _)| {
+                        let mut glyph = 0;
+                        GetGlyphIndicesW(dc, *code, 1, &mut glyph, GGI_MARK_NONEXISTING_GLYPHS);
+                        glyph == 0xffff
+                    })
+                    .map(|(code, file)| format!("{code:x}, de {file}"))
+                    .collect();
+                assert!(missing.is_empty(), "{name} no tiene {missing:#?}");
             }
             DeleteDC(dc);
             DeleteObject(font);

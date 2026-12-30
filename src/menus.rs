@@ -810,7 +810,7 @@ pub fn media(c: &Config, state: &crate::media::State) -> Vec<Item> {
                     "Don’t show {}",
                     crate::shell::stem(&song.app)
                 ),
-                "\u{ed1a}",
+                "\u{ece4}",
                 Command::Ignore(song.app.clone()),
             )
             .at(2),

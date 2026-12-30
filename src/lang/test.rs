@@ -23,7 +23,9 @@ fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
         if path.is_dir() {
             sources(&path, out)
         } else if name.ends_with(".rs") && !name.contains("/lang") {
-            out.push((name, std::fs::read_to_string(path).unwrap()))
+            // Git puede bajar el código con otro fin de línea.
+            let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+            out.push((name, text))
         }
     }
 }
