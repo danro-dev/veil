@@ -67,7 +67,7 @@ To measure for a minute, use the argument --medir 60 --aislado target/prueba. Th
 A dot marks what you changed; click it to go back to the factory value. **Ctrl + Z** undoes and **Ctrl + Y** redoes the last 20 changes.
 
 - **Home**: language, profiles and what’s in use. **Boost**, **Glass**, **Focus** and **Touch** change everything at once without touching pinned apps or shortcuts. You can save your own with a name and switch from the logo’s right-click menu.
-- **Appearance**: eight themes to preview with the pointer and pick with a click; light or dark by hand, following Windows or on a schedule; colors taken from the wallpaper; borders, shadow, font and text size. **Export theme** makes a `.veiltema` file to share; when you import one you see the before and after.
+- **Appearance**: nine themes including Kawaii · Sakura. Hover to preview and click to select. Choose light or dark by hand, follow Windows or set a schedule. Adjust wallpaper colors, borders, shadow, font and text size. **Export theme** makes a `.veiltema` file to share; when you import one you see the before and after.
 - **Dock**: quick sizes, measures that move together, edge of the screen, alignment, reserved space, and the icon and name of each app. Click the number of a measure to type it. With distance 0 the dock touches the edge.
 - **Bar**: **Curve**, **Floating** or **Straight** shape, height, icon size, curve and modules. The curve hugs the corners of the screen and lets clicks through to the window under it.
 - **Menus**: density, icons, shortcuts, submenu delay and the content of each one. Click a row to hide it, drag it to move it, or add a program of your own.
@@ -87,13 +87,17 @@ A dot marks what you changed; click it to go back to the factory value. **Ctrl +
 **Personalization → Appearance → Wallpapers**, the image icon in the panels, or “wallpapers” in the search.
 
 - **Images.** Add your folders: VEIL only reads them. Click an image and the dock and the panels take its colors so you can see how it looks; the desktop only changes with **Apply**. You can choose the display and the fit, and blur or darken the image.
-- **Slideshow.** A folder that rotates every few minutes, or up to four images by time of day.
+- **Slideshow.** Pick a folder, interval and order, then press **Start**. If VEIL finds MP4, M4V or WebM files up to three subfolders deep, it cycles through those videos only using WebView2. Confirm the trial behind desktop icons. Otherwise Windows cycles through photos even after VEIL closes. You can also schedule up to four images by time of day.
 - **Go back to my previous one** recovers the wallpaper from before the first change.
 - **Scenes.** Animated wallpapers that react to the pointer, the music or the theme: Aurora, Constellation, Rain on the window, Clock, Vinyl, Waves, Depth and Video. Each one shows what it receives and how much it uses. **In a window** shows it without touching the desktop. The first time you turn one on, it’s tried for 15 seconds behind the icons and removes itself if you don’t confirm.
 
 Scenes pause when a window covers them and close with games, a locked session or battery saver. They have no network and never receive the keyboard. If you already use LiveWall or another animated wallpaper program, close it first. [How to make your own](SCENES.md).
 
 ## Widgets and idle view
+
+The bar calendar follows the first Calendar widget. Its gear opens that widget’s settings or the widget gallery if you haven’t added one yet.
+
+Hover over an icon for a description. Calendar options let you choose the first weekday, show the year, weekday names and adjacent dates, highlight weekends, style today’s marker and resize the numbers.
 
 **Personalization → Widgets**, or right-click the logo → **Widgets**. Click the one you want and it appears on the desktop: clock, calendar, music, system, battery, notes, tasks, quick links, photos, countdown or a scene. **Move and arrange** lets you place them: move them with the mouse or the arrow keys and resize them from the corner. Right-click one for its options.
 

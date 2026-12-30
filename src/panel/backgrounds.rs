@@ -247,7 +247,8 @@ impl Panel {
     }
     fn slide_rows(&self, c: &Config) -> Vec<Row> {
         let w = &c.wallpapers;
-        let on = self.back.now.state.slides.is_some();
+        let video = c.scenes.active == "video" && !c.scenes.playlist.is_empty();
+        let on = video || self.back.now.state.slides.is_some();
         let folder = if w.slides.is_empty() {
             tr!("Elegir…").to_owned()
         } else {
@@ -284,9 +285,12 @@ impl Panel {
         );
         rows.push(go.unless(w.slides.is_empty() && !on, tr!("Elegí una carpeta")));
         rows.push(Row::note(
-            tr!("La mantiene Windows: sigue aunque cierres VEIL."),
-            1,
+            tr!("Videos MP4, M4V o WebM: VEIL los reproduce en orden o al azar. Si no hay videos, Windows alterna las fotos."),
+            2,
         ));
+        if video && !self.back.why.is_empty() {
+            rows.push(Row::note(&self.back.why, 2));
+        }
         rows.push(Row::title(tr!("Según la hora")));
         rows.push(
             Row::toggle(Toggle::Schedule, c)

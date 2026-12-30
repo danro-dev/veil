@@ -35,6 +35,8 @@ const NO_DESK: i32 = 6;
 pub struct Scenes {
     /// Identificador de la escena encendida, o vacío.
     pub active: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub playlist: String,
     /// Con batería: `pause`, `slow` o `run`.
     pub battery: String,
     /// `ask` hasta que la persona lo pruebe, `icons` o `bottom`.
@@ -51,6 +53,7 @@ impl Default for Scenes {
     fn default() -> Self {
         Self {
             active: String::new(),
+            playlist: String::new(),
             battery: "pause".into(),
             place: "ask".into(),
             clicks: false,
@@ -901,6 +904,12 @@ impl Stage {
             h.say(whole.clone())
         }
     }
+    /// La rotación solo afecta al escritorio, nunca a la ventana de prueba.
+    pub fn video(&self, path: &str) {
+        if let Some(h) = self.desk.as_ref().filter(|h| h.spec.id == "video") {
+            h.say(option("archivo", &path.into()))
+        }
+    }
     /// Una opción cambió: se ve en el acto, esté donde esté la escena.
     pub fn option(&self, scene: &str, id: &str, v: &toml::Value) {
         for h in self.desk.iter().chain(&self.window) {
@@ -918,7 +927,7 @@ impl Stage {
         due
     }
 }
-fn option(id: &str, v: &toml::Value) -> String {
+pub fn option(id: &str, v: &toml::Value) -> String {
     format!(
         r#"{{"kind":"opcion","id":{},"value":{}}}"#,
         scene::json(id),

@@ -6,8 +6,9 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::fs;
 
-const FACTORY: [(&str, &str); 8] = [
+const FACTORY: [(&str, &str); 9] = [
     ("noche", include_str!("../assets/temas/noche.toml")),
+    ("kawaii", include_str!("../assets/temas/kawaii.toml")),
     ("grafito", include_str!("../assets/temas/grafito.toml")),
     ("papel", include_str!("../assets/temas/papel.toml")),
     ("bosque", include_str!("../assets/temas/bosque.toml")),

@@ -291,6 +291,7 @@ pub(super) enum Kind {
     Part(Action, bool, &'static str, bool),
     Choice(Options),
     Grid(Options),
+    Widgets,
     Colors,
     /// Muestras de color sin nombre, como las del fondo de pantalla.
     Shades(Vec<u32>),
@@ -368,6 +369,7 @@ impl Row {
     fn height(&self, unit: i32, menu: i32, themes: usize, scenes: usize) -> i32 {
         match &self.kind {
             Kind::Title => 32,
+            Kind::Widgets => crate::desk::KINDS.len().div_ceil(4) as i32 * (unit + 34),
             Kind::Note(lines) => 19 * lines + 9,
             Kind::Grid(items) => (items.len() as i32 + 3) / 4 * (unit + 4),
             Kind::Colors | Kind::Shades(_) => unit.max(42),
@@ -1385,6 +1387,7 @@ impl Painter<'_> {
             Kind::Note(_)
                 | Kind::Wide(_)
                 | Kind::Grid(_)
+                | Kind::Widgets
                 | Kind::Row(..)
                 | Kind::Module(..)
                 | Kind::Gallery
@@ -1439,6 +1442,29 @@ impl Painter<'_> {
             Kind::Knob(k) => self.knob(y, h, k, c),
             Kind::Switch(_, on) => self.switch(y, h, on),
             Kind::Choice(items) => self.segments(control, &row.label, items),
+            Kind::Widgets => {
+                let kinds = &crate::desk::KINDS;
+                let tall = h / kinds.len().div_ceil(4) as i32;
+                let mut flow = Flow::new(TEXT, y + 1, EDGE - TEXT, 6);
+                for (r, k) in flow.grid(4, tall - 6, kinds.len()).into_iter().zip(kinds) {
+                    let [x, top, w, height] = r;
+                    let action = Action::Desk(super::desktop::Do::Add(k.id));
+                    let name = tr!(k.name);
+                    b.rect(x, top, w, height, t.inner, self.surface);
+                    self.glow(r, t.inner);
+                    b.glyph(k.icon, [x, top + 3, w, height - 25], 21, t.accent);
+                    b.text(
+                        name,
+                        [x + 3, top + height - 25, w - 6, 21],
+                        12,
+                        t.fg,
+                        true,
+                        true,
+                    );
+                    self.tip(r, tr!(k.about), action.clone());
+                    self.push(r, &format!("{}: {name}", row.label), action);
+                }
+            }
             Kind::Grid(items) => {
                 let rows = (items.len() as i32 + 3) / 4;
                 let tall = h / rows;

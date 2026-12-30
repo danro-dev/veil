@@ -1,5 +1,9 @@
 # Ayuda de VEIL
 
+## No se reproducen los videos de fondo
+
+En **Fondos → Presentación**, elegí la carpeta y pulsá **Empezar**. Usá MP4, M4V o WebM con un códec compatible con WebView2, por ejemplo H.264 en MP4. Revisá el movimiento reducido, la batería y si otra aplicación dibuja el escritorio. VEIL debe quedar abierto para los videos.
+
 ## Quiero volver a la barra de Windows
 
 VEIL no toca tu barra de Windows hasta que elijas ocultarla. Para recuperarla, cualquiera de estas:

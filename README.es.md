@@ -9,7 +9,7 @@ Un programa de 9 MB que va encima de Windows, sin reemplazarlo.
 
 [English](README.md) · **Español**
 
-![Versión 1.1.0](https://img.shields.io/badge/versión-1.1.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Versión 1.1.1](https://img.shields.io/badge/versión-1.1.1-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11 de 64 bits](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-4b5bdc?style=flat-square&labelColor=241a55)
@@ -24,11 +24,11 @@ Un programa de 9 MB que va encima de Windows, sin reemplazarlo.
 
 ## Un clic y cambia todo
 
-Elegí un tema y se visten juntos el dock, la barra, los widgets y los paneles. Hay ocho de fábrica; los tuyos se guardan en un archivo y se comparten.
+Elegí un tema y se visten juntos el dock, la barra, los widgets y los paneles. Hay nueve de fábrica, incluido Kawaii · Sakura en claro y oscuro. Podés compartir los tuyos en un archivo.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/capturas/temas-quieto.webp">
-  <img alt="El mismo escritorio pasa por los ocho temas de VEIL: Noche, Papel, Brasa, Lavanda, Bosque, Neón, Océano y Grafito" src="docs/capturas/temas.webp" width="100%">
+  <img alt="El mismo escritorio pasa por ocho temas de VEIL: Noche, Papel, Brasa, Lavanda, Bosque, Neón, Océano y Grafito" src="docs/capturas/temas.webp" width="100%">
 </picture>
 
 ## Un dock que responde
@@ -72,7 +72,7 @@ Ocho escenas de fábrica. Algunas siguen al puntero o a la música, y todas se d
 | **Dock** | En los cuatro bordes, con miniaturas en vivo, carpetas, Papelera y avisos por aplicación. Se aparta solo si una ventana lo tapa. |
 | **Barra** | 18 módulos para ordenar arrastrando: música, ventanas, reloj, red, sonido, batería, bandeja y más. Curva, flotante o recta. |
 | **Buscador** | Aplicaciones, ventanas, archivos, acciones, emojis, cuentas y conversiones. Entiende errores de tipeo y aprende de lo que más abrís. |
-| **Aspecto** | Ocho temas, cuatro perfiles, cristal, bordes, sombras y todas las medidas. Los temas se exportan en un archivo para compartir. |
+| **Aspecto** | Nueve temas, cuatro perfiles, cristal, bordes, sombras y todas las medidas. Los temas se exportan en un archivo para compartir. |
 | **Fondos** | Imagen por pantalla, presentación, cambio según la hora y ocho escenas animadas. Podés [hacer la tuya](docs/ESCENAS.md) en HTML. |
 | **Widgets** | Once: reloj, calendario, música, sistema, batería, notas, tareas, accesos, fotos, cuenta atrás y escena. |
 | **Controles** | Wi-Fi, conectar auriculares Bluetooth, elegir la salida y el micrófono, luz nocturna, modo avión, volumen por aplicación y brillo por pantalla. |
@@ -91,7 +91,7 @@ Hay dos formas de usarlo:
 
 | | Instalada | Portable |
 |---|---|---|
-| Archivo | `VEIL-1.1.0.exe` | `VEIL-1.1.0-portable.zip` |
+| Archivo | `VEIL-1.1.1.exe` | `VEIL-1.1.1-portable.zip` |
 | Cómo se usa | Abrilo y elegí **Instalar** | Descomprimila y abrí `veil.exe` |
 | Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
 | Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |

@@ -1,5 +1,9 @@
 # VEIL help
 
+## My wallpaper videos won’t play
+
+Open **Wallpapers → Slideshow**, pick the folder and press **Start**. Use MP4, M4V or WebM with a codec supported by WebView2, such as H.264 in MP4. Check reduced motion, battery settings and other apps drawing the desktop. VEIL must stay open for videos.
+
 ## I want the Windows taskbar back
 
 VEIL doesn’t touch your Windows taskbar until you choose to hide it. Any of these brings it back:

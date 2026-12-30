@@ -50,6 +50,20 @@ impl Ui {
         self.check_images(&photos);
         self.check_moments(&photos);
         self.check_scenes();
+        // Una carpeta de prueba opcional permite comprobar el reproductor con clips locales.
+        let clips = paths::root().join("videos");
+        if clips.is_dir() && stage::browser().is_some() {
+            self.wall_file(Purpose::SceneFolder, &clips);
+            assert_eq!(self.panel.back.tab, 2);
+            self.wall_button(Wall::Slides);
+            self.until("Presentación de videos", 20, |ui| {
+                ui.c.scenes.active == "video" && ui.stage.ready()
+            });
+            assert_eq!(self.c.scenes.playlist, clips.to_string_lossy());
+            self.wall_button(Wall::Freeze);
+            assert!(self.c.scenes.playlist.is_empty() && !self.stage.running());
+            self.stage.wait()
+        }
         POINTER.set(None);
         self.dismiss(false)
     }

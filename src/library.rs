@@ -96,6 +96,9 @@ fn windows_folder() -> PathBuf {
     Path::new(&root).join(r"Web\Wallpaper")
 }
 fn walk(dir: &Path, depth: usize, out: &mut Vec<String>) {
+    collect(dir, depth, out, image)
+}
+fn collect(dir: &Path, depth: usize, out: &mut Vec<String>, accept: fn(&Path) -> bool) {
     let mut list: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().collect();
     list.sort_by_key(|f| f.file_name().to_ascii_lowercase());
     for f in list {
@@ -105,10 +108,30 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<String>) {
         }
         // Los enlaces no se siguen: podrían dar vueltas.
         if kind.is_dir() && depth > 0 {
-            walk(&f.path(), depth - 1, out)
-        } else if kind.is_file() && image(&f.path()) {
+            collect(&f.path(), depth - 1, out, accept)
+        } else if kind.is_file() && accept(&f.path()) {
             out.push(f.path().to_string_lossy().into_owned())
         }
+    }
+}
+/// El reproductor lee por rangos, sin cargar ni copiar los videos al recorrer la carpeta.
+pub fn videos(dir: &Path, shuffled: bool) -> Vec<String> {
+    let mut list = vec![];
+    collect(dir, 3, &mut list, |path| {
+        let ext = path.extension().unwrap_or_default().to_string_lossy();
+        matches!(ext.to_ascii_lowercase().as_str(), "mp4" | "m4v" | "webm")
+    });
+    if shuffled {
+        shuffle(&mut list, ambient::unix() as u64)
+    }
+    list
+}
+pub fn shuffle(list: &mut [String], mut seed: u64) {
+    for i in (1..list.len()).rev() {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        list.swap(i, (seed >> 33) as usize % (i + 1))
     }
 }
 /// Lo agregado a mano, las carpetas elegidas y las que trae Windows.
@@ -606,6 +629,12 @@ mod tests {
         let photo = dir.join("fotos").join("viaje").join("uno.png");
         sample(&photo, [800, 600]);
         fs::write(dir.join("fotos/nota.txt"), "x").unwrap();
+        for file in ["a.MP4", "b.m4v", "viaje/c.WebM", "d.mp4.txt"] {
+            fs::write(dir.join("fotos").join(file), "x").unwrap();
+        }
+        let clips = videos(&dir.join("fotos"), false);
+        assert_eq!(clips.len(), 3);
+        assert!(clips[0].ends_with("a.MP4") && clips[2].ends_with("c.WebM"));
         let mut list = vec![];
         walk(&dir.join("fotos"), 3, &mut list);
         assert_eq!(list, [photo.to_string_lossy()]);

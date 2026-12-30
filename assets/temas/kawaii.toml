@@ -1,0 +1,25 @@
+format = 1
+name = "Kawaii · Sakura"
+author = "VEIL"
+
+[light]
+background = "#fff1f7"
+text = "#40213f"
+accent = "#9d2865"
+alert = "#a11d37"
+
+[dark]
+background = "#291e33"
+text = "#fff0f8"
+accent = "#ffadd5"
+alert = "#ffaea1"
+
+[shape]
+radius = 26
+panel_radius = 24
+border = 1.0
+border_color = "accent"
+border_alpha = 0.28
+shadow = 0.22
+glass = true
+tint = 0.78

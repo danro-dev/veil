@@ -67,7 +67,7 @@ Para medir durante un minuto usá el argumento --medir 60 --aislado target/prueb
 Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctrl+Z** deshace y **Ctrl+Y** rehace los últimos 20 cambios.
 
 - **Inicio**: idioma, perfiles y lo que está en uso. VEIL viene en inglés y cambia a español sin reiniciar. **Impulso**, **Cristal**, **Concentración** y **Táctil** cambian todo de una vez sin tocar anclados ni atajos. Podés guardar el tuyo con nombre y cambiarlo desde el clic derecho del logo.
-- **Apariencia**: ocho temas para mirar con el puntero y elegir con un clic, claro u oscuro a mano, como Windows o por horario, colores sacados del fondo, bordes, sombra, letra y tamaño del texto. **Exportar tema** crea un archivo `.veiltema` para compartir; al importar uno ves el antes y el después.
+- **Apariencia**: nueve temas, incluido Kawaii · Sakura. Pasá el puntero para probar uno y hacé clic para elegirlo. Podés ajustar el modo claro u oscuro a mano, como Windows o por horario, colores del fondo, bordes, sombra, letra y tamaño del texto. **Exportar tema** crea un archivo `.veiltema` para compartir; al importar uno ves el antes y el después.
 - **Dock**: tamaños rápidos, medidas que se mueven juntas, borde de la pantalla, alineación, reserva de lugar y el icono y nombre de cada aplicación. Pulsá el número de una medida para escribirlo. Con distancia 0 el dock toca el borde.
 - **Barra**: forma **Curva**, **Flotante** o **Recta**, alto, tamaño de iconos, curva y módulos. La curva abraza las esquinas de la pantalla y deja pasar los clics a la ventana que tiene debajo.
 - **Menús**: densidad, iconos, atajos, espera del submenú y el contenido de cada uno. Pulsá una fila para ocultarla, arrastrala para moverla o agregá un programa propio.
@@ -87,13 +87,17 @@ Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctr
 **Personalización → Apariencia → Fondos**, el icono de imagen de los paneles, o «fondos» en el buscador.
 
 - **Imágenes.** Agregá tus carpetas: VEIL solo las lee. Al tocar una imagen, el dock y los paneles toman sus colores para que veas cómo queda; el escritorio cambia recién con **Aplicar**. Podés elegir la pantalla, el ajuste, desenfocarla u oscurecerla.
-- **Presentación.** Una carpeta que rota cada tantos minutos, o hasta cuatro imágenes según la hora.
+- **Presentación.** Elegí la carpeta, los minutos y el orden. Pulsá **Empezar**. Si hay MP4, M4V o WebM (hasta tres niveles de subcarpetas), VEIL alterna solo esos videos con WebView2. Confirmá la prueba detrás de los iconos. Sin videos, Windows alterna las fotos incluso al cerrar VEIL. También podés programar hasta cuatro imágenes según la hora.
 - **Volver al que tenía** recupera el fondo anterior al primer cambio.
 - **Escenas.** Fondos animados que reaccionan al puntero, a la música o al tema: Aurora, Constelación, Lluvia en la ventana, Reloj, Vinilo, Ondas, Profundidad y Video. Cada una muestra qué recibe y cuánto consume. **En una ventana** la muestra sin tocar el escritorio. La primera vez que encendés una, se prueba 15 segundos detrás de los iconos y se quita sola si no confirmás.
 
 Las escenas se detienen cuando una ventana las tapa y se cierran con juegos, la sesión bloqueada o al ahorrar energía. No tienen red ni reciben el teclado. Si ya usás LiveWall u otro programa de fondos animados, cerralo antes. [Cómo hacer la tuya](ESCENAS.md).
 
 ## Widgets y vista de reposo
+
+El calendario de la barra toma las preferencias del primer widget Calendario. El engranaje abre sus opciones o, si todavía no tenés uno, la galería de widgets.
+
+Cada icono muestra una descripción al pasar el puntero. En las opciones de Calendario podés elegir el primer día de la semana, mostrar el año, los nombres y los días de meses vecinos, destacar fines de semana, cambiar la marca de hoy y ajustar el tamaño de los números.
 
 **Personalización → Widgets**, o clic derecho en el logo → **Widgets**. Tocá el que quieras y aparece en el escritorio: reloj, calendario, música, sistema, batería, notas, tareas, accesos, fotos, cuenta atrás o una escena. Con **Mover y ordenar** los acomodás: movelos con el ratón o las flechas y cambiá el tamaño desde la esquina. Clic derecho en uno para sus opciones.
 

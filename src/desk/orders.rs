@@ -378,6 +378,7 @@ impl Ui {
             (View::Widget, "count"),
             (View::Widget, "links"),
             (View::Pick(Pick::Widget), "clock"),
+            (View::Widget, "calendar"),
         ]
         .into_iter()
         .enumerate()

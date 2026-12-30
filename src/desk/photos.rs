@@ -1,6 +1,6 @@
 //! Las fotos de una carpeta, de a una. Se leen en otro hilo y solo al tamaño en que se ven.
 use super::*;
-use crate::{events, library};
+use crate::{events, library, library::shuffle};
 use std::{
     sync::mpsc::{channel, Receiver},
     time::Instant,
@@ -31,15 +31,6 @@ pub fn options() -> Vec<Opt> {
         range("minutes", tr!("Cambiar cada (min)"), [1., 60.], 10.),
         toggle("shuffle", tr!("En cualquier orden"), true),
     ]
-}
-/// Orden al azar que no necesita una biblioteca: alcanza con que no se note el patrón.
-fn shuffle(list: &mut [String], mut seed: u64) {
-    for i in (1..list.len()).rev() {
-        seed = seed
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        list.swap(i, (seed >> 33) as usize % (i + 1))
-    }
 }
 impl Photos {
     fn look(&mut self, shuffled: bool) {

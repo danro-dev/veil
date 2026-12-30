@@ -584,7 +584,7 @@ impl Painter<'_> {
             Page::Settings => self.settings(c),
             Page::Backgrounds => self.backgrounds(c),
             Page::Media => self.music(c),
-            Page::Calendar => self.calendar(),
+            Page::Calendar => self.calendar(c),
             Page::Network => self.network(c.unit() + 12),
             Page::Tray => self.tray(c),
             Page::System | Page::Sidebar => self.controls(c),
@@ -792,7 +792,17 @@ impl Panel {
         ui.icon([w - 48, 9, 32, 32], "\u{e711}", name, close, false);
         if !matches!(page, Page::Calendar | Page::Welcome) {
             let name = ui.p.title();
-            b.text(&name, [18, 9, w - 80, 33], 18, t.fg, true, false)
+            b.text(&name, [18, 9, w - 80, 33], 18, t.fg, true, false);
+            if page == Page::Settings && c.theme == "kawaii" && !t.contrast {
+                let x = 32 + b.measure(&name, 18, true);
+                if x + 20 < w - 340 {
+                    // Cinco pétalos dibujados con la paleta, sin depender de emojis.
+                    for (dx, dy) in [(0, -6), (6, -2), (4, 5), (-4, 5), (-6, -2)] {
+                        b.rect(x + dx - 4, 21 + dy, 9, 9, 4, t.accent)
+                    }
+                    b.rect(x - 2, 23, 5, 5, 2, t.bg | 0xff00_0000);
+                }
+            }
         }
         if page == Page::Settings {
             for (i, (g, label, target)) in [

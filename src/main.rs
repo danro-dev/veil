@@ -739,7 +739,12 @@ impl Ui {
         let anchored = |low: i32, high: i32, size: i32| {
             (self.panel_anchor - size / 2).clamp(low + gap, (high - size - gap).max(low + gap))
         };
-        self.pos = if screen.is_some() {
+        self.pos = if self.panel.page == Page::Settings {
+            POINT {
+                x: a.left + (a.right - a.left - w) / 2,
+                y: a.top + (a.bottom - a.top - h) / 2,
+            }
+        } else if screen.is_some() {
             POINT {
                 x: anchored(a.left, a.right, w),
                 y: a.top
@@ -3387,6 +3392,19 @@ impl Ui {
             }
             assert_eq!(self.panel.labels.len(), self.panel.hits.len());
             self.card.save(&format!("panel-{i}.preview.png"));
+            if i == section::DESK {
+                let saved = (self.c.clone(), self.t.clone());
+                let (file, _) = themes::parse(include_str!("../assets/temas/kawaii.toml")).unwrap();
+                self.c.theme = "kawaii".into();
+                file.dress(&mut self.c);
+                for mode in ["light", "dark"] {
+                    self.c.mode = mode.into();
+                    self.t = Theme::with(&self.c, "", true);
+                    self.panel();
+                    self.card.save(&format!("kawaii-{mode}.preview.png"));
+                }
+                (self.c, self.t) = saved;
+            }
             // Las secciones largas, también por la mitad y al final.
             if i == section::LOOK || i == section::DOCK {
                 for part in 1..=2 {

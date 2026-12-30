@@ -66,17 +66,7 @@ impl Panel {
         };
         let mut rows = vec![
             Row::title(tr!("Agregar al escritorio")),
-            Row::new(
-                tr!("Elegí uno"),
-                "",
-                Kind::Names(
-                    desk::KINDS
-                        .iter()
-                        .map(|k| (tr!(k.name).into(), run(Do::Add(k.id)), false))
-                        .collect(),
-                ),
-            )
-            .words(tr!(
+            Row::new(tr!("Elegí uno"), "", Kind::Widgets).words(tr!(
                 "widget reloj notas tareas clima fotos calendario poner nuevo"
             )),
             Row::note(

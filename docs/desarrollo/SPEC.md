@@ -65,7 +65,7 @@
    - Elegir una imagen pinta VEIL con sus colores sin tocar el escritorio ni la configuración. Esc, Atrás o cerrar el panel devuelven el aspecto anterior.
    - En una pantalla o en todas, con los seis ajustes de Windows. Desenfocar y oscurecer usan una copia en `cache/`; el original no se modifica.
    - **Volver al que tenía** está siempre a la vista. Antes del primer cambio se guarda la imagen de cada pantalla, el ajuste y la presentación en `copias/fondo-original.toml`. Si la persona cambia el fondo desde Windows y después desde VEIL, se guarda el nuevo.
-   - La presentación la mantiene Windows, aunque VEIL esté cerrado. El cambio según la hora, hasta cuatro momentos, lo hace VEIL. Aplicar una imagen a mano apaga el horario.
+   - Windows mantiene la presentación de fotos aunque VEIL esté cerrado. Si hay MP4, M4V o WebM hasta tres niveles de subcarpetas, VEIL da prioridad a esos videos en la escena Video y guarda la carpeta activa en `scenes.playlist`. El cambio según la hora, hasta cuatro momentos, lo hace VEIL. Aplicar una imagen a mano apaga el horario.
    - Miniaturas de las imágenes visibles, con dos hilos como máximo. Una imagen que Windows no puede abrir lo dice en su tarjeta.
    - Si otro programa dibuja el escritorio, como LiveWall, se avisa y no se enciende ninguna escena. Verla en una ventana sigue siendo posible.
    - La copia aislada nunca cambia el fondo.
@@ -183,7 +183,7 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `bar_gap` | Aire entre módulos de la barra, 0–16. Por defecto 8. |
 | `profile` | Último perfil elegido. Informativo. |
 | `[icons]`, `[names]` | Identificador de aplicación a archivo de `iconos/` y a nombre propio. |
-| `sync_taskbar`, `motion`, `clock`, `auto_hide`, `bar` | Booleanos. `zoom = 1.0` desactiva la ampliación. |
+| `sync_taskbar`, `motion`, `clock`, `auto_hide`, `bar` | Booleanos. `auto_hide` está activo de fábrica para el dock. `zoom = 1.0` desactiva la ampliación. |
 | `monitor` | Índice desde cero; si falta el monitor se usa el principal |
 | `replace_taskbar` | `false` por defecto. `true` oculta la barra de Windows durante la sesión con restauración mediante auxiliar. |
 | `tray` | Leer los iconos de la bandeja de Explorer. Por defecto `true`. En `false` el botón abre la de Windows. |
