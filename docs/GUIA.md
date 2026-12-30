@@ -79,7 +79,7 @@ Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctr
 **Editar barra** permite arrastrar los módulos entre izquierda, centro y derecha. Los que sueltes afuera quedan disponibles, junto a segunda hora, CPU y memoria, separador, espacio y texto fijo. Con teclado: flechas para elegir, Alt y flechas para mover, Supr para quitar y Enter para guardar.
 
 - **Expulsar USB** abre «Quitar hardware de forma segura». Seleccioná el dispositivo y esperá la confirmación de Windows antes de desconectarlo. Clic derecho abre la configuración USB.
-- **Procesos** muestra los procesos de tu sesión sin ventana principal visible, ordenados por memoria residente. Una aplicación minimizada sigue teniendo ventana. La lista incluye procesos auxiliares y puede diferir de las categorías del Administrador de tareas. Pulsá **Actualizar** para volver a leerla. Un guion indica que Windows no informó la memoria. Clic derecho abre el Administrador de tareas.
+- **Procesos** abre los iconos ocultos de Windows. Hacé clic o doble clic en un icono para abrir la aplicación, según cómo funcione. Con clic derecho sobre el icono podés elegir **Mostrar** o **Salir** si la aplicación lo ofrece. El clic derecho sobre **Procesos** abre la lista de procesos sin ventana principal visible, con PID, memoria residente, **Actualizar** y acceso al Administrador de tareas.
 
 Personalización y Fondos se mantienen centrados al pasar de uno a otro en el monitor elegido.
 

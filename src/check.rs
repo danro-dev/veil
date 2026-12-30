@@ -392,7 +392,14 @@ impl Ui {
             .iter()
             .any(|t| t.module == modules::Module::Processes)
         {
-            self.press(self.top, spot(self, modules::Module::Processes));
+            let target = self
+                .targets
+                .list
+                .iter()
+                .find(|t| t.module == modules::Module::Processes)
+                .unwrap();
+            assert_eq!(target.left, Action::TrayIcons);
+            self.right(self.top, spot(self, modules::Module::Processes));
             assert!(self.on_page(Page::Processes));
             self.until("Procesos de la sesión", 10, |ui| {
                 !ui.panel.processes.is_empty()

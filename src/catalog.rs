@@ -661,6 +661,15 @@ pub fn all() -> Vec<Item> {
             ready: |_| Ready::Yes,
         },
         Item {
+            id: "sistema.iconos",
+            title: tr!("Iconos de la bandeja"),
+            words: tr!("Procesos en segundo plano"),
+            icon: "\u{e70e}",
+            group: Sistema,
+            action: Action::TrayIcons,
+            ready: |_| Ready::Yes,
+        },
+        Item {
             id: "sistema.bandeja",
             title: tr!("Bandeja y menús de aplicaciones"),
             words: "",

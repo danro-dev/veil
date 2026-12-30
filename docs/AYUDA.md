@@ -4,6 +4,10 @@
 
 Hacé clic derecho en un hueco de la barra y elegí **Editar barra**. Arrastrá los módulos disponibles hacia la barra y guardá. Si hay poco espacio, también podés buscarlos por nombre. Para retirar un dispositivo esperá la confirmación de Windows.
 
+## ¿Cómo cierro una aplicación desde Procesos?
+
+Abrí **Procesos**, hacé clic derecho en su icono y elegí **Salir** si aparece. Windows solo muestra aquí los iconos ocultos. Si falta una aplicación, hacé clic derecho en **Procesos** para acceder al Administrador de tareas.
+
 ## No se reproducen los videos de fondo
 
 En **Fondos → Presentación**, elegí la carpeta y pulsá **Empezar**. Usá MP4, M4V o WebM con un códec compatible con WebView2, por ejemplo H.264 en MP4. Revisá el movimiento reducido, la batería y si otra aplicación dibuja el escritorio. VEIL debe quedar abierto para los videos.

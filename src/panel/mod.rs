@@ -123,6 +123,7 @@ impl Page {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
+    TrayIcons,
     Eject,
     System(Cmd),
     Month(i32),

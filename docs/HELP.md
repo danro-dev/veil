@@ -4,6 +4,10 @@
 
 Right-click an empty spot on the bar and choose **Edit bar**. Drag the available modules onto the bar and save. If space is limited, search for them by name. Wait for Windows to confirm before unplugging a device.
 
+## How do I quit an app from Processes?
+
+Open **Processes**, right-click the app icon and choose **Exit** if available. Windows only shows hidden tray icons here. If an app is missing, right-click **Processes** to access Task Manager.
+
 ## My wallpaper videos won’t play
 
 Open **Wallpapers → Slideshow**, pick the folder and press **Start**. Use MP4, M4V or WebM with a codec supported by WebView2, such as H.264 in MP4. Check reduced motion, battery settings and other apps drawing the desktop. VEIL must stay open for videos.

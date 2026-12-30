@@ -6,6 +6,25 @@ use windows::{
     Win32::{Foundation::HWND, System::Com::*, UI::Accessibility::*},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+mod overflow;
+pub use overflow::show;
+
+// Con la barra oculta, UI Automation omite sus hijos al consultar Shell_TrayWnd.
+fn content(bar: HWND) -> HWND {
+    unsafe {
+        let child = windows_sys::Win32::UI::WindowsAndMessaging::FindWindowExW(
+            bar.0,
+            std::ptr::null_mut(),
+            wide("Windows.UI.Composition.DesktopWindowContentBridge").as_ptr(),
+            std::ptr::null(),
+        );
+        if child.is_null() {
+            bar
+        } else {
+            HWND(child)
+        }
+    }
+}
 
 pub struct Item {
     pub name: String,
@@ -21,7 +40,7 @@ pub fn count() -> Option<usize> {
         if handle.is_null() {
             return Some(0);
         }
-        let root = client.ElementFromHandle(HWND(handle)).ok()?;
+        let root = client.ElementFromHandle(content(HWND(handle))).ok()?;
         let any = client.CreateTrueCondition().ok()?;
         let all = root.FindAll(TreeScope_Descendants, &any).ok()?;
         let tray = |i: i32| {

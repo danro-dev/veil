@@ -9,7 +9,7 @@ A 9 MB program that sits on top of Windows without replacing it.
 
 **English** · [Español](README.es.md)
 
-![Version 1.1.3](https://img.shields.io/badge/version-1.1.3-7b5cf0?style=flat-square&labelColor=241a55)
+![Version 1.1.4](https://img.shields.io/badge/version-1.1.4-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11, 64-bit](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Made with Rust](https://img.shields.io/badge/Rust-native_Win32-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-4b5bdc?style=flat-square&labelColor=241a55)
@@ -70,7 +70,7 @@ Eight scenes come built in. Some follow the pointer or the music, and they all s
 | | |
 |---|---|
 | **Dock** | On any of the four edges, with live thumbnails, folders, Recycle Bin and notifications per app. It steps aside only when a window covers it. |
-| **Bar** | 18 modules you arrange by dragging: music, windows, clock, network, sound, battery, tray and more. Curve, floating or straight. |
+| **Bar** | 20 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
 | **Search** | Apps, windows, files, actions, emoji, math and conversions. It understands typos and learns from what you open most. |
 | **Look** | Nine themes, four profiles, glass, borders, shadows and every measure. Themes export to a file you can share. |
 | **Wallpapers** | An image per display, slideshow, changes by time of day and eight animated scenes. You can [make your own](docs/SCENES.md) in HTML. |
@@ -91,7 +91,7 @@ There are two ways to use it:
 
 | | Installed | Portable |
 |---|---|---|
-| File | `VEIL-1.1.3.exe` | `VEIL-1.1.3-portable.zip` |
+| File | `VEIL-1.1.4.exe` | `VEIL-1.1.4-portable.zip` |
 | How to use it | Open it and choose **Install** | Extract it and open `veil.exe` |
 | Your data | `%LOCALAPPDATA%\VEIL` | The program’s own folder |
 | Removing it | Settings → Apps | Quit VEIL and delete the folder |

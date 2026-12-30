@@ -529,8 +529,8 @@ fn module(
             x,
             w,
             t.fg,
+            Action::TrayIcons,
             Open(Page::Processes),
-            Key(Cmd::TaskManager),
         ),
         Module::Title => {
             p.target(x, w, Open(Page::Overview), Key(Cmd::Tasks));

@@ -481,6 +481,7 @@ struct Ui {
     card: Canvas,
     panel: Panel,
     tray: Option<tray::Session>,
+    overflow: Option<std::sync::mpsc::Receiver<bool>>,
     dock_origin: POINT,
     pos: POINT,
     work: RECT,
@@ -608,6 +609,7 @@ impl Ui {
             card: Canvas::new(600, 580),
             panel: Panel::default(),
             tray: None,
+            overflow: None,
             dock_origin: POINT::default(),
             pos: POINT::default(),
             work,
@@ -1761,6 +1763,47 @@ impl Ui {
                 };
                 self.panel();
             }
+            Action::TrayIcons => {
+                if self.overflow.is_some() {
+                    return;
+                }
+                if !self.c.tray
+                    || !self.compat.good(Part::Tray)
+                    || paths::isolated()
+                    || paths::tame()
+                {
+                    return self.open(Page::Tray);
+                }
+                let h = self
+                    .extra
+                    .iter()
+                    .find(|e| Some(e.display.id) == self.panel_screen)
+                    .map_or(self.top, |e| e.hwnd);
+                let Some((at, scale)) = self.bar_place(h) else {
+                    return;
+                };
+                let work = self
+                    .extra
+                    .iter()
+                    .find(|e| e.hwnd == h)
+                    .map_or(self.work, |e| e.display.work);
+                let metrics = self.metrics(scale);
+                let gap = metrics.px(6);
+                let center = if self.panel_screen.is_some() {
+                    self.panel_anchor
+                } else {
+                    work.right - gap
+                };
+                let area = [
+                    work.left + gap,
+                    work.top.max(at.y + metrics.reserve()) + gap,
+                    work.right - gap,
+                    work.bottom - gap,
+                    center,
+                ];
+                self.dismiss(false);
+                self.overflow = Some(tray::show(self.dock as isize, area));
+            }
             Action::Tray(index, menu) => {
                 let session = self.tray.take();
                 self.dismiss(false);
@@ -2211,6 +2254,13 @@ impl Ui {
     }
     fn results(&mut self) -> bool {
         let mut dirty = false;
+        if let Some(ok) = self.overflow.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.overflow = None;
+            if !ok && !self.opened() {
+                self.open(Page::Tray);
+                self.announce(tr!("Windows no pudo abrir los iconos de la bandeja"));
+            }
+        }
         if self.guard.as_mut().is_some_and(taskbar::Guard::ended) {
             self.restore_windows();
             dirty = true

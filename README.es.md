@@ -9,7 +9,7 @@ Un programa de 9 MB que va encima de Windows, sin reemplazarlo.
 
 [English](README.md) · **Español**
 
-![Versión 1.1.3](https://img.shields.io/badge/versión-1.1.3-7b5cf0?style=flat-square&labelColor=241a55)
+![Versión 1.1.4](https://img.shields.io/badge/versión-1.1.4-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11 de 64 bits](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-4b5bdc?style=flat-square&labelColor=241a55)
@@ -70,7 +70,7 @@ Ocho escenas de fábrica. Algunas siguen al puntero o a la música, y todas se d
 | | |
 |---|---|
 | **Dock** | En los cuatro bordes, con miniaturas en vivo, carpetas, Papelera y avisos por aplicación. Se aparta solo si una ventana lo tapa. |
-| **Barra** | 18 módulos para ordenar arrastrando: música, ventanas, reloj, red, sonido, batería, bandeja y más. Curva, flotante o recta. |
+| **Barra** | 20 módulos para ordenar arrastrando. Desde Procesos podés abrir los iconos ocultos de Windows y usar el menú de cada aplicación. |
 | **Buscador** | Aplicaciones, ventanas, archivos, acciones, emojis, cuentas y conversiones. Entiende errores de tipeo y aprende de lo que más abrís. |
 | **Aspecto** | Nueve temas, cuatro perfiles, cristal, bordes, sombras y todas las medidas. Los temas se exportan en un archivo para compartir. |
 | **Fondos** | Imagen por pantalla, presentación, cambio según la hora y ocho escenas animadas. Podés [hacer la tuya](docs/ESCENAS.md) en HTML. |
@@ -91,7 +91,7 @@ Hay dos formas de usarlo:
 
 | | Instalada | Portable |
 |---|---|---|
-| Archivo | `VEIL-1.1.3.exe` | `VEIL-1.1.3-portable.zip` |
+| Archivo | `VEIL-1.1.4.exe` | `VEIL-1.1.4-portable.zip` |
 | Cómo se usa | Abrilo y elegí **Instalar** | Descomprimila y abrí `veil.exe` |
 | Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
 | Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |
