@@ -2178,3 +2178,55 @@ fn halo_keeps_the_letters() {
     assert!(near > 30 && b.pixel(2, 2) >> 24 == 0, "{near}");
     assert!(b.pixel(16, 30) >> 24 < near);
 }
+
+/// Los iconos son letras de Windows: las de Fluent vienen con el 11 y las de MDL2, con los dos.
+/// Un código que falte en una se vería como un cuadrado vacío.
+#[test]
+fn every_icon_is_in_both_fonts() {
+    fn walk(dir: &std::path::Path, out: &mut std::collections::BTreeMap<u16, String>) {
+        for f in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = f.path();
+            if path.is_dir() {
+                walk(&path, out);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            for part in text.split("\\u{").skip(1) {
+                let code = part.split('}').next().unwrap_or_default();
+                // Los extremos son el rango entero, no un icono.
+                match u16::from_str_radix(code, 16) {
+                    Result::Ok(c) if c > 0xe000 && c < 0xf8ff => {
+                        out.entry(c).or_insert_with(|| path.display().to_string());
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut used = Default::default();
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut used,
+    );
+    assert!(used.len() > 100);
+    for name in ["Segoe Fluent Icons", "Segoe MDL2 Assets"] {
+        unsafe {
+            let dc = CreateCompatibleDC(null_mut());
+            let face = wide(name);
+            let font = CreateFontW(20, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, face.as_ptr());
+            SelectObject(dc, font);
+            let mut real = [0u16; 64];
+            let n = GetTextFaceW(dc, 64, real.as_mut_ptr()) as usize;
+            // En Windows 10 la primera no está.
+            if real[..n] == face[..] {
+                for (code, file) in &used {
+                    let mut glyph = 0;
+                    GetGlyphIndicesW(dc, code, 1, &mut glyph, GGI_MARK_NONEXISTING_GLYPHS);
+                    assert_ne!(glyph, 0xffff, "{name} no tiene {code:x}, de {file}");
+                }
+            }
+            DeleteDC(dc);
+            DeleteObject(font);
+        }
+    }
+}

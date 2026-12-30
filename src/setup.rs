@@ -23,6 +23,9 @@ use windows_sys::Win32::{
 #[cfg(any(test, feature = "instalador"))]
 #[cfg_attr(not(test), allow(dead_code))]
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Quién lo hace y dónde está el código. Se abren en el navegador, solo con un clic.
+pub const PROFILE: &str = "https://github.com/danro-dev";
+pub const PROJECT: &str = env!("CARGO_PKG_REPOSITORY");
 /// Lo único que se copia al instalar y lo único que se borra de esa carpeta al quitar.
 pub const FILES: [&str; 6] = [
     "veil.exe",

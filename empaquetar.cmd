@@ -22,7 +22,7 @@ copy /y "%OUT%\partes\*" "%OUT%\VEIL\" >nul || goto error
 type nul > "%OUT%\VEIL\portable.txt"
 if exist "%OUT%\VEIL-%VERSION%-portable.zip" del "%OUT%\VEIL-%VERSION%-portable.zip"
 "%SystemRoot%\System32\tar.exe" -a -c -f "%OUT%\VEIL-%VERSION%-portable.zip" -C "%OUT%" VEIL || goto error
-powershell -NoProfile -Command "Get-ChildItem '%OUT%\VEIL-%VERSION%*' | Get-FileHash -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLower() + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content -Encoding ascii '%OUT%\SHA256.txt'" || goto error
+powershell -NoProfile -Command "$sums = Get-ChildItem '%OUT%\VEIL-%VERSION%*' | Get-FileHash -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLower() + '  ' + (Split-Path $_.Path -Leaf) }; [IO.File]::WriteAllText('%OUT%\SHA256.txt', ($sums -join [char]10) + [char]10)" || goto error
 echo.
 echo Listo en %OUT%
 type "%OUT%\SHA256.txt"

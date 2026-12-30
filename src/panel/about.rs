@@ -1,6 +1,6 @@
 //! «Acerca de VEIL»: versión, novedades, ayuda y licencias.
 use super::{settings::*, *};
-use crate::{brand, compat, welcome};
+use crate::{brand, compat, setup, welcome};
 
 /// Un texto que viene dentro del programa: se puede leer aunque falten los archivos de al lado.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,6 +44,15 @@ impl Painter<'_> {
         );
         line(y + 48, 22, 13, t.muted, false, &windows);
         let rows = vec![
+            Row::pair(
+                tr!("Hecho por Danro"),
+                (tr!("★  Dar una estrella"), Action::Launch(setup::PROJECT.into())),
+                (tr!("Ver su perfil"), Action::Launch(setup::PROFILE.into())),
+            ),
+            Row::note(
+                tr!("Es gratis y de código abierto. Una estrella en GitHub ayuda a que más gente lo encuentre."),
+                2,
+            ),
             Row::button(tr!("Qué cambió"), tr!("Ver"), Action::Welcome(welcome::Do::News)),
             Row::button(tr!("Ayuda"), tr!("Leer la ayuda"), Action::Read(Paper::Help)),
             Row::button(tr!("Licencias"), tr!("Leer las licencias"), Action::Read(Paper::Licences)),

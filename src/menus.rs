@@ -567,6 +567,14 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
             .asking(tr!("¿Reiniciar?").into()),
         Item::new("", tr!("Apagar"), "\u{e7e8}", Command::Power(3)).asking(tr!("¿Apagar?").into()),
     ];
+    let link = |to: &str| Action::Launch(to.into());
+    let project = link(crate::setup::PROJECT);
+    let author = link(crate::setup::PROFILE);
+    let maker = vec![
+        Item::run("", tr!("Dar una estrella en GitHub"), "\u{e735}", project),
+        Item::run("", tr!("Ver su perfil"), "\u{e77b}", author),
+        Item::run("", tr!("Acerca de VEIL"), "\u{e946}", Action::About).at(1),
+    ];
     vec![
         Item::run(
             "flor.buscar",
@@ -580,7 +588,7 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
             "\u{e71d}",
             Action::Page(Page::Launcher),
         ),
-        Item::sub("flor.tareas", tr!("Tareas de Windows"), "\u{e782}", tasks),
+        Item::sub("flor.tareas", tr!("Tareas de Windows"), "\u{e770}", tasks),
         Item::sub("flor.perfil", tr!("Perfil"), "\u{e790}", looks),
         Item::sub("flor.espacios", tr!("Espacios"), "\u{e737}", spaces),
         Item::run(
@@ -611,6 +619,7 @@ pub fn flower(c: &Config, profiles: &[(String, String, bool)]) -> Vec<Item> {
             Action::Page(Page::Settings),
         )
         .at(2),
+        Item::sub("flor.autor", tr!("Hecho por Danro"), "\u{e734}", maker).at(2),
         Item::run("flor.salir", tr!("Salir de VEIL"), "\u{e89f}", Action::Exit).at(2),
     ]
 }

@@ -351,6 +351,10 @@ impl Row {
     pub(super) fn button(label: &str, text: &str, a: Action) -> Self {
         Self::new(label, "", Kind::Button(text.into(), a))
     }
+    pub(super) fn pair(label: &str, main: (&str, Action), other: (&str, Action)) -> Self {
+        let kind = Kind::Pair(main.0.into(), main.1, other.0.into(), other.1);
+        Self::new(label, "", kind)
+    }
     pub(super) fn words(mut self, words: &'static str) -> Self {
         self.words = tr!(words);
         self

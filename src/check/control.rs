@@ -395,8 +395,12 @@ impl Ui {
         // Otra ventana pudo quedar al frente: entonces la lupa ya se cerró sola.
         if self.dropper.is_some() {
             let color = self.dropper_pick(POINT { x: 260, y: 360 });
-            assert_eq!(color, Some(0xff30_60a0));
-            println!("Cuentagotas: #3060a0")
+            if color.is_none() && !on_screen() {
+                println!("Cuentagotas: en un escritorio oculto no hay pantalla que leer")
+            } else {
+                assert_eq!(color, Some(0xff30_60a0));
+                println!("Cuentagotas: #3060a0")
+            }
         } else {
             println!("Cuentagotas: se cerró al perder el foco")
         }
@@ -507,4 +511,25 @@ impl Ui {
 /// Una ventana puede redondear su tamaño.
 fn close(a: &[i32; 4], b: &[i32; 4]) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 3)
+}
+/// Si este escritorio es el que se ve. `oculto.py` corre las pruebas en uno que no.
+fn on_screen() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetThreadDesktop(thread: u32) -> HWND;
+        fn GetUserObjectInformationW(
+            object: HWND,
+            what: i32,
+            out: *mut i32,
+            size: u32,
+            needed: *mut u32,
+        ) -> i32;
+    }
+    const UOI_IO: i32 = 6;
+    let mut io = 0;
+    unsafe {
+        let desktop = GetThreadDesktop(windows_sys::Win32::System::Threading::GetCurrentThreadId());
+        GetUserObjectInformationW(desktop, UOI_IO, &mut io, 4, std::ptr::null_mut());
+    }
+    io != 0
 }

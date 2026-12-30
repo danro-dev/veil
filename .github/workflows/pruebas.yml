@@ -1,0 +1,45 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: 1.99.1
+
+jobs:
+  windows-11:
+    name: Windows 11
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUST --profile minimal --component rustfmt,clippy && rustup default $env:RUST
+      - run: cargo fmt --check
+      - run: .\build.cmd clippy --locked --all-targets -- -D warnings
+      - run: .\build.cmd test --locked
+
+  # Windows Server 2022 comparte la base de Windows 10. No es lo mismo, pero le falta lo mismo
+  # que a él: las letras, los iconos y las funciones que llegaron con Windows 11.
+  windows-10:
+    name: Windows 10 (experimental)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUST --profile minimal && rustup default $env:RUST
+      - run: .\build.cmd test --locked

@@ -3701,9 +3701,13 @@ fn main() {
         if !preview && saver.is_none() {
             use std::io::Write;
             if let Ok(mut file) = std::fs::File::create_new(paths::config()) {
-                newcomer = file
-                    .write_all(include_bytes!("../config.example.toml"))
-                    .is_ok();
+                // El instalador pasa el idioma en que se lo leyó.
+                let mut args = std::env::args().skip_while(|a| a != "--idioma").skip(1);
+                let mut first = include_str!("../config.example.toml").to_owned();
+                if args.next().as_deref() == Some("es") {
+                    first = first.replacen("language = \"en\"", "language = \"es\"", 1)
+                }
+                newcomer = file.write_all(first.as_bytes()).is_ok();
             }
         }
         let own = !preview && saver.is_none();

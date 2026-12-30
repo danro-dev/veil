@@ -165,7 +165,13 @@ impl Ui {
                 self.panel()
             }
             Action::Clicks(m) => self.show(View::Clicks(m)),
-            Action::About => self.show(View::About),
+            Action::About => {
+                // También se pide desde el menú del logo, con el panel cerrado.
+                if !self.on_page(Page::Settings) {
+                    self.open(Page::Settings)
+                }
+                self.show(View::About)
+            }
             Action::RulePick(i, part) => {
                 self.panel.rule_part = part;
                 self.show(View::Pick(Pick::Rule(i)))

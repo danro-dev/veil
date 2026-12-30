@@ -137,11 +137,14 @@
 30. **Privacidad.** Una página con cada cosa que VEIL lee, dónde queda y su interruptor. **Apagar todo** detiene las ocho a la vez. Nada sale del equipo: no hay cuenta, medición de uso ni conexión propia.
    - **Borrar datos** pide confirmación y avisa que incluye las notas. Borra uso, registros, copias, caché, notas y tareas. Conserva ajustes, temas, perfiles, iconos, escenas, el protector de pantalla y lo que no es de VEIL. Si el fondo puesto salió de VEIL, conserva esa imagen y la anterior.
    - **Diagnóstico.** Versión, compilación de Windows, pantallas, estado de lo que depende de Windows por dentro y atajos ocupados. Se lee antes de copiarlo y no incluye títulos, rutas ni aplicaciones.
-31. **Acerca de.** Versión, compilación de Windows, qué cambió, ayuda sin conexión y licencias de las bibliotecas incluidas.
+31. **Acerca de.** Versión, compilación de Windows, qué cambió, ayuda sin conexión y licencias de las bibliotecas incluidas. También dice quién lo hace, con un enlace a su perfil y otro para darle una estrella al proyecto; los dos están además en el menú del logo. Se abren en el navegador y solo con un clic.
 32. **Idiomas.** Inglés de fábrica y español con `language = "es"`. Se elige en el primer paso de la bienvenida o en Personalización → Inicio, y cambia todo VEIL sin reiniciar.
    - Alcanza a menús, paneles, widgets, ayudas, lector de pantalla, ayuda sin conexión, plantilla de escenas, escenas de fábrica e instalador. Fechas, decimales, porcentajes y unidades siguen al idioma elegido y no al de Windows.
    - No se traduce lo que viene de afuera: nombres de aplicaciones, husos horarios, distribuciones de teclado, ni temas, perfiles y reglas propios.
    - Una configuración sin `language` abre en inglés. Los identificadores de `config.toml`, las carpetas y las funciones de `veil.js` no cambian con el idioma.
+33. **Instalador.** Ventana propia en los dos idiomas, con el cambio de idioma a la vista. Muestra qué va a hacer antes de hacerlo, ofrece traer los ajustes de otra copia y, al terminar, abrir VEIL o darle una estrella.
+   - Se maneja con teclado y con lector de pantalla: los botones y los textos son controles de Windows. Sin animaciones si Windows las tiene apagadas, y con los avisos comunes de Windows si hay contraste alto.
+   - Si se lo lee en español y es la primera vez, VEIL arranca en español.
 
 ## Configuración
 

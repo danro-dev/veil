@@ -1,0 +1,92 @@
+name: Release
+
+# Una etiqueta como v1.1.0 compila, prueba y publica. A mano, desde Actions, hace todo menos publicar.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  RUST: 1.99.1
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version and its notes
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test -f "docs/versiones/$version.md" || { echo "::error::Falta docs/versiones/$version.md"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::La etiqueta es $GITHUB_REF_NAME y Cargo.toml dice $version"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: rustup toolchain install $env:RUST --profile minimal && rustup default $env:RUST
+      - name: Test
+        run: .\build.cmd test --locked
+      - name: Package
+        run: .\empaquetar.cmd
+      - name: Check that nothing is missing on a clean Windows
+        shell: python
+        run: |
+          import pathlib, sys
+          bad = [p.name for p in pathlib.Path("target/entrega").rglob("*.exe") if b"VCRUNTIME140.dll" in p.read_bytes()]
+          sys.exit(f"Piden VCRUNTIME140.dll: {bad}" if bad else 0)
+      - name: Try the installer without installing
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP prueba
+          New-Item -ItemType Directory $folder | Out-Null
+          $run = Start-Process "target\entrega\VEIL-$env:VERSION.exe" "--simular --carpeta $folder" -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "El instalador terminó con $($run.ExitCode)" }
+          foreach ($name in "veil.exe", "veil-scene.exe", "Help.md", "Restore taskbar.cmd") {
+            if (-not (Test-Path (Join-Path $folder $name))) { throw "Falta $name" }
+          }
+      - name: Write the release notes
+        run: python .github/notas.py $env:VERSION target\entrega target\entrega\notas.md
+      - name: Sign where it was built
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            target/entrega/VEIL-${{ env.VERSION }}.exe
+            target/entrega/VEIL-${{ env.VERSION }}-portable.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VEIL
+          if-no-files-found: error
+          path: |
+            target/entrega/VEIL-${{ env.VERSION }}.exe
+            target/entrega/VEIL-${{ env.VERSION }}-portable.zip
+            target/entrega/SHA256.txt
+            target/entrega/notas.md
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: VEIL
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --title "VEIL ${TAG#v}" --notes-file notas.md VEIL-*.exe VEIL-*.zip SHA256.txt

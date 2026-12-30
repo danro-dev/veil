@@ -23,6 +23,18 @@
 
 Deja en `target\entrega` el instalador, la versión portable y `SHA256.txt`. Para ver qué haría el instalador sin instalar nada: `VEIL-1.1.0.exe --simular --carpeta <ruta>`. Si cambian las bibliotecas, `python docs\desarrollo\plan\recetas\licencias.py` rehace la lista de licencias.
 
+## Publicar una versión
+
+1. Subí `version` en `Cargo.toml` y escribí `docs/versiones/<versión>.md`: en inglés y, después de una línea `---`, en español.
+2. Con eso ya en `main`, poné la etiqueta. Tiene que coincidir con la versión:
+
+```powershell
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+GitHub corre las pruebas, arma el instalador y la versión portable, los prueba sin instalar y publica la página de la versión. Para ensayar sin publicar nada, abrí **Actions → Release → Run workflow**: los archivos quedan ahí para descargarlos.
+
 ## Probar sin tocar tu escritorio
 
 Usá siempre `--aislado <carpeta>`. Esa copia tiene su propia configuración y sus ventanas llevan el sufijo «· prueba». No registra atajos globales, no reserva espacio y no toca la barra de Windows.
@@ -53,7 +65,17 @@ python docs\desarrollo\plan\recetas\portada.py target\en\capturas docs\capturas 
 python docs\desarrollo\plan\recetas\portada.py target\es\capturas docs\capturas\es es
 ```
 
-`python docs\desarrollo\plan\recetas\logo.py` vuelve a escribir el icono y los archivos de `assets\logo`.
+`python docs\desarrollo\plan\recetas\logo.py` vuelve a escribir el icono y los archivos de `assets\logo`. `instalador.py`, en la misma carpeta, hace lo mismo con el sol y el velo del instalador.
+
+### El instalador
+
+Lleva adentro lo que haya en `target\entrega\partes`, así que primero corré `empaquetar.cmd`. `--fotos` dibuja cada pantalla en los dos idiomas y falla si algo se pisa. `--probar` abre la ventana y la recorre sola, sin instalar:
+
+```powershell
+.\build.cmd build --locked --features instalador --bin veil-instalar
+target\debug\veil-instalar.exe --fotos target\fotos
+python docs\desarrollo\plan\recetas\oculto.py 40 target\debug\veil-instalar.exe --simular --carpeta target\prueba --probar
+```
 
 ### Con ventanas en pantalla
 

@@ -127,6 +127,16 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;
     }
+    // VCRUNTIME140.dll no viene con Windows: en un equipo recién instalado VEIL no abriría. Se pone
+    // adentro solo esa parte. El resto de las bibliotecas de C ya lo trae Windows desde el 10.
+    if env::var("PROFILE").as_deref() == Ok("release") {
+        for lib in ["msvcrt", "vcruntime", "libucrt"] {
+            println!("cargo:rustc-link-arg-bins=/NODEFAULTLIB:{lib}.lib");
+        }
+        for lib in ["libcmt", "libvcruntime", "ucrt"] {
+            println!("cargo:rustc-link-arg-bins=/DEFAULTLIB:{lib}.lib");
+        }
+    }
     let ico = fs::read("assets/veil.ico").expect("falta assets/veil.ico");
     let number = env::var("CARGO_PKG_VERSION").unwrap();
     let about = env::var("CARGO_PKG_DESCRIPTION").unwrap();

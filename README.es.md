@@ -14,6 +14,7 @@ Un programa de 9 MB que va encima de Windows, sin reemplazarlo.
 ![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-4b5bdc?style=flat-square&labelColor=241a55)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-4b5bdc?style=flat-square&labelColor=241a55)](LICENSE)
+[![Estrellas en GitHub](https://img.shields.io/github/stars/danro-dev/veil?style=flat-square&labelColor=241a55&color=ff7f7a)](https://github.com/danro-dev/veil/stargazers)
 
 **[Instalar](#instalar)** · [Primeros pasos](#primeros-pasos) · [Privacidad](#privacidad) · [Cómo funciona](#cómo-funciona) · [Guía completa](docs/GUIA.md)
 
@@ -82,15 +83,11 @@ Ocho escenas de fábrica. Algunas siguen al puntero o a la música, y todas se d
 
 ## Instalar
 
-Todavía no hay una descarga publicada. Se compila en tu equipo con [Rust y las herramientas de C++ de Visual Studio](docs/desarrollo/COMPILAR.md):
+**[Descargá la última versión](https://github.com/danro-dev/veil/releases/latest)**
 
-```powershell
-git clone https://github.com/danro-dev/veil.git
-cd veil
-.\empaquetar.cmd
-```
+<img src="docs/capturas/es/instalador.webp" alt="El instalador de VEIL: un sol tapado a medias por un velo de vidrio y el botón Instalar" width="100%">
 
-En `target\entrega` quedan las dos versiones:
+Hay dos formas de usarlo:
 
 | | Instalada | Portable |
 |---|---|---|
@@ -99,7 +96,15 @@ En `target\entrega` quedan las dos versiones:
 | Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
 | Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |
 
-No pide permisos de administrador ni se abre con Windows si no lo aceptás. El programa no está firmado, así que Windows puede avisar que no lo reconoce.
+No pide permisos de administrador ni se abre con Windows si no lo aceptás. El programa no está firmado, así que Windows puede avisar que no lo reconoce: **Más información → Ejecutar de todas formas**.
+
+Cada versión la compila GitHub a partir de este código, con sus huellas y una prueba de origen que podés comprobar. Si preferís compilarla vos, hacen falta [Rust y las herramientas de C++ de Visual Studio](docs/desarrollo/COMPILAR.md):
+
+```powershell
+git clone https://github.com/danro-dev/veil.git
+cd veil
+.\empaquetar.cmd
+```
 
 ## Primeros pasos
 
@@ -164,7 +169,7 @@ Seis funciones usan partes de Windows sin contrato público: ocultar su barra, l
 
 ## Estado
 
-La 1.1 tiene todo lo planeado y pasa 258 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador y juegos en pantalla completa exclusiva. [La lista entera](docs/desarrollo/ROADMAP.md).
+La 1.1 tiene todo lo planeado y pasa 259 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador y juegos en pantalla completa exclusiva. [La lista entera](docs/desarrollo/ROADMAP.md).
 
 ¿Encontraste un fallo? [Abrí un aviso](https://github.com/danro-dev/veil/issues) con el texto de **Personalización → Avanzado → Diagnóstico**: no incluye títulos de ventanas ni rutas.
 
@@ -185,12 +190,15 @@ assets/              logo, temas, perfiles y escenas de fábrica
 tests/               escena hostil y recuperación de la barra
 docs/                guía, ayuda, escenas y capturas
 docs/desarrollo/     contrato de uso, arquitectura, plan y recorrido
+.github/             pruebas y versiones, compiladas por GitHub
 ```
 
 </details>
 
 ## Licencia y créditos
 
-[MIT](LICENSE) · desarrollado por [danrodev](https://github.com/danro-dev). Las bibliotecas incluidas conservan [sus licencias](docs/LICENCIAS.txt).
+Hecho por **[Danro](https://github.com/danro-dev)**. Si VEIL te sirve, [dale una estrella ⭐](https://github.com/danro-dev/veil): ayuda a que más gente lo encuentre.
+
+[Licencia MIT](LICENSE). Las bibliotecas incluidas conservan [sus licencias](docs/LICENCIAS.txt).
 
 Inspirado en [illogical-impulse, de end-4](https://github.com/end-4/dots-hyprland), en [Hyprland](https://hypr.land) y en el dock de macOS. VEIL es independiente de esos proyectos y de Microsoft.

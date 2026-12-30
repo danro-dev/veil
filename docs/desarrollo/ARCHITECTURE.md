@@ -77,7 +77,8 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `short.rs`, `picker.rs`, `corners.rs` | Temporizador, mantener despierto y notas; cuentagotas; esquinas |
 | `quiet.rs` | Cuándo callarse, y soltar o retomar hilos y relojes. Lo comparte el bloqueo de la sesión |
 | `compat.rs` | Comprobación de solo lectura de las cuatro partes de Windows sin contrato, su reserva y su estado |
-| `setup.rs`, `leave.rs`, `bin/veil-instalar.rs` | Instalar, actualizar, quitar y abrir con Windows |
+| `setup.rs`, `leave.rs` | Instalar, actualizar, quitar y abrir con Windows |
+| `bin/veil-instalar/` | El instalador: `main.rs` lleva los pasos, `stage.rs` dibuja y `window.rs` pone los controles y las animaciones |
 | `welcome.rs`, `panel/welcome.rs` | Bienvenida, novedades y pregunta del segundo día |
 | `brand.rs`, `build.rs` | El logo, a color y de un tono, y su icono; y versión, icono y manifiesto dentro del ejecutable |
 | `uia.rs`, `reader.rs` | Proveedor UI Automation: la copia publicada, y de lo dibujado a lo que se lee |
@@ -97,6 +98,14 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `monitor.rs` | Hilo COM con canales acotados para el estado de audio, energía, conectividad y ventanas |
 | `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
 | `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
+
+## Decisión 018 · Un instalador con ventana propia y versiones compiladas en GitHub
+
+El instalador dibuja su ventana con GDI+, sin sumar bibliotecas. Hay dos escenas ya hechas, el sol y el mismo sol detrás del vidrio, y el programa pone la segunda recortada por el filo del velo. Cada botón y cada texto es un control de Windows que muestra su pedazo del dibujo: así funcionan Tab, Espacio y el lector de pantalla. `stage.rs` no conoce la ventana, y por eso `--fotos` puede dibujar cada pantalla y comprobar que nada se pise.
+
+Una etiqueta `v*` hace que GitHub compile, pruebe, empaquete y publique. Compilar no puede escribir en el repositorio, y publicar no ejecuta código del proyecto: son dos trabajos con permisos separados. Las acciones ajenas van fijadas por su commit. Los programas no están firmados; en su lugar llevan una constancia de origen que se comprueba con `gh attestation verify`.
+
+Las compilaciones de entrega llevan adentro `VCRUNTIME140.dll`, que no viene con Windows: sin eso VEIL no abriría en un equipo recién instalado. Lo pide `build.rs` al enlazar, sin recompilar las bibliotecas.
 
 ## Decisión 017 · Dos idiomas, un solo original
 

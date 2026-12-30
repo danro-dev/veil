@@ -4,7 +4,7 @@ Las nueve entregas del [plan de la 0.8 a la 1.0](plan/README.md) están hechas. 
 
 ## 1.1 · Resolverlo adentro
 
-En inglés y en español, con el inglés de fábrica. Logo nuevo: un sol detrás de un velo de vidrio en diagonal. Bluetooth, salida de audio, micrófono, luz nocturna y modo avión desde los paneles de VEIL. Widgets con un clic desde el menú del logo y desde Personalización. Abrir otra versión releva a la que estaba. Los paneles se cierran con el mismo botón y con un clic en la barra. Tamaños rápidos que se notan aunque haya muchos iconos. Cambiar de tema dejó de congelar el dock.
+En inglés y en español, con el inglés de fábrica. Logo nuevo: un sol detrás de un velo de vidrio en diagonal. Bluetooth, salida de audio, micrófono, luz nocturna y modo avión desde los paneles de VEIL. Widgets con un clic desde el menú del logo y desde Personalización. Abrir otra versión releva a la que estaba. Los paneles se cierran con el mismo botón y con un clic en la barra. Tamaños rápidos que se notan aunque haya muchos iconos. Cambiar de tema dejó de congelar el dock. Instalador con ventana propia, y versiones que compila y publica GitHub con solo poner una etiqueta. Quién hace VEIL y cómo darle una estrella, en el menú del logo y en Acerca de.
 
 Probado acá: el relevo entre dos copias, los clics de abrir y cerrar, la espera de una tecla apretada y miles de pasos al azar, todo en un escritorio de Windows aparte.
 
