@@ -271,6 +271,14 @@ fn processes() -> HashMap<u32, Process> {
     }
     out
 }
+/// Lo que es solo suyo, como en el Administrador de tareas. Un Windows sin las actualizaciones de
+/// 2023 no lo sabe: contesta que sí y lo deja en cero. Ahí va todo lo que ocupa, con lo compartido.
+fn held(m: &PROCESS_MEMORY_COUNTERS_EX2) -> u64 {
+    match m.PrivateWorkingSetSize {
+        0 => m.WorkingSetSize as u64,
+        own => own as u64,
+    }
+}
 /// Lo que Windows deja saber de un programa sin entrar en él. Los protegidos quedan en cero.
 fn measure(pid: u32, out: &mut Process) {
     unsafe {
@@ -287,11 +295,10 @@ fn measure(pid: u32, out: &mut Process) {
         let mut m = PROCESS_MEMORY_COUNTERS_EX2::default();
         let whole = size_of_val(&m) as u32;
         let old = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-        // Lo que es solo suyo, como el Administrador de tareas. Un Windows 10 viejo no lo sabe.
-        if K32GetProcessMemoryInfo(process, (&raw mut m).cast(), whole) != 0 {
-            out.memory = m.PrivateWorkingSetSize as u64
-        } else if K32GetProcessMemoryInfo(process, (&raw mut m).cast(), old) != 0 {
-            out.memory = m.WorkingSetSize as u64
+        if K32GetProcessMemoryInfo(process, (&raw mut m).cast(), whole) != 0
+            || K32GetProcessMemoryInfo(process, (&raw mut m).cast(), old) != 0
+        {
+            out.memory = held(&m)
         }
         CloseHandle(process);
     }
@@ -481,7 +488,10 @@ mod test {
         let own = std::env::current_exe().unwrap();
         let own = own.file_stem().unwrap().to_string_lossy().to_lowercase();
         let found = m.programs.iter().find(|p| p.name.to_lowercase() == own);
-        assert!(found.is_some_and(|p| p.memory > 1 << 20), "{own}");
+        assert!(
+            found.is_some_and(|p| p.memory > 1 << 20),
+            "{own}: {found:?}"
+        );
         assert!(m.programs.iter().map(|p| p.busy).sum::<f32>() <= 110.);
         // Nada que diga de quién es el equipo.
         let text = m.tell(Some(&own)).to_lowercase();
@@ -490,6 +500,16 @@ mod test {
             assert!(name.len() < 4 || !text.contains(&name))
         }
         assert!(text.contains("in the name (name"), "{text}")
+    }
+    #[test]
+    fn an_older_windows_leaves_a_zero() {
+        let mut m = PROCESS_MEMORY_COUNTERS_EX2 {
+            WorkingSetSize: 50,
+            ..Default::default()
+        };
+        assert_eq!(held(&m), 50);
+        m.PrivateWorkingSetSize = 20;
+        assert_eq!(held(&m), 20)
     }
     #[test]
     fn stops_at_once() {
