@@ -411,10 +411,19 @@ impl Ui {
     }
     fn check_styles(&mut self) {
         let before = self.c.clone();
-        for style in ["pill", "glass", "notch"] {
+        for (style, color, tint) in [
+            ("pill", "black", 1.),
+            ("pill", "bar", 1.),
+            ("notch", "bar", 1.),
+            ("notch", "glass", 0.6),
+            ("notch", "black", 0.6),
+            ("notch", "black", 1.),
+        ] {
             let mut c = before.clone();
             c.island = Island {
                 style: style.into(),
+                color: color.into(),
+                tint,
                 ..c.island
             };
             self.save(c);
@@ -422,10 +431,15 @@ impl Ui {
             let top = self.island.view.as_ref().unwrap().spot.top;
             let floats = top > self.free(&crate::display(self.c.monitor)).top;
             same!(floats, style != "notch", "{style}");
+            // Lo pintado y lo que lleva debajo dicen lo mismo: o se ve a través, o no.
+            let clear = crate::glass::active() && (color != "black" || tint < 1.);
+            let v = self.island.view.as_ref().unwrap();
+            same!(v.solid(), !clear, "{style} {color} {tint}");
+            same!(crate::glass::under(v.hwnd), clear, "{style} {color} {tint}");
             self.island_open(None, false);
             self.reach_face(Face::Open(Tab::Shelf));
             let [x, _, w, h] = self.island.view.as_ref().unwrap().area();
-            println!("{style}: {w}×{h} en {x},{top}");
+            println!("{style} {color}: {w}×{h} en {x},{top}");
             self.island_close();
             self.reach_face(Face::Rest)
         }

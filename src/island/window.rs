@@ -196,8 +196,14 @@ pub struct Scene<'a> {
     /// Hacia dónde pasan las solapas: 1 si la nueva viene de la derecha.
     pub turn: i32,
     pub beats: Option<[f32; 5]>,
-    /// El cristal de verdad está debajo.
-    pub glass: bool,
+    /// El cristal de verdad está debajo, y cuánto se desplegó: abierta lleva más tinte, porque
+    /// tiene letra chica.
+    pub glass: Option<f32>,
+}
+/// Cuánto creció desde el reposo, de 0 a 1.
+pub fn depth(h: f32, k: f32) -> f32 {
+    let rest = 40. * k;
+    ((h - rest) / rest).clamp(0., 1.)
 }
 /// La curva con la que un notch nace del borde. Crece con el radio de abajo.
 pub fn flare(c: &Island, r: f32) -> f32 {
@@ -218,20 +224,36 @@ pub fn compose(b: &Canvas, axis: i32, s: &Scene) -> [i32; 4] {
     let f = flare(s.c, r);
     let (left, wide) = ((x - w / 2.).round() as i32, w.round() as i32);
     let tall = h.round() as i32;
-    let fill = if s.glass {
-        s.t.panel
-    } else {
-        s.t.panel | 0xff00_0000
+    let fill = match s.glass {
+        // La que flota con los colores de la barra puede tener una ventana detrás: va como un panel.
+        Some(open) => {
+            let [low, high] = [s.t.bar, s.t.panel].map(|c| (c >> 24) as f32 / 255.);
+            let open = if s.c.color == "bar" && !s.c.glued() {
+                1.
+            } else {
+                open
+            };
+            alpha(s.t.panel, low + (high - low) * open)
+        }
+        None => s.t.panel | 0xff00_0000,
     };
-    if s.c.style == "glass" && !s.t.contrast {
+    let themed = !s.c.black() && !s.t.contrast;
+    if themed && !s.c.glued() {
         let r = (r as i32).min(tall / 2);
         b.pane([left, 0, wide, tall], r, fill, s.t, k)
     } else {
         let line = motion::outline(x, 0., [w, h, r], f);
-        b.shape(&line, fill);
+        if themed {
+            b.skin(&line, [left, 0, wide, tall], fill, s.t)
+        } else {
+            b.shape(&line, fill)
+        }
         // Abierta se despega de una ventana oscura con un filo apenas visible.
         let edge = match () {
             _ if s.t.contrast => Some((s.t.edge, 2.)),
+            _ if themed && s.t.border > 0. && h > 48. * k => {
+                Some((s.t.rim, (s.t.border * k).max(1.)))
+            }
             _ if h > 48. * k => Some((alpha(0xffff_ffff, 0.1), 1.)),
             _ => None,
         };
@@ -480,6 +502,12 @@ impl View {
     pub fn shown(&self) -> bool {
         self.shown
     }
+    /// El fondo tapa lo de atrás. Se mira abajo y al medio, donde el reposo no dibuja nada.
+    #[cfg(debug_assertions)]
+    pub fn solid(&self) -> bool {
+        let y = self.shape.h.at as i32 - 3;
+        self.stage.pixel(self.stage.w / 2, y) >> 24 == 255
+    }
     /// Una zona del dibujo en píxeles de la pantalla.
     pub fn on_screen(&self, [x, y, w, h]: [i32; 4]) -> [i32; 4] {
         let k = self.new.k;
@@ -557,8 +585,9 @@ impl View {
         let lap = || start.elapsed().as_secs_f64() * 1000.;
         self.fit();
         let axis = self.stage.w / 2;
-        let real = c.style == "glass" && glass::active() && !self.t.contrast;
         let shape = [self.shape.w.at, self.shape.h.at, self.shape.r.at.max(0.)];
+        let real = self.t.glass && glass::active();
+        let open = depth(shape[1], self.spot.k[0]);
         let scene = Scene {
             t: &self.t,
             c,
@@ -568,13 +597,13 @@ impl View {
             at: self.at,
             turn: self.turn,
             beats: self.beats(),
-            glass: real,
+            glass: real.then_some(open),
         };
         let body = compose(&self.stage, axis, &scene);
         let seat = [self.spot.axis - axis, self.spot.top];
         #[cfg(debug_assertions)]
         let made = lap();
-        self.under(c, seat, real);
+        self.under(c, seat, open, real);
         #[cfg(debug_assertions)]
         let shaded = lap();
         // Lo de antes también se lleva: ahí quedó algo que borrar.
@@ -589,8 +618,8 @@ impl View {
         #[cfg(debug_assertions)]
         self.times.push([made, shaded - made, lap() - shaded]);
     }
-    /// Lo que va debajo: la sombra y, con ese estilo, el cristal.
-    fn under(&self, c: &Island, seat: [i32; 2], real: bool) {
+    /// Lo que va debajo: la sombra y, si deja ver, el cristal.
+    fn under(&self, c: &Island, seat: [i32; 2], open: f32, real: bool) {
         let (w, h) = (
             self.shape.w.at.round() as i32,
             self.shape.h.at.round() as i32,
@@ -598,14 +627,15 @@ impl View {
         let area = [seat[0], seat[1], self.stage.w, self.stage.h];
         let left = self.stage.w / 2 - w / 2;
         // Lo que falta crecer desde el reposo es lo que le falta a la sombra.
-        let rest = 40. * self.spot.k[0];
-        let depth = ((h as f32 - rest) / rest).clamp(0., 1.);
         let depth = if self.spot.clear {
-            (depth * 255.) as u8
+            (open * 255.) as u8
         } else {
             0
         };
-        if c.style == "glass" {
+        if !real {
+            glass::bare(self.hwnd)
+        }
+        if !c.black() && !c.glued() {
             let r = glass::Shape::Round((self.shape.r.at as i32).min(h / 2));
             return glass::place(
                 self.hwnd,
@@ -615,7 +645,7 @@ impl View {
                 if real { 255 } else { depth },
             );
         }
-        if depth == 0 {
+        if depth == 0 && !real {
             return shade::show(self.hwnd, self.hwnd, false);
         }
         // La que está pegada al borde sigue hacia arriba, fuera de la pantalla. Un radio fijo deja
@@ -625,6 +655,16 @@ impl View {
         } else {
             0
         };
+        if real {
+            // Se ve a través: la sombra sigue el radio de verdad y no asoma por las esquinas.
+            let r = self.shape.r.at.max(0.);
+            let curve = flare(c, r);
+            let side = curve.ceil() as i32;
+            let part = [left - side, 0, w + 2 * side, h];
+            let dark = ([left, -up, w, h + up], glass::Shape::Round(r as i32), depth);
+            let cut = (part, glass::Shape::Island([r, curve]), 255);
+            return glass::cast(self.hwnd, area, cut, (depth > 0).then_some(dark));
+        }
         let r = glass::Shape::Round((26. * self.spot.k[0]) as i32);
         if shade::place(self.hwnd, area, [left, -up, w, h + up], r).is_some() {
             shade::present(self.hwnd, self.hwnd, depth)
@@ -652,7 +692,7 @@ fn spot(d: &Display, c: &Island, text: f32, bar: Option<[i32; 2]>, free: i32) ->
     };
     Spot {
         id: d.id,
-        axis: (r.left + r.right) / 2,
+        axis: d.middle(),
         top: match (c.glued(), bar) {
             (true, Some([y, _])) => y,
             (true, None) => d.work.top,
@@ -717,6 +757,10 @@ impl Ui {
         even((paint::reserve(c) as f32 + 2. * 7. + 16.) * k)
     }
     /// Una pantalla ocupada entera, la sesión bloqueada o la calma: la isla no está.
+    /// Se puede abrir ahora: no hay nada a pantalla completa en su lugar.
+    pub fn island_free(&self) -> bool {
+        self.island.view.is_some() && !self.island_barred(self.island_spot().id)
+    }
     fn island_barred(&self, id: isize) -> bool {
         if !self.c.island.on || self.sleep_mask != 0 || self.quiet.on() || self.rest.open() {
             return true;
@@ -839,6 +883,7 @@ impl Ui {
     }
     /// Cambió algo de lo que se muestra: lee de nuevo y va hacia donde toque.
     pub fn island_changed(&mut self) {
+        self.voice_left();
         if self.island.view.is_none() {
             return;
         }
@@ -1111,6 +1156,10 @@ impl Ui {
             }
             SHUT => {
                 timer(dock, SHUT, None);
+                if self.voice_holds() && self.island.open {
+                    timer(dock, SHUT, Some(PATIENCE));
+                    return true;
+                }
                 let Some(v) = &mut self.island.view else {
                     return true;
                 };
@@ -1233,7 +1282,7 @@ impl Ui {
         if self.island.view.is_none() || self.island_barred(self.island_spot().id) {
             return;
         }
-        self.dismiss(false);
+        self.give_way(false);
         self.hide_hint();
         self.peek.hide();
         self.menu.hide(false);
@@ -1320,7 +1369,12 @@ impl Ui {
             let style = GetWindowLongW(v.hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE as i32;
             SetWindowLongW(v.hwnd, GWL_EXSTYLE, style);
         }
-        if v.inside {
+        let inside = v.inside;
+        if self.voice_holds() {
+            // Se puede hablar y seguir en otra ventana: se cierra al terminar.
+            timer(self.dock, SHUT, Some(PATIENCE));
+            self.island_redraw()
+        } else if inside {
             self.island_redraw()
         } else {
             self.island_close()
@@ -1653,13 +1707,12 @@ impl Ui {
             });
             Command::Sub(each.collect())
         };
-        let style = [
-            ("notch", tr!("Muesca")),
-            ("pill", tr!("Píldora")),
-            ("glass", tr!("Cristal")),
-        ];
+        let style = [("notch", tr!("Muesca")), ("pill", tr!("Píldora"))];
         let style =
             style.map(|(v, name)| check(name, c.style == v, Action::Set("island.style", v)));
+        let color = super::colors();
+        let color =
+            color.map(|(v, name)| check(name, c.color == v, Action::Set("island.color", v)));
         let rest = part(Part::Rest, &c.rest, &super::rests());
         let hush = [
             (30, tr!("30 minutos")),
@@ -1683,6 +1736,7 @@ impl Ui {
             ),
             Item::new("", tr!("Mostrar en reposo"), "\u{e7b3}", rest).at(1),
             Item::new("", tr!("Estilo"), "\u{e790}", Command::Sub(style.into())).at(1),
+            Item::new("", "Color", "\u{e2b1}", Command::Sub(color.into())).at(1),
         ];
         if let Some(from) = self.island.toast.as_ref().map(|t| t.news.from.clone()) {
             if !from.is_empty() {
@@ -1962,6 +2016,23 @@ impl Ui {
             }
             return false;
         }
+        // Hablando, Enter manda lo dicho y Escape lo descarta.
+        let show = &self.voice.show;
+        let on = show.hearing();
+        if self.island.open && self.island.tab == Tab::Mind {
+            let talk = crate::voice::Do::Talk;
+            match key {
+                VK_ESCAPE if on || show.big() || show.phase != crate::voice::Phase::Off => {
+                    self.voice_hush();
+                    return true;
+                }
+                VK_RETURN if on && self.island.view.as_ref().is_some_and(|v| v.focus.is_none()) => {
+                    self.speech(talk);
+                    return true;
+                }
+                _ => {}
+            }
+        }
         let Some(v) = &mut self.island.view else {
             return false;
         };
@@ -2173,6 +2244,7 @@ fn power(
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::theme::{mix, ratio, Config};
     fn screen(w: i32, h: i32, scale: f32) -> Display {
         let r = RECT {
             left: 0,
@@ -2197,7 +2269,7 @@ mod test {
         ] {
             for text in [1., 1.5, 2.] {
                 let d = screen(w, h, scale);
-                for style in ["notch", "pill", "glass"] {
+                for style in ["notch", "pill"] {
                     let c = Island {
                         style: style.into(),
                         ..Default::default()
@@ -2212,6 +2284,47 @@ mod test {
                     }
                 }
             }
+        }
+    }
+    /// Con cualquier color y opacidad se lee, haya detrás algo blanco o algo negro.
+    #[test]
+    fn every_color_can_be_read() {
+        let over = |layer: u32, behind| mix(behind, layer, (layer >> 24) as f32 / 255.);
+        let mut own = Config::factory();
+        own.wallpaper = false;
+        let themes = ["", "rosa", "liquido", "neon"];
+        for (theme, mode) in themes.iter().flat_map(|t| [(t, "dark"), (t, "light")]) {
+            (own.mode, own.theme) = (mode.into(), theme.to_string());
+            let t = Theme::with(&own, "", true);
+            for color in ["black", "glass"] {
+                for tint in [0.55, 0.7, 0.9] {
+                    let c = Island {
+                        color: color.into(),
+                        tint,
+                        ..Default::default()
+                    };
+                    let i = paint::dress(&t, &c);
+                    let name = format!("{color} {tint} {mode} {theme}");
+                    assert!(i.glass && i.bar >> 24 <= i.panel >> 24, "{name}");
+                    assert!((i.bar >> 24) as f32 >= tint * 255. - 1., "{name}");
+                    for behind in [0xff_ffff, 0] {
+                        for (ink, back) in [(i.fg, i.bar), (i.accent, i.panel), (i.alert, i.panel)]
+                        {
+                            let seen = ratio(ink, over(back, behind));
+                            assert!(seen >= 4.45, "{name}: {seen:.2}");
+                        }
+                    }
+                }
+            }
+            // Opaca de fábrica: negra entera, con transparencia en Windows o sin ella.
+            let i = paint::dress(&t, &Island::default());
+            assert!(!i.glass && i.panel == 0xff00_0000);
+            let bar = Island {
+                color: "bar".into(),
+                ..Default::default()
+            };
+            let i = paint::dress(&t, &bar);
+            assert_eq!((i.bar, i.panel, i.fg), (t.bar, t.panel, t.fg));
         }
     }
     #[test]

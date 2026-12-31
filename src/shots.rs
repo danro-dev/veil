@@ -227,7 +227,7 @@ impl Ui {
             bottom: self.dock_rest().top + size()[1] - self.work.bottom,
             ..all()
         };
-        let grid = desk::grid::Grid::new(work, top, self.scale);
+        let grid = desk::grid::Grid::new(work, top, self.scale, (work.left + work.right) / 2);
         for (kind, cell, size) in list {
             // «music:vinyl» es el widget de música con ese diseño.
             let (kind, design) = kind.split_once(':').unwrap_or((kind, ""));
@@ -259,7 +259,7 @@ impl Ui {
         let ([x, y, w, h], shape) = self.metrics(self.scale).outline(self.bar.w);
         match shape {
             Shape::Round(r) => sheet.frost([x, y, w, h], r),
-            Shape::Hug(_) => sheet.frost([0, 0, w, self.metrics(self.scale).face()], 0),
+            _ => sheet.frost([0, 0, w, self.metrics(self.scale).face()], 0),
         }
         sheet.put(&self.bar, [0, 0]);
         self.m.hover = hover;

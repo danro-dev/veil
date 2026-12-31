@@ -776,6 +776,19 @@ impl Theme {
         if c.ornament != "theme" {
             self.charm = crate::charm::of(&c.ornament).unwrap_or_default()
         }
+        self.soak(c.tint);
+        self.border = c.border;
+        self.glow = c.border_glow;
+        let line = match c.border_color.as_str() {
+            "edge" => self.fg,
+            "accent" => self.accent,
+            own => themes::hex(own).unwrap_or(self.fg),
+        };
+        self.rim = alpha(line, c.border_alpha);
+    }
+    /// Lleva el cristal a este tinte, o al que haga falta para leer, y ajusta los colores que se
+    /// apoyan en él.
+    pub fn soak(&mut self, tint: f32) {
         if self.glass {
             // La luz del material aclara lo oscuro: se compensa con más tinte y el texto se lee
             // igual que sin ella.
@@ -783,7 +796,7 @@ impl Theme {
             let thick = |tint: f32| (tint / (1. - light)).min(1.);
             // Con un tinte más bajo del que hace falta para leer, manda el que hace falta.
             let grounds: Vec<u32> = self.layers(self.bg);
-            let tint = themes::enough(self.bg, self.fg, &grounds, c.tint);
+            let tint = themes::enough(self.bg, self.fg, &grounds, tint);
             self.bar = alpha(self.bg, thick(tint));
             self.panel = alpha(self.bg, thick(themes::panel_tint(tint)));
         }
@@ -798,14 +811,6 @@ impl Theme {
         } else {
             mix(self.bg, self.accent, 0.16)
         };
-        self.border = c.border;
-        self.glow = c.border_glow;
-        let line = match c.border_color.as_str() {
-            "edge" => self.fg,
-            "accent" => self.accent,
-            own => themes::hex(own).unwrap_or(self.fg),
-        };
-        self.rim = alpha(line, c.border_alpha);
     }
 }
 pub fn wave(distance: f32, spread: f32) -> f32 {

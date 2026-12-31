@@ -296,7 +296,7 @@ impl Ui {
         }
     }
     /// «Mañana 15:30», o el día solo.
-    fn agenda_when(&self, i: &Item) -> String {
+    pub fn agenda_when(&self, i: &Item) -> String {
         let (day, today) = (day_of(i.from), here().0);
         let clock = say::clock(clock_of(i.from), self.c.clock12);
         match (i.whole, day == today) {
@@ -436,14 +436,16 @@ impl Ui {
         })
     }
     /// Un evento con sus datos ya sabidos, para el asistente. `start` es la hora de este equipo; sin
-    /// `minutes`, dura todo el día. Queda en el calendario de siempre y se puede deshacer desde la
-    /// página.
+    /// `minutes`, dura todo el día; sin `remind`, avisa como lo tenga elegido la persona. Queda en
+    /// el calendario de siempre y se puede deshacer desde la página.
     pub fn agenda_create_event(
         &mut self,
         title: &str,
         place: &str,
         start: Wall,
         minutes: Option<u32>,
+        rule: Option<super::rule::Rule>,
+        remind: Option<i32>,
     ) -> Result<Key, String> {
         self.agenda_wait();
         let clean = |s: &str| -> String {
@@ -463,7 +465,8 @@ impl Ui {
             start,
             long: minutes.map_or(DAY, |m| i64::from(m.min(60 * 24 * 30)) * 60),
             zone: home,
-            alarms: self.c.agenda.remind().into_iter().collect(),
+            rule,
+            alarms: remind.or(self.c.agenda.remind()).into_iter().collect(),
             ..Default::default()
         };
         let cal = self.agenda_target("");

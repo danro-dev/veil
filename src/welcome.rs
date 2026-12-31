@@ -112,6 +112,8 @@ struct Memory {
     asked: bool,
     /// Última versión que se abrió.
     version: String,
+    /// El asistente ya se sumó a la barra: sacarlo es para siempre.
+    mind: bool,
 }
 #[derive(Default)]
 pub struct Welcome {
@@ -178,6 +180,17 @@ impl Ui {
             let mut c = self.c.clone();
             c.bar_right = crate::modules::right();
             self.save(c);
+        }
+        // Con el archivo roto se espera a que se arregle: lo que hay ahora no es lo suyo.
+        if !m.mind && !self.invalid {
+            m.mind = true;
+            let mut c = self.c.clone();
+            if !fresh && !paths::isolated() {
+                crate::modules::welcome_mind(&mut c)
+            }
+            if c != self.c {
+                self.save(c)
+            }
         }
         let login = setup::starts_with_windows();
         let show = first(&mut m, fresh, today(), env!("CARGO_PKG_VERSION"), login);
@@ -274,9 +287,10 @@ impl Ui {
         }
         dirty
     }
-    /// Estas dos esperan una respuesta: no se cierran por mirar otra ventana.
+    /// Las dos primeras esperan una respuesta y el asistente se puede fijar: no se cierran por mirar
+    /// otra ventana.
     pub fn stays(&self) -> bool {
-        self.on_page(Page::Welcome) || self.on_page(Page::News)
+        self.on_page(Page::Welcome) || self.on_page(Page::News) || self.pinned()
     }
     fn end_welcome(&mut self) {
         if std::mem::take(&mut self.welcome.memory.pending) {

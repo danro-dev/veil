@@ -103,7 +103,7 @@ impl Peek {
 }
 impl Ui {
     pub fn queue_peek(&mut self) {
-        if self.opened() || self.pressed.is_some() {
+        if self.over() || self.pressed.is_some() {
             return;
         }
         let Hit::App(i) = self.pointer().0 else {
@@ -139,7 +139,7 @@ impl Ui {
         let above = self.peek.shown() && self.peek.hit().is_some();
         let over = matches!(self.pointer().0,Hit::App(i) if self.apps.get(i).is_some_and(|a|a.windows.iter().any(|w|w.id==target)))
             && unsafe { WindowFromPoint(p) } == self.dock;
-        if self.opened() || self.dodge.hidden() || self.pressed.is_some() {
+        if self.over() || self.dodge.hidden() || self.pressed.is_some() {
             self.peek.hide();
             return;
         }

@@ -251,6 +251,8 @@ pub struct Reply {
     pub error: Option<String>,
     /// El error se arregla en Personalización → Conexiones.
     pub fix: bool,
+    /// Se terminó lo que incluye el plan.
+    pub spent: bool,
 }
 /// Un signo y sus nombres por línea, en español y en inglés, en el mismo orden.
 const EMOJIS: [&str; 2] = [include_str!("emojis.txt"), include_str!("emojis.en.txt")];
@@ -542,6 +544,8 @@ impl Search {
             Row::new(tr!("Parar"), "", "\u{e71a}", Action::Mind(Do::Stop))
         } else if r.fix {
             links(tr!("Abrir Conexiones"))
+        } else if r.spent {
+            Row::new(tr!("Ver uso"), "", "\u{e8a7}", Action::Mind(Do::Usage))
         } else if r.error.is_some() {
             Row::new(tr!("Reintentar"), "", "\u{e72c}", Action::Mind(Do::Again))
         } else {

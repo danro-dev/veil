@@ -1075,10 +1075,23 @@ impl Ui {
     }
     /// La nota cambió desde un panel: la vuelven a leer los widgets que la muestran.
     pub fn desk_reread(&mut self, id: &str) {
+        self.desk_again(id, &["notes"])
+    }
+    /// La cambió algo que no es un widget ni un panel: la leen todos los que la muestran.
+    pub fn page_changed(&mut self, id: &str) {
+        self.desk_again(id, &["notes", "tasks"]);
+        if let Some(s) = self.panel.sheet.as_mut().filter(|s| s.id == id) {
+            s.editor().reread();
+            if self.on_page(crate::Page::Note) {
+                self.panel()
+            }
+        }
+    }
+    fn desk_again(&mut self, id: &str, kinds: &[&str]) {
         for i in 0..self.desk.tiles.len() {
             let spot = &self.desk.tiles[i].face.spot;
             let file = notes::path(spot);
-            if spot.kind == "notes" && file.file_stem().is_some_and(|f| f == id) {
+            if kinds.contains(&&*spot.kind) && file.file_stem().is_some_and(|f| f == id) {
                 self.ask_tile(i, |w, _| {
                     w.reread();
                     Reply::Redraw
@@ -1195,7 +1208,7 @@ impl Ui {
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
                 self.hide_hint();
-                self.dismiss(false);
+                self.give_way(false);
                 unsafe {
                     SetCapture(msg.hwnd);
                 }

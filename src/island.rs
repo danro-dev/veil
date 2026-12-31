@@ -24,9 +24,10 @@ mod shelf;
 mod speak;
 mod window;
 pub use drop::NEWS as DROPPED;
-pub use motion::FRAME;
+pub use motion::{outline, FRAME};
 #[cfg(debug_assertions)]
 pub use paint::Face;
+pub use privacy::keys;
 pub use shelf::Do as Hold;
 
 /// Lo que se puede mostrar en reposo, avisar y poner en «Ahora».
@@ -69,6 +70,14 @@ pub fn blocks() -> [(&'static str, &'static str); 5] {
     ];
     std::array::from_fn(|i| (BLOCKS[i], names[i]))
 }
+/// Los colores que puede tener, con su nombre.
+pub fn colors() -> [(&'static str, &'static str); 3] {
+    [
+        ("black", crate::lang::pick("Negra", "Black")),
+        ("bar", tr!("Como la barra")),
+        ("glass", tr!("Cristal")),
+    ]
+}
 fn list(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).into()).collect()
 }
@@ -76,8 +85,12 @@ fn list(items: &[&str]) -> Vec<String> {
 #[serde(default, deny_unknown_fields)]
 pub struct Island {
     pub on: bool,
-    /// notch, pill o glass.
+    /// notch o pill.
     pub style: String,
+    /// De qué color es: black, bar (el tema, como la barra) o glass (el tema, con su opacidad).
+    pub color: String,
+    /// Cuánto tapa lo que tiene detrás. 1 es opaca.
+    pub tint: f32,
     /// small, normal o large.
     pub size: String,
     /// Sin nada en marcha se esconde hasta acercar el puntero.
@@ -111,6 +124,8 @@ impl Default for Island {
         Self {
             on: true,
             style: "notch".into(),
+            color: "black".into(),
+            tint: 1.,
             size: "normal".into(),
             hide: false,
             screen: "main".into(),
@@ -134,7 +149,8 @@ impl Island {
         let known = |own: &[String], all: &[&str]| {
             own.len() <= all.len() && own.iter().all(|v| all.contains(&v.as_str()))
         };
-        matches!(self.style.as_str(), "notch" | "pill" | "glass")
+        matches!(self.style.as_str(), "notch" | "pill")
+            && matches!(self.color.as_str(), "black" | "bar" | "glass")
             && matches!(self.size.as_str(), "small" | "normal" | "large")
             && matches!(self.screen.as_str(), "main" | "pointer")
             && matches!(self.open.as_str(), "click" | "hover")
@@ -156,6 +172,16 @@ impl Island {
     /// Pegada al borde de arriba, por encima de la barra.
     pub fn glued(&self) -> bool {
         self.style == "notch"
+    }
+    /// Negra con cualquier tema, como la pieza que imita.
+    pub fn black(&self) -> bool {
+        self.color == "black"
+    }
+    /// Un cristal que no deja ver nada parecería que no hizo caso: al elegirlo se aclara.
+    pub fn clear_up(&mut self) {
+        if self.color == "glass" && self.tint > 0.9 {
+            self.tint = 0.7
+        }
     }
     /// No molestar en este minuto del día.
     pub fn hushed(&self, minute: u32) -> bool {

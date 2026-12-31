@@ -47,7 +47,7 @@ impl Ui {
                     self.panel.view = View::Rows
                 }
                 self.replace(c);
-                if !self.opened() {
+                if !self.over() {
                     self.announce(tr!("Lo quité. Con «Deshacer» en Personalización vuelve."))
                 }
             }

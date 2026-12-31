@@ -264,7 +264,10 @@ impl Ui {
             }
             Action::Set("material", _) => return self.dress(act),
             Action::Set(key, value) => {
-                if let Some(c) = config::put(&c, key, value) {
+                if let Some(mut c) = config::put(&c, key, value) {
+                    if key == "island.color" {
+                        c.island.clear_up()
+                    }
                     self.save(c)
                 }
             }

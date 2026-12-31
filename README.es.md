@@ -86,9 +86,9 @@ Veinte escenas de fábrica. Algunas siguen al puntero o a la música, y todas se
 | **Dock** | En los cuatro bordes, con miniaturas en vivo, carpetas, Papelera y avisos por aplicación. Se aparta solo si una ventana lo tapa. |
 | **Isla** | Música, temporizador, eventos, avisos, clima, luces de privacidad y tus automatizaciones. Notch o píldora, tres tamaños, y elegís qué muestra. |
 | **Calendario** | Mes, semana y lista, repeticiones, recordatorios, zonas horarias, frases rápidas, importar y exportar `.ics`, y suscripciones. |
-| **Asistente** | Claude, OpenAI o un modelo local, con tu propia clave. Puede poner un temporizador, agregar un evento o cambiar el tema, y pregunta antes de todo lo que sale de VEIL. |
+| **Asistente** | Tu plan de ChatGPT sin clave, tu clave de Claude u OpenAI, o un modelo local. Escribe tus notas y tareas, mira y mueve tu calendario, pone temporizadores, cambia el aspecto de VEIL, busca en internet con sus fuentes y te dice qué está frenando la computadora: pide permiso para leer lo tuyo y casi todo se deshace. Se abre al costado de tus ventanas desde su icono en la barra. Podés hablarle, y puede contestarte en voz. |
 | **Conexiones** | n8n, webhooks, ntfy y un buzón local para que cualquier programa muestre un aviso. |
-| **Barra** | 22 módulos para ordenar arrastrando. Desde Procesos podés abrir los iconos ocultos de Windows y usar el menú de cada aplicación. |
+| **Barra** | 23 módulos para ordenar arrastrando. Desde Procesos podés abrir los iconos ocultos de Windows y usar el menú de cada aplicación. |
 | **Buscador** | Aplicaciones, ventanas, archivos, acciones, emojis, cuentas y conversiones. Entiende errores de tipeo y aprende de lo que más abrís. |
 | **Aspecto** | Veintiséis temas, nueve estilos de iconos, seis formas, cuatro perfiles, cristal, bordes, sombras y todas las medidas. Los temas se exportan en un archivo para compartir. |
 | **Fondos** | Imagen por pantalla, presentación, cambio según la hora, tus videos y veinte escenas animadas. Podés [hacer la tuya](docs/ESCENAS.md) en HTML. |
@@ -147,18 +147,21 @@ El resto está en la **[guía completa](docs/GUIA.md)**, y si algo falla, en la 
 
 ## Privacidad
 
-**Nada sale de tu equipo si no lo encendés.** VEIL no tiene cuenta y no mide cómo lo usás. De fábrica no se conecta nunca a Internet. Hay cuatro cosas que pueden hacerlo, cada una con su interruptor y todas apagadas:
+**Nada sale de tu equipo si no lo encendés.** VEIL no tiene cuenta y no mide cómo lo usás. De fábrica no se conecta nunca a Internet. Hay seis cosas que pueden hacerlo, solo si las encendés o las pedís:
 
 | Si encendés | Qué manda | A dónde |
 |---|---|---|
 | El clima | El nombre de la ciudad que busques y sus coordenadas, redondeadas a 1 km más o menos | [Open-Meteo](https://open-meteo.com) |
 | Un calendario suscrito | Nada; baja ese calendario | La dirección que pegues |
-| El asistente de IA | Lo que le escribas y lo que adjuntes | El servicio que elijas, o tu propio equipo |
+| El asistente de IA | Lo que le escribas o le digas, en texto, y lo que adjuntes. Tus notas, tu calendario y cómo está tu equipo, solo si lo permitís | El servicio que elijas, o tu propio equipo |
+| Que el asistente busque en internet | Lo que se busca, sin la conversación | El servicio que elijas, o [Wikipedia](https://www.wikipedia.org) si no busca |
+| Hablarle al asistente | Nada; descarga una sola vez el reconocedor de voz | [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR) |
 | Las automatizaciones | Lo que diga cada una | La dirección que pongas |
 
 Tus claves quedan en el Administrador de credenciales de Windows, nunca en un archivo.
 
 - **Personalización → Privacidad** muestra todo lo que VEIL puede leer, dónde queda cada cosa y un interruptor para apagarla.
+- **Tu voz se entiende en tu equipo.** Ningún audio sale ni se guarda. El micrófono se abre con un botón o un atajo, y se ve mientras escucha.
 - El portapapeles y los avisos vienen apagados. Ninguno de los dos se guarda en disco.
 - **Borrar datos** elimina historial, notas y registros, y conserva tus temas y ajustes.
 - Las escenas corren en un proceso aparte, sin red ni teclado.

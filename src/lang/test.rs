@@ -136,6 +136,8 @@ fn tables_have_both_languages() {
             "Chat",
             "Terminal",
             "Material",
+            "material",
+            "widgets",
             "Original",
         ];
         if english(text).is_none() && !fixed(text) && !SAME.contains(&text) {
@@ -191,6 +193,7 @@ fn tables_have_both_languages() {
     });
     crate::panel::section::NAMES.iter().for_each(|k| see(k.0));
     crate::modules::all().for_each(|m| see(m.name()));
+    crate::mind::style::names().for_each(&mut see);
     crate::quick::Tile::ALL.iter().for_each(|m| see(m.name()));
     crate::knob::all().for_each(|k| see(k.label()));
     crate::catalog::Toggle::ALL

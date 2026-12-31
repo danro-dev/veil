@@ -13,7 +13,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 const ROW: i32 = 27;
 const TOP: i32 = 36;
 const SIZE: i32 = 13;
-const MOST: usize = 300;
+pub(super) const MOST: usize = 300;
 const CLEAN: u32 = 1;
 
 pub fn options() -> Vec<Opt> {
@@ -29,12 +29,12 @@ pub fn options() -> Vec<Opt> {
     ]
 }
 #[derive(Clone, Debug, PartialEq)]
-struct Task {
-    done: bool,
-    text: String,
+pub(super) struct Task {
+    pub done: bool,
+    pub text: String,
 }
 /// Una por renglón: `[ ] texto` o `[x] texto`. Un renglón sin marca es una tarea pendiente.
-fn parse(text: &str) -> Vec<Task> {
+pub(super) fn parse(text: &str) -> Vec<Task> {
     text.lines()
         .filter_map(|line| {
             let line = line.trim().trim_start_matches("- ");
@@ -52,7 +52,7 @@ fn parse(text: &str) -> Vec<Task> {
         .take(MOST)
         .collect()
 }
-fn write(list: &[Task]) -> String {
+pub(super) fn write(list: &[Task]) -> String {
     list.iter()
         .map(|t| format!("[{}] {}\n", if t.done { "x" } else { " " }, t.text))
         .collect()
@@ -418,6 +418,16 @@ impl Widget for Tasks {
     fn leave(&mut self) {
         self.commit();
         self.flush()
+    }
+    fn reread(&mut self) {
+        let same = self.file.holds(&write(&self.list)) || self.list.is_empty();
+        if same && self.editing.is_none() {
+            if let Some(new) = self.file.fresh() {
+                self.list = parse(&new);
+                self.held = None;
+                self.top = self.top.min(self.most())
+            }
+        }
     }
     fn flush(&mut self) {
         // Con lo mismo escrito de otra manera no se toca el archivo.

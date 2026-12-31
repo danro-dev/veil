@@ -17,6 +17,9 @@ windows-collections = "0.3"
 # Solo los usa veil-scene: veil.exe no carga el navegador.
 webview2-com = "0.39"
 serde_json = "1"
+# Entiende lo que se dice, sin internet. Solo lo carga el proceso que escucha.
+tinyasr = { path = "vendor/tinyasr" }
+flate2 = "1"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = ["Media_Control","Storage_Streams","Foundation_Collections","Win32_Media_Audio","Win32_Media_KernelStreaming","Win32_UI_Shell_Common","Win32_UI_Shell", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging","Win32_Media_Audio_Endpoints","Win32_System_Variant","Win32_UI_Accessibility","Networking_Connectivity","Win32_System_Ole","Win32_System_SystemServices",
     "UI_Composition_Desktop","UI_ViewManagement","System","Graphics","Win32_System_WinRT_Composition","Win32_System_WinRT_Graphics_Direct2D","Win32_Graphics_Direct2D_Common",
@@ -39,6 +42,10 @@ instalador = []
 name = "veil-instalar"
 path = "src/bin/veil-instalar/main.rs"
 required-features = ["instalador"]
+
+# Sin esto, en desarrollo entiende más lento de lo que se habla.
+[profile.dev.package.tinyasr]
+opt-level = 3
 
 [profile.release]
 strip = true

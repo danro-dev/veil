@@ -151,6 +151,7 @@ pub fn defaults() -> Map {
         ("veil.atajos".into(), "Ctrl+Alt+/".into()),
         (ENTER.into(), "Ctrl+Alt+F6".into()),
         (ISLAND.into(), "Ctrl+Alt+I".into()),
+        (SPEAK.into(), "Ctrl+Alt+H".into()),
     ]
     .into()
 }
@@ -158,10 +159,12 @@ pub fn defaults() -> Map {
 pub const ENTER: &str = "veil.entrar";
 /// Abrir la isla.
 pub const ISLAND: &str = "isla.abrir";
+/// Hablarle al asistente.
+pub const SPEAK: &str = "asistente.hablar";
 /// No existían desde el principio. Se agregan una vez, si la persona no usa la combinación en otra
 /// cosa; quien las quita deja la clave vacía.
 pub fn renew(map: &mut Map) {
-    for id in [ENTER, ISLAND] {
+    for id in [ENTER, ISLAND, SPEAK] {
         let own = &defaults()[id];
         let taken = |v: &String| parse(v).is_ok_and(|v| Ok(v) == parse(own));
         if !map.contains_key(id) && !map.values().any(taken) {

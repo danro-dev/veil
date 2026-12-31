@@ -1439,6 +1439,8 @@ pub fn hide(c: &mut Config, kind: &str, id: &str) {
 }
 #[test]
 fn there_is_always_a_way_out() {
+    // El menú del logo lista los temas de la carpeta de datos.
+    crate::paths::fix(std::env::temp_dir().join("veil-sin-datos"));
     let mut c = Config::factory();
     for (kind, _) in KINDS {
         let rows = sample(kind, &c);
@@ -1468,6 +1470,8 @@ fn there_is_always_a_way_out() {
 }
 #[test]
 fn order_survives_and_new_rows_appear() {
+    // El menú del logo lista los temas de la carpeta de datos.
+    crate::paths::fix(std::env::temp_dir().join("veil-sin-datos"));
     let mut c = Config::factory();
     let names = |c: &Config| -> Vec<_> {
         arrange(sample("flower", c), c.menus.get("flower"))

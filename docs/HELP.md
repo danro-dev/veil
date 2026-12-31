@@ -41,10 +41,11 @@ Paste that path into File Explorer to open it.
 | `temas`, `perfiles`, `escenas`, `iconos` | The themes, profiles, scenes and icons you made or added |
 | `notas` | Notes and tasks from the widgets, as plain text |
 | `uso.toml` | Which apps you open most, to sort the search |
+| `voz` | The speech recognizer, if you downloaded it |
 | `cache` | Thumbnails and lists that can be made again |
 | `veil.log` | Errors, if there were any |
 
-VEIL has no account, sends no statistics and doesn’t connect to the internet out of the box. Weather, calendar subscriptions, the assistant and automations do, only if you turn them on. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
+VEIL has no account, sends no statistics and doesn’t connect to the internet out of the box. Weather, calendar subscriptions, the assistant and automations do, only if you turn them on. The speech recognizer is downloaded once, if you ask for it, and then works offline. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
 
 ## Something is wrong
 
@@ -56,6 +57,8 @@ VEIL has no account, sends no statistics and doesn’t connect to the internet o
 - **I opened a new version.** It replaces the one that was open. **About VEIL** tells you which one you have.
 - **A Windows shortcut takes a while to open.** If another app is holding down Alt, Ctrl, Shift or Windows, as some dictation programs do, VEIL waits until it lets go and tells you.
 - **Music, notifications or the tray don’t show up.** Check their switch in **Personalization → Privacy**. Some apps don’t publish what they play.
+- **The assistant says it can’t search the internet.** On a work account, the admin may have it turned off; with a key, check the service’s page. With Ollama or another address it only searches Wikipedia: no news or prices.
+- **The assistant doesn’t hear me.** Check that Windows allows the microphone: **Settings → Privacy & security → Microphone**, with desktop apps allowed. VEIL uses the default microphone, which you choose in **Output and microphone**.
 - **I want to tell someone what happened.** **Advanced → Diagnostics** shows the text before copying it. Nothing is sent on its own.
 - **I want to start over.** Quit VEIL and rename `config.toml`. The welcome comes back the next time you open it.
 

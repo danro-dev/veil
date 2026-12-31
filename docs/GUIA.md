@@ -74,7 +74,7 @@ Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctr
 - **Widgets**: agregarlos, moverlos, sus opciones y la vista de reposo.
 - **Isla**, **Calendario y clima** y **Conexiones** tienen su propia explicación más abajo.
 - **Controles**: mosaicos, indicador de volumen y brillo, espacios de trabajo, avisos, esquinas activas, juegos y reglas.
-- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta. Solo usan internet el clima, los calendarios suscritos, el asistente y las conexiones, si los encendés.
+- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta. Solo usan internet el clima, los calendarios suscritos, el asistente y las conexiones, si los encendés, y la descarga del reconocedor de voz, si la pedís.
 - **Música**, **Buscador**, **Atajos** y **Pantallas** reúnen el resto. En **Avanzado** están abrir VEIL con Windows, la bienvenida, el diagnóstico y **Acerca de VEIL**.
 
 **Editar barra** permite arrastrar los módulos entre izquierda, centro y derecha. Los que sueltes afuera quedan disponibles, junto a segunda hora, CPU y memoria, separador, espacio y texto fijo. Con teclado: flechas para elegir, Alt y flechas para mover, Supr para quitar y Enter para guardar.
@@ -113,7 +113,9 @@ Pasá el puntero para asomarla y hacé clic, o `Ctrl + Alt + I`, para abrirla. *
 - **Conexiones**: corré tus automatizaciones y mirá cómo les fue.
 - **Estante**: soltá archivos ahí para tenerlos a mano y arrastralos después a donde los necesites. No se copian ni se mueven.
 
-En **Personalización → Isla** elegís si va pegada al borde, separada o de cristal, el tamaño, qué muestra, qué avisa y si se esconde cuando no hay nada. Ahí mismo se apaga.
+En **Personalización → Isla** elegís si va pegada al borde o separada, su color, el tamaño, qué muestra, qué avisa y si se esconde cuando no hay nada. Ahí mismo se apaga.
+
+El color puede ser **Negra**, **Como la barra**, que copia su tono y su transparencia, o **Cristal**. Con Negra y con Cristal, **Opacidad de la isla** decide cuánto se ve lo de atrás. Si una letra dejara de leerse, VEIL usa un poco más de color que el pedido.
 
 ## Clima, asistente y conexiones
 
@@ -125,9 +127,30 @@ En **Personalización → Calendario y clima** escribí tu ciudad y elegila. El 
 
 ### Asistente
 
-Usa tu propia clave de Claude o de OpenAI, cualquier servicio compatible, o un modelo en tu equipo con Ollama, sin internet. Se configura en **Personalización → Conexiones**. La clave queda en el Administrador de credenciales de Windows y nunca en los archivos de VEIL.
+**Al lado de la casita.** El icono del asistente abre su panel a la izquierda, de alto completo, y otro clic lo cierra. Con el alfiler de arriba queda abierto mientras trabajás en otra ventana; si hay algo a pantalla completa, se corre y vuelve después. En **Personalización → Conexiones → Dónde se abre** podés pasarlo a la derecha o al medio. Clic derecho en el icono lleva a sus ajustes. Si no lo querés en la barra, sacalo desde **Editar barra**.
 
-Preguntale lo que quieras o pedile cosas: «poné 25 minutos», «no molestar hasta las 5», «agendá una reunión mañana a las 10», «poné un tema rosa». Antes de agregar un evento o correr una automatización te muestra qué va a hacer y espera tu sí. No borra nada, no manda mensajes y no corre comandos.
+**Con tu plan de ChatGPT, sin una clave.** Pulsá **Continuar con ChatGPT**, entrá con tu cuenta en la página de OpenAI y aceptá. VEIL no ve tu contraseña. Hace falta ChatGPT Plus o Pro, y lo que preguntes gasta del mismo uso que ChatGPT: **Ver uso** muestra cuánto queda. [Cómo funciona y cómo se desconecta](CONEXIONES.md#chatgpt-con-tu-plan).
+
+**Con otro servicio.** También sirve tu clave de Claude o de OpenAI, cualquier dirección que hable como OpenAI, o un modelo en tu equipo con Ollama, sin internet. Se elige en **Personalización → Conexiones**. La clave y la sesión quedan en el Administrador de credenciales de Windows y nunca en los archivos de VEIL.
+
+Preguntale lo que quieras o pedile cosas: «poné 25 minutos», «no molestar hasta las 5», «poné un tema rosa». Antes de cambiar tu calendario o correr una automatización te muestra qué va a hacer y espera tu sí. No manda mensajes y no corre comandos.
+
+**Cómo se ve VEIL.** «Poné iconos de cristal y un dock más grande», «el acento en naranja», «la isla transparente», «las letras un poco más grandes». Cambia el tema, los colores, los iconos, el dock, la barra, la isla y los tamaños en el momento. **Deshacer**, o decirle «deshacé eso», deja todo como estaba.
+
+**Tus notas y tareas.** «Anotá leche y pan», «tachá el pan», «guardá una nota con lo que hablamos», «¿qué me falta hacer?». Escribe en las mismas notas y listas de los widgets, y puede poner el widget en el escritorio si no lo tenés.
+
+**Tu calendario.** «¿Qué tengo el viernes?», «agendá a Laura el martes a las 10 y avisame media hora antes», «pasá el dentista a las 5», «cancelá el gimnasio de esta semana». Si algo se pisa, te lo dice antes. Los calendarios suscritos solo se leen.
+
+**Internet.** «¿Cuánto mide la torre Eiffel?», «buscá qué trae la última versión de Windows». La respuesta marca de dónde salió cada dato, y abajo están las fuentes para abrirlas. Con ChatGPT, Claude u OpenAI busca el servicio; con Ollama u otra dirección, le pregunta a Wikipedia. [Qué manda y cuánto cuesta](CONEXIONES.md#buscar-en-internet-y-mirar-el-equipo).
+
+**Tu computadora.** «¿Por qué está lenta?», «¿cuánto espacio me queda?», «¿qué está usando más memoria?». Lee la memoria, los discos, la batería, la red y los programas abiertos. Solo mira: no cierra programas ni cambia nada.
+
+- **Leer pide permiso la primera vez**, por separado para las notas, el calendario, el equipo e internet, porque lo que lea viaja al servicio que elegiste. Se apaga en **Personalización → Conexiones**.
+- **Deshacer** queda al lado de cada cosa que cambió.
+
+**Hablarle.** Pulsá el micrófono, en la página o en la isla, o `Ctrl + Alt + H`. Vas viendo lo que entiende y se manda solo al terminar; **Esc** lo descarta. La primera vez VEIL ofrece descargar el reconocedor, 34 MB, y desde ahí funciona sin internet, en español, inglés, italiano y portugués. [Qué oye y qué no](CONEXIONES.md#hablarle-al-asistente).
+
+**Que te conteste en voz.** Viene apagado: encendé **Contestar en voz cuando le hablás**. Podés elegir la voz de Windows y pedir que vuelva a escuchar al terminar, para seguir la charla sin tocar nada. El parlante debajo de cada respuesta la lee cuando quieras.
 
 ### Conexiones
 
@@ -164,7 +187,7 @@ Cada icono muestra una descripción al pasar el puntero. En las opciones de Cale
 - **El equipo**: sistema, batería, accesos, botones, volumen y papelera.
 - **Por gusto**: música, fotos, escena, frase del día, mascota y adornos.
 
-Muchos tienen forma de objeto: un tocadiscos, un reloj de pared, un papel adhesivo, un temporizador de cocina. En sus opciones elegís el diseño, el material y el color, con una vista previa; **Plano** vuelve al recuadro simple. Con **Mover y ordenar** los acomodás: movelos con el ratón o las flechas y cambiá el tamaño desde la esquina. Clic derecho en uno para sus opciones.
+Muchos tienen forma de objeto: un tocadiscos, un reloj de pared, un papel adhesivo, un temporizador de cocina. En sus opciones elegís el diseño, el material y el color, con una vista previa; **Plano** vuelve al recuadro simple. Con **Mover y ordenar** los acomodás: movelos con el ratón o las flechas y cambiá el tamaño desde la esquina. Al arrastrar uno, una línea marca cuándo queda justo en el medio de la pantalla. Clic derecho en uno para sus opciones.
 
 Los widgets quedan debajo de tus ventanas y siguen a la vista con `Win + D`. Las notas y las tareas son archivos de texto en la carpeta `notas`: quitar el widget no las borra.
 

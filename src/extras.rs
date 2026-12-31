@@ -348,7 +348,7 @@ impl Ui {
             Do::Open(path) => self.open_extra(&path),
             Do::Explore(path) => match parse(&path) {
                 Some(Extra::Folder(p)) => {
-                    self.dismiss(false);
+                    self.give_way(false);
                     shell::launch(&p.to_string_lossy())
                 }
                 Some(Extra::Bin) => shell::launch("shell:RecycleBinFolder"),

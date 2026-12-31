@@ -130,6 +130,8 @@ pub struct State<'a> {
     pub hole: i32,
     /// Lo próximo del calendario, si hay algo pronto.
     pub event: Option<&'a crate::agenda::Coming>,
+    /// El asistente está abierto, escuchando o contestando.
+    pub mind: bool,
 }
 /// Textos y medidas que varios módulos consultan al pedir lugar y al dibujarse.
 struct Facts<'a> {
@@ -300,6 +302,7 @@ impl Facts<'_> {
         };
         match m {
             Module::Start
+            | Module::Mind
             | Module::Search
             | Module::System
             | Module::Usb
@@ -518,6 +521,15 @@ fn module(
             t.accent,
             Key(Cmd::Start),
             Key(Cmd::Advanced),
+        ),
+        // El botón derecho no abre el micrófono: eso se pide a propósito.
+        Module::Mind => p.button(
+            Module::Mind.icon(),
+            x,
+            w,
+            if s.mind { t.accent } else { t.fg },
+            Open(Page::Mind),
+            Action::Settings(crate::panel::section::LINKS),
         ),
         Module::Search => p.button(
             "\u{e721}",
@@ -914,6 +926,7 @@ fn controls_never_overlap() {
                             status: &status,
                             glow: None,
                             focus: None,
+                            mind: variant != 0,
                             media: (variant != 0).then_some(&song),
                             visible: variant != 0,
                             media_in: if variant == 5 { 0.5 } else { 1. },
@@ -982,6 +995,7 @@ fn any_order_fits() {
                     status: &status,
                     glow: None,
                     focus: None,
+                    mind: true,
                     media: Some(&song),
                     visible: true,
                     media_in: 1.,
@@ -1037,6 +1051,7 @@ fn own_clicks_replace_the_usual_ones() {
         status: &status,
         glow: None,
         focus: None,
+        mind: false,
         media: None,
         visible: false,
         media_in: 1.,

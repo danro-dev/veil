@@ -90,7 +90,7 @@ order = []
 monitor = 0
 live_previews = true
 show_desk = true
-bar_left = ["inicio", "buscar", "sistema", "titulo"]
+bar_left = ["inicio", "asistente", "buscar", "sistema", "titulo"]
 bar_center = ["musica", "ventanas", "reloj"]
 bar_right = ["idioma", "red", "sonido", "bateria", "usb", "procesos", "bandeja", "ajustes"]
 bar_text = ""
@@ -102,6 +102,7 @@ second_zone = ""
 # Move through the bar and the dock with the keyboard. Empty removes it.
 "veil.entrar" = "Ctrl+Alt+F6"
 "isla.abrir" = "Ctrl+Alt+I"
+"asistente.hablar" = "Ctrl+Alt+H"
 
 [menus]
 density = "normal"
@@ -184,10 +185,13 @@ on = false
 hide = false
 count = true
 
-# The smart notch at the top center.
+# The smart notch at the top center. style: notch or pill.
+# color: black, bar (same as the bar) or glass. tint: how much black and glass hide, 0.55 to 1.
 [island]
 on = true
 style = "notch"
+color = "black"
+tint = 1.0
 size = "normal"
 hide = false
 screen = "main"
@@ -225,15 +229,37 @@ rain = false
 # Keys are never written here: they live in Windows Credential Manager.
 [mind]
 on = false
-# "claude", "openai", "compatible" (any OpenAI-style address) or "ollama" (this computer).
+# "claude", "chatgpt" (your plan; connect it in Personalization → Connections), "openai",
+# "compatible" (any OpenAI-style address) or "ollama" (this computer).
 provider = "claude"
 claude = "claude-opus-5-6"
+chatgpt = ""
 openai = ""
 compatible = ""
 ollama = ""
 address = ""
 ollama_at = "http://localhost:11434"
 tools = true
+# What it can read when you ask about it. VEIL asks you the first time.
+notes = false
+agenda = false
+# How this computer is doing: memory, disks, battery, network and open programs. It only reads.
+machine = false
+# Searching the internet, with links to the sources. Claude and OpenAI charge each search to your
+# key, ChatGPT takes it from your plan, and the others use Wikipedia.
+web = false
+# Talking to it. The microphone opens only with the button or the shortcut, and what you say is
+# understood on this computer. "auto" follows VEIL; "en", "es", "it" or "pt" set the language.
+hear = "auto"
+# Reads the answers aloud when you asked by voice, and then listens again.
+speak = false
+talk = false
+# Name of a Windows voice. Empty: the first one in that language.
+tone = ""
+# Where it opens: "left" or "right", as tall as the screen, or "center".
+side = "left"
+# On a side, it stays open while you use other windows.
+pin = false
 
 # "on" listens on 127.0.0.1 only and asks for a secret token.
 [hooks]

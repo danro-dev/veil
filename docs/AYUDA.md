@@ -41,10 +41,11 @@ Pegá esa ruta en el Explorador para abrirla.
 | `temas`, `perfiles`, `escenas`, `iconos` | Lo que creaste o agregaste |
 | `notas` | Notas y tareas de los widgets, en texto común |
 | `uso.toml` | Qué aplicaciones abrís más, para ordenar el buscador |
+| `voz` | El reconocedor de voz, si lo descargaste |
 | `cache` | Miniaturas y listas que se pueden volver a hacer |
 | `veil.log` | Fallos, si los hubo |
 
-VEIL no tiene cuenta ni envía estadísticas, y de fábrica no se conecta a internet. El clima, los calendarios suscritos, el asistente y las automatizaciones lo hacen solo si los encendés. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
+VEIL no tiene cuenta ni envía estadísticas, y de fábrica no se conecta a internet. El clima, los calendarios suscritos, el asistente y las automatizaciones lo hacen solo si los encendés. El reconocedor de voz se descarga una vez, si lo pedís, y después funciona sin conexión. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
 
 ## Algo falla
 
@@ -56,6 +57,8 @@ VEIL no tiene cuenta ni envía estadísticas, y de fábrica no se conecta a inte
 - **Abrí una versión nueva.** Reemplaza a la que estaba abierta. En **Acerca de VEIL** ves cuál tenés.
 - **Un atajo de Windows tarda en abrirse.** Si otra aplicación mantiene apretado Alt, Ctrl, Mayús o Windows, como hacen algunos programas de dictado, VEIL espera a que la suelte y lo dice.
 - **No aparece la música, los avisos o la bandeja.** Revisá su interruptor en **Personalización → Privacidad**. Algunas aplicaciones no publican lo que reproducen.
+- **El asistente dice que no puede buscar en internet.** En una cuenta de trabajo, quien la administra puede tenerlo apagado; con una clave, fijate en la página del servicio. Con Ollama u otra dirección busca solo en Wikipedia: no tiene noticias ni precios.
+- **El asistente no me oye.** Revisá que Windows deje usar el micrófono: **Configuración → Privacidad y seguridad → Micrófono**, con las aplicaciones de escritorio permitidas. VEIL usa el micrófono predeterminado, que se elige en **Salida y micrófono**.
 - **Quiero contarle a alguien qué pasó.** **Avanzado → Diagnóstico** muestra el texto antes de copiarlo. Nada se envía solo.
 - **Quiero empezar de cero.** Salí de VEIL y cambiale el nombre a `config.toml`. Al abrir vuelve la bienvenida.
 

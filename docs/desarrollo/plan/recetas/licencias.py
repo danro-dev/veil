@@ -26,7 +26,7 @@ meta = json.loads(subprocess.run(
 folder = {(p["name"], p["version"]): (pathlib.Path(p["manifest_path"]).parent, p["authors"])
           for p in meta["packages"]}
 
-notices, body = [], None
+notices, body, rest = [], None, ""
 for key in sorted(used):
     where, authors = folder[key]
     found = [f for f in where.iterdir() if re.fullmatch(r"licen[sc]e([-.]mit)?(\.(md|txt))?", f.name, re.I)]
@@ -34,6 +34,11 @@ for key in sorted(used):
     text = found[0].read_text(encoding="utf8") if found else ""
     lines = [l.strip() for l in text.splitlines() if re.match(r"\s*copyright", l, re.I)]
     lines = lines or ([f"Copyright (c) {', '.join(re.sub(' <.*?>', '', a) for a in authors)}"] if authors else [])
+    if "MIT" not in used[key] and "Zlib" not in used[key]:
+        # No se puede usar con la MIT: va su licencia entera.
+        assert text, key
+        rest += f"\n{'=' * 72}\n{key[0]} {key[1]} · {used[key]}\n\n" + text.strip("\n") + "\n"
+        continue
     notices.append(f"{key[0]} {key[1]}: " + ("; ".join(lines) if lines else "sin aviso propio"))
     if key[0] == "serde":
         body = text.strip()
@@ -55,7 +60,7 @@ Licencia MIT
 Biblioteca estándar de Rust: Copyright (c) The Rust Project Contributors
 
 {body}
-
+{rest}
 ========================================================================
 WebView2 Loader, en veil-scene.exe
 

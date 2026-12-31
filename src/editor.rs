@@ -906,12 +906,13 @@ fn moving_with_the_keyboard() {
     let mut e = sample();
     let first = e.zones[0][0].serial;
     e.focus = Some(Focus::Chip(first));
-    for _ in 0..4 {
+    let count = modules::left().len();
+    for _ in 0..count {
         e.shift(1)
     }
     assert_eq!(e.place(first), Some((1, 0)));
     e.shift(-1);
-    assert_eq!(e.place(first), Some((0, 3)));
+    assert_eq!(e.place(first), Some((0, count - 1)));
     e.remove(first);
     assert_eq!(e.focus, Some(Focus::Free(Module::Start)));
     assert!(e.free().contains(&Module::Start));

@@ -163,6 +163,7 @@ impl Facts {
                 ..Default::default()
             }],
             mind: true,
+            plan: false,
             links: Some(links),
             tray: vec![mail, own],
             reading: true,
@@ -220,10 +221,19 @@ impl<'a> Shot<'a> {
         let b = Canvas::new(w, h);
         b.gradient([0, 0, w, h], 0, 0xff6f_86b8, 0xffc7_9bb0, 60.);
         let bar = (paint::TALL as f32 * self.k) as i32;
+        if self.t.glass {
+            // Detrás de un cristal hay de lo más claro a lo más oscuro: ahí se ve si se lee.
+            b.gradient([0, 0, w / 2, h], 0, 0xfff6_f1e6, 0xffe8_a06c, 20.);
+            b.gradient([w / 2, 0, w - w / 2, h], 0, 0xff2c_6f9e, 0xff10_1420, 20.);
+        }
         if self.c.glued() {
-            b.rect(0, 0, w, bar, 0, theme.bar | 0xff00_0000)
+            let solid = if self.t.glass { 0 } else { 0xff00_0000 };
+            b.rect(0, 0, w, bar, 0, theme.bar | solid)
         }
         b
+    }
+    fn glass(&self, h: f32) -> Option<f32> {
+        self.t.glass.then(|| super::window::depth(h, self.k))
     }
     fn put(&self, b: &Canvas, s: &Scene, top: i32) {
         let (w, h) = (b.w, b.h - top);
@@ -263,7 +273,7 @@ impl<'a> Shot<'a> {
             at: 1.,
             turn: 0,
             beats: Some([0.45, 0.9, 0.62, 1., 0.38]),
-            glass: false,
+            glass: self.glass(shape[1]),
         };
         self.put(&b, &scene, top);
         b.save(&format!("isla-{name}.preview.png"))
@@ -301,7 +311,7 @@ impl<'a> Shot<'a> {
                 at: at / 0.34,
                 turn: 1,
                 beats: Some([0.45, 0.9, 0.62, 1., 0.38]),
-                glass: false,
+                glass: None,
             };
             self.put(&b, &scene, 0);
             let i = i as i32;
@@ -321,6 +331,104 @@ fn toast(from: &str, title: &str, text: &str) -> Toast {
     })
 }
 impl Ui {
+    /// Su página en Personalización, con la opacidad libre y siguiendo a la barra.
+    pub fn preview_island_page(&mut self) {
+        let before = self.c.island.clone();
+        self.panel.open(crate::Page::Settings);
+        self.fill_settings();
+        self.c.island.hours = true;
+        self.c.island.mute = vec![tr!("Biblioteca").into()];
+        for (name, row, color) in [
+            ("1", 0, "glass"),
+            ("1-barra", 0, "bar"),
+            ("2", 14, "black"),
+            ("3", 28, "black"),
+        ] {
+            self.c.island.color = color.into();
+            self.c.island.clear_up();
+            self.panel.jump(crate::panel::section::ISLAND, row);
+            self.card_layout();
+            self.panel();
+            self.card.save(&format!("isla-ajustes-{name}.preview.png"))
+        }
+        self.c.island = before
+    }
+    /// Con lo de atrás a la vista, en las tres formas de color. El desenfoque lo pone Windows y acá
+    /// no está.
+    pub fn preview_clear(&self) {
+        let mut icons = Cache::default();
+        let mut day = self.c.clone();
+        (day.mode, day.theme) = ("light".into(), String::new());
+        let (c, full) = (Island::default(), Facts::sample());
+        let dark = Theme::with(&self.c, "", true);
+        let light = Theme::with(&day, "", true);
+        for (name, base, style, color, tint) in [
+            ("negra-55", &dark, "notch", "black", 0.55),
+            ("negra-80", &dark, "notch", "black", 0.8),
+            ("barra", &dark, "notch", "bar", 1.),
+            ("barra-clara", &light, "notch", "bar", 1.),
+            ("cristal", &dark, "notch", "glass", 0.55),
+            ("cristal-claro", &light, "notch", "glass", 0.55),
+            ("pildora-negra", &dark, "pill", "black", 0.55),
+            ("pildora-barra", &dark, "pill", "bar", 1.),
+        ] {
+            let c = Island {
+                style: style.into(),
+                color: color.into(),
+                tint,
+                ..c.clone()
+            };
+            let t = paint::dress(base, &c);
+            let s = Shot::new(&t, &c, &full);
+            s.save(&format!("clara-{name}"), Face::Rest, base, &mut icons);
+            s.save(
+                &format!("clara-{name}-abierta"),
+                Face::Open(Tab::Now),
+                base,
+                &mut icons,
+            )
+        }
+    }
+    /// La solapa del asistente mientras se le habla, cuando contesta y si algo falla.
+    pub fn preview_said(&mut self) {
+        use crate::voice::{Do as Voice, Phase, Show};
+        let (mut icons, c) = (Cache::default(), Island::default());
+        let theme = self.t.clone();
+        let t = paint::dress(&theme, &c);
+        let own = Text::new("");
+        let text =
+            "Agendame una reunión con Laura el viernes a las diez y avisame media hora antes";
+        let hearing = Show {
+            phase: Phase::Hearing,
+            text: text.into(),
+            level: 0.7,
+            ..Default::default()
+        };
+        let saying = Show {
+            phase: Phase::Saying,
+            ..Default::default()
+        };
+        let bad = Show {
+            fault: Some(tr!("Windows no deja que los programas usen el micrófono").into()),
+            fix: Some(Voice::Mic),
+            ..Default::default()
+        };
+        for (name, voice) in [
+            ("nada", Show::default()),
+            ("escucha", hearing),
+            ("contesta", saying),
+            ("falla", bad),
+        ] {
+            let f = Facts {
+                voice,
+                ..Facts::sample()
+            };
+            let mut s = Shot::new(&t, &c, &f);
+            s.own.text = Some(&own);
+            let to = format!("voz-{name}");
+            s.save(&to, Face::Open(Tab::Mind), &theme, &mut icons)
+        }
+    }
     pub fn preview_island(&mut self) {
         let mut icons = Cache::default();
         let theme = self.t.clone();
@@ -385,7 +493,7 @@ impl Ui {
                         at: 1.,
                         turn: 0,
                         beats: Some([0.45, 0.9, 0.62, 1., 0.38]),
-                        glass: false,
+                        glass: None,
                     };
                     s.put(&b, &scene, if c.glued() { 0 } else { 10 });
                     sheet.place(&b, [x as i32 * w, y as i32 * h, w, h])
@@ -514,7 +622,8 @@ impl Ui {
         let pink = Theme::with(&pink, "", false);
         let plain = Theme::plain();
         let glass = Island {
-            style: "glass".into(),
+            style: "pill".into(),
+            color: "bar".into(),
             ..c.clone()
         };
         let pill = Island {
@@ -601,17 +710,7 @@ impl Ui {
             &theme,
             &mut icons,
         );
-        // Su página en Personalización.
-        self.panel.open(crate::Page::Settings);
-        self.fill_settings();
-        self.c.island.hours = true;
-        self.c.island.mute = vec![tr!("Biblioteca").into()];
-        for (name, row) in [("1", 0), ("2", 12), ("3", 26)] {
-            self.panel.jump(crate::panel::section::ISLAND, row);
-            self.card_layout();
-            self.panel();
-            self.card.save(&format!("isla-ajustes-{name}.preview.png"))
-        }
+        self.preview_island_page()
     }
 }
 #[cfg(debug_assertions)]
@@ -638,7 +737,7 @@ impl Ui {
             at: 1.,
             turn: 0,
             beats: None,
-            glass: false,
+            glass: None,
         };
         compose(&b, b.w / 2, &scene);
         b
@@ -727,7 +826,7 @@ impl Ui {
                 at: 1.,
                 turn: 0,
                 beats: Some([0.45, 0.9, 0.62, 1., 0.38]),
-                glass: false,
+                glass: None,
             };
             compose(&b, b.w / 2, &scene);
             b

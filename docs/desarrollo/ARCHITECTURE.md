@@ -51,7 +51,13 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `weather.rs`, `weather/` | Clima: buscar el lugar, pedir, guardar lo último y dibujar el cielo |
 | `agenda.rs`, `agenda/` | Calendario: eventos, repeticiones, zonas horarias, `.ics`, suscripciones, recordatorios y frases |
 | `panel/agenda.rs`, `panel/calendar.rs` | Página Calendario y el mes chico del reloj |
-| `mind.rs`, `mind/` | Asistente: servicios, respuesta en vivo, lista cerrada de acciones y texto con formato |
+| `mind.rs`, `mind/` | Asistente: servicios, respuesta en vivo, lista cerrada de acciones y texto con formato. `plan.rs` y `plan/`: la cuenta de ChatGPT |
+| `mind/side.rs`, `mind/style.rs` | Dónde se abre el panel del asistente y cuándo se corre; y qué puede cambiar del aspecto |
+| `mind/web.rs`, `mind/machine.rs` | Las fuentes y la búsqueda en Wikipedia; y la foto del equipo que lee el asistente |
+| `mind/hands.rs`, `desk/pages.rs` | Lo que el asistente hace con las notas, las tareas y el calendario: permisos, pedidos y deshacer; y los archivos de notas y listas sin su widget |
+| `voice.rs`, `voice/` | Hablarle: `pack.rs` baja el reconocedor, `helper.rs` es el proceso que escucha y habla, `mic.rs` el micrófono y `mouth.rs` las voces de Windows |
+| `vendor/tinyasr/` | El reconocedor de voz, copiado sin cambios |
+| `seal.rs` | Azar, SHA-256, firma RSA y base64 para direcciones, con lo que trae Windows |
 | `hooks.rs`, `hooks/` | Automatizaciones, flujos de n8n, temas de ntfy y buzón local |
 | `island.rs`, `island/` | La isla: qué se sabe, dibujo, resortes, ventana, privacidad y archivos soltados |
 | `plates.rs`, `signs.rs`, `charm.rs`, `tone.rs`, `draw/ink.rs` | Estilos y dibujos de los iconos, adornos, colores perceptuales y trazos |
@@ -109,6 +115,61 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
 | `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
 
+## Decisión 028 · Buscar aparte y mirar sin tocar
+
+Buscar en internet y mirar el equipo son útiles juntos y peligrosos juntos: una página puede pedirle a la IA que mande afuera lo que sabe de acá.
+
+- **La búsqueda es otro pedido.** `Service::find` le manda al mismo servicio solo la pregunta, con su buscador como única herramienta: Claude con `web_search`, OpenAI y el plan de ChatGPT con la suya por `responses`. La página nunca está en el mismo pedido que las herramientas de VEIL ni que la conversación. A la charla vuelve un resumen dentro de `<document>`, como cualquier texto ajeno.
+- **Wikipedia para los demás.** Una dirección compatible u Ollama no tienen buscador. `mind/web.rs` le pregunta a la API de Wikipedia, primero en el idioma de VEIL. No sirve para noticias ni precios; a cambio no hace falta otra cuenta ni otra clave.
+- **Lo que sale se ve.** Leer notas, calendario o equipo enciende `mind.foreign`, y desde ahí cada búsqueda espera un sí con el texto a la vista. Lo encontrado en internet no lo enciende: no dice nada de la persona.
+- **Fuentes por número.** El modelo escribe `[1]` y no direcciones; `Turn::sources` tiene las de verdad, que llegan en las citas del servicio. Así no puede inventar un enlace. Al copiar o guardar en una nota van las direcciones; al leer en voz alta, los números no se dicen.
+- **El equipo es una foto.** `mind/machine.rs` solo tiene lecturas: no hay una función que cambie algo. Mide el procesador durante 1,2 segundos en otro hilo. No manda el nombre de los discos: Google Drive pone ahí el correo de la persona, y lo encontró `--check-links`.
+- **Lento sin trabar.** Las dos cosas corren en otro hilo (`Errand`), cada una con su propio freno, y Parar las suelta.
+- **Prueba:** `--check-links`, con un servicio y una Wikipedia de mentira.
+
+## Decisión 027 · Un panel al costado que convive con las ventanas
+
+El asistente se usa mirando otra cosa: tiene que poder quedarse abierto sin portarse como un menú.
+
+- **La misma ventana que las demás páginas.** `mind/side.rs` solo decide dónde va, cuánto mide y cuándo se corre. Una segunda ventana habría duplicado el teclado, el foco y la accesibilidad del panel. A cambio, otra página ocupa su lugar y al cerrarla vuelve (`away`).
+- **`over()` y no `opened()`.** Lo que pregunta «¿hay algo de VEIL encima?» no cuenta al panel fijado cuando el teclado está en otra ventana: el dock, las miniaturas, la isla y las teclas rápidas siguen igual. `give_way` cierra lo que estorba y a él lo deja.
+- **El alto es de la pantalla.** `strip` toma la franja entre la barra y el dock, del lado elegido, con 10 píxeles de aire. En una pantalla muy baja no se recorta: se achica entero.
+- **El aspecto es una tabla.** `mind/style.rs` tiene cada cosa con su clave, su nombre y lo que admite; de ahí salen el esquema que ve el modelo, con el valor de ahora, la lectura de lo que pide y lo que se cuenta. Lo que no está en la tabla no se puede cambiar.
+- **Deshacer por claves.** `config::trail` anota qué claves cambiaron, cómo estaban y cómo quedaron. Volver atrás escribe solo esas, así no se pierde lo que la persona cambió después en otra parte; si tocó una de ellas, no se deshace nada y se dice.
+- **Prueba:** `--check-costado`.
+
+## Decisión 026 · Entender la voz en el equipo, en un proceso que se va
+
+Hablarle al asistente no puede costar que un audio salga de la casa ni que VEIL pese más todo el día. Se probó [TinyASR](https://github.com/dkaraush/tinyasr) contra lo previsto, Whisper: según los números que publican sus autores, en español se equivoca en menos palabras que los Whisper de su tamaño; entiende mientras se habla y está escrito en Rust sin dependencias.
+
+- **Un proceso aparte.** `veil.exe --escuchar` carga el modelo (unos 60 MB) la primera vez que se le habla y se cierra a los 90 segundos sin uso. Si falla, no se lleva la barra. Recibe órdenes y cuenta lo que pasa en JSON, un renglón cada cosa, por su entrada y su salida: no abre puertos. Cuando VEIL se cierra, su entrada se corta y él también se va, así el micrófono no queda abierto.
+- **Cada pedido tiene número.** Cancelar y volver a hablar enseguida dejaba llegar el final de la frase cancelada. VEIL descarta lo que trae otro número.
+- **El fin de la frase.** Lo decide el modelo, con un respaldo por silencio. Una pregunta dura hasta un minuto y, si nadie habla en nueve segundos, termina sola.
+- **Copiado, no bajado de crates.io.** La versión publicada ahí, 0.1.0, es anterior y tiene licencia GPL 3, que no se puede combinar con la de VEIL. La del repositorio es Apache 2.0 desde el 29/12/2026: `vendor/tinyasr` tiene ese código, fijo en un commit. Para actualizarlo se copia `src/` de nuevo y se revisa la licencia.
+- **El modelo no se entrega.** Se baja de una versión fija de Hugging Face, comprobando el largo y la suma SHA-256 antes de escribirlo.
+- **La voz la pone Windows.** Se usa SAPI con las voces nuevas (OneCore) y las de siempre. Las interfaces están escritas a mano, como en `output.rs`: sumar esa parte de la biblioteca de Windows obliga a compilarla entera.
+- **Pruebas mudas.** `--check-voz` dice frases en archivos, se las hace oír al reconocedor y recorre todo hasta la respuesta, sin micrófono ni parlantes. `VOZ_MODELO` es la carpeta con el modelo, o `bajar` para probar la descarga, con `VEIL_RED=1`.
+
+## Decisión 025 · Leer lo de la persona es un permiso, cambiarlo se deshace
+
+Un asistente útil tiene que saber qué hay en la agenda y en las listas, pero eso viaja al servicio elegido.
+
+- **Leer y escribir son cosas distintas.** Sumar una tarea no manda nada de lo que ya había, así que se hace y se cuenta. Leer pide permiso una vez, por separado para las notas y el calendario. El permiso vale para ese servicio: al cambiarlo, se vuelve a pedir.
+- **Lo leído no da órdenes.** Una nota o una invitación las pudo escribir otra persona. Va dentro de `<document>`, y desde que se leyó algo, lo único que puede sacar datos hacia afuera, buscar en internet, espera un sí con el texto a la vista.
+- **Los eventos tienen nombres cortos.** El modelo recibe `e1`, `e2` y no los identificadores reales: no puede tocar lo que no se le mostró.
+- **Deshacer solo si nadie más tocó.** Cada cambio guarda cómo volver. Si el archivo o el calendario cambiaron después, el botón lo dice y no pisa nada.
+- **Los mismos archivos que los widgets.** `desk/pages.rs` lee y escribe las notas y las listas aunque su widget no esté puesto; si está, se vuelve a dibujar.
+
+## Decisión 024 · Entrar con ChatGPT sin guardar un secreto en el programa
+
+Quien paga ChatGPT no tendría que crear además una clave de API y pagarla aparte. OpenAI permite que un programa de código abierto use el plan de quien entra, sin registro previo: cada copia recibe su propio número la primera vez (`dynamic_agent_client`).
+
+- **El navegador hace el trabajo.** `mind/plan.rs` abre la página de OpenAI y espera en `127.0.0.1`, en un puerto al azar (`plan/door.rs`). Vale solo el pedido que trae el secreto de esa vuelta; cualquier otro recibe un error y no corta la espera. El código se cambia por la sesión con PKCE, y el papel que dice quién entró se revisa entero: firma, emisor, destinatario, vencimiento y secreto.
+- **Una sesión que no se pierde.** El permiso para renovar sirve una sola vez. Las renovaciones van de a una y no se cancelan a mitad de camino. `plan/keep.rs` escribe lo nuevo completo en el Administrador de credenciales antes de que valga y recién después borra lo anterior. Mirar lo guardado y cambiarlo es un solo paso: quien cancela, desconecta o borra todo gana, y lo que llegue tarde se le devuelve a OpenAI sin guardarse.
+- **Otro idioma para preguntar.** El plan se usa con la API Responses, no con la de chat. `wire.rs` la suma como un tercer formato: las herramientas van en un grupo, no se guarda nada en OpenAI y lo que el modelo pensó viaja cifrado de ida y vuelta.
+- **Aparte de la clave de OpenAI.** Son dos servicios distintos para VEIL, porque pueden ser dos cuentas: la conversación de uno no pasa al otro.
+- **Probarlo de verdad.** `VEIL_RED=1 veil.exe --probar-chatgpt --aislado <carpeta>`, en una compilación de desarrollo, recorre todo con una cuenta real y no escribe permisos ni correo. `--check-links` hace lo mismo contra un OpenAI de mentira. El 30/12/2026, con una cuenta real, dos modelos contestaron y usaron una herramienta, la sesión se renovó, OpenAI confirmó la desconexión y un plan agotado se avisó como corresponde.
+
 ## Decisión 023 · Videos sin navegador
 
 Un video de fondo pasaba por una página HTML dentro de WebView2: dependía de los códecs del navegador, mostraba negro mientras cargaba y gastaba memoria de navegador para algo que Windows ya sabe hacer.
@@ -132,6 +193,7 @@ Hasta la 1.1, VEIL no se conectaba nunca. El clima, los calendarios suscritos, l
 - **El dibujo no pregunta.** `island/facts.rs` junta lo que hay (música, temporizador, agenda, avisos, clima, asistente y automatizaciones) y `paint.rs` dibuja solo con eso. Por eso la vista previa y las pruebas arman cualquier situación sin ventanas.
 - **Los demás módulos avisan, no dibujan.** `Ui::news` muestra un aviso y `Ui::live` una actividad en curso. `island/joint.rs` es el único punto que conoce otros módulos.
 - **En reposo no hay reloj propio.** Se redibuja si cambió un dato.
+- **Forma y color por separado.** `paint::dress` arma los colores con las mismas cuentas de legibilidad que un tema (`Theme::soak`). Si deja ver, `glass::cast` pone el desenfoque debajo con los mismos puntos que se pintan, para que no asome por las curvas, y la sombra con su propia silueta.
 
 ## Decisión 020 · Un calendario que se puede mover
 

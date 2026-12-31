@@ -1,5 +1,9 @@
 //! Hablar con el servicio elegido. Todo bloquea: corre en un hilo propio.
-use super::wire::{self, Answer, Call, End, Extras, Kind, Reader, Round, Step, Tool};
+use super::{
+    plan,
+    web::{self, Found},
+    wire::{self, Answer, Call, End, Extras, Kind, Reader, Round, Step, Tool},
+};
 use crate::net::{self, Halt, Request};
 use serde_json::{json, Value};
 
@@ -12,6 +16,8 @@ const SMALL: usize = 64 << 10;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Who {
     Claude,
+    /// El plan de ChatGPT de quien usa VEIL, sin clave.
+    Plan,
     OpenAi,
     /// Otra dirección que hable como OpenAI.
     Other,
@@ -19,8 +25,9 @@ pub enum Who {
     Ollama,
 }
 impl Who {
-    pub const ALL: [(&'static str, Who); 4] = [
+    pub const ALL: [(&'static str, Who); 5] = [
         ("claude", Who::Claude),
+        ("chatgpt", Who::Plan),
         ("openai", Who::OpenAi),
         ("compatible", Who::Other),
         ("ollama", Who::Ollama),
@@ -38,17 +45,22 @@ impl Who {
     pub fn name(self) -> &'static str {
         match self {
             Who::Claude => "Claude",
+            Who::Plan => "ChatGPT",
             Who::OpenAi => "OpenAI",
             Who::Other => tr!("Tu servicio"),
             Who::Ollama => "Ollama",
         }
     }
     fn kind(self) -> Kind {
-        if self == Who::Claude {
-            Kind::Claude
-        } else {
-            Kind::Chat
+        match self {
+            Who::Claude => Kind::Claude,
+            Who::Plan => Kind::Plan,
+            _ => Kind::Chat,
         }
+    }
+    /// Si busca en internet por su cuenta. Los demás se arreglan con Wikipedia.
+    pub fn seeks(self) -> bool {
+        matches!(self, Who::Claude | Who::Plan | Who::OpenAi)
     }
 }
 /// Por qué no contestó, en palabras y con qué hacer.
@@ -72,6 +84,23 @@ pub enum Fault {
     /// Contestó algo que no se entiende.
     Odd,
     Closed,
+    /// Falta entrar con la cuenta, o la sesión se terminó.
+    Login,
+    Again,
+    /// Se terminó lo que incluye el plan por ahora.
+    Spent,
+    /// Esa cuenta no puede usar su plan desde otro programa.
+    Plan,
+    /// No dio permiso para usar el plan, o no quiso entrar.
+    Consent,
+    Declined,
+    /// Esa cuenta o ese modelo no buscan en internet.
+    NoWeb,
+    /// Nadie entró a tiempo.
+    Late,
+    /// Este equipo no dejó esperar al navegador, o guardar la sesión.
+    Port,
+    Store,
     Net(net::Error),
 }
 impl Fault {
@@ -86,6 +115,8 @@ impl Fault {
             Fault::NoAddress => {
                 tr!("Falta la dirección del servicio en Personalización → Conexiones").into()
             }
+            Fault::Key if who == Who::Plan => Fault::Again.text(who),
+            Fault::Permit if who == Who::Plan => Fault::Consent.text(who),
             Fault::Key => say!(
                 "{name} no aceptó la clave. Revisá que esté entera y que siga activa",
                 "{name} didn’t accept the key. Check that it’s complete and still active"
@@ -134,6 +165,7 @@ impl Fault {
                 "{name} no quiso contestar esto",
                 "{name} declined to answer this"
             ),
+            Fault::Odd if who == Who::Plan => tr!("OpenAI contestó algo que VEIL no entiende. Revisá que la hora de Windows esté bien y probá de nuevo").into(),
             Fault::Odd => say!(
                 "{name} contestó algo que VEIL no entiende. Revisá la dirección",
                 "{name} answered something VEIL can’t read. Check the address"
@@ -141,8 +173,49 @@ impl Fault {
             Fault::Closed => {
                 tr!("Ollama no está abierto en este equipo. Abrilo y probá de nuevo").into()
             }
+            Fault::Login => {
+                tr!("Falta conectar tu cuenta de ChatGPT en Personalización → Conexiones").into()
+            }
+            Fault::Again => {
+                tr!("La sesión de ChatGPT terminó. Volvé a conectarla en Personalización → Conexiones")
+                    .into()
+            }
+            Fault::Spent => {
+                tr!("Llegaste al límite de uso de tu plan de ChatGPT. Se comparte con todo lo que usa tu cuenta").into()
+            }
+            Fault::Plan => {
+                tr!("OpenAI no permite usar el plan de esa cuenta desde otro programa. Hace falta ChatGPT Plus o Pro; en una cuenta de trabajo decide quien la administra").into()
+            }
+            Fault::Consent => {
+                tr!("ChatGPT no dio permiso para usar tu plan. Desconectá la cuenta, volvé a conectarla y aceptá todo lo que pide").into()
+            }
+            Fault::NoWeb => say!(
+                "{name} no deja buscar en internet con esta cuenta o este modelo",
+                "{name} doesn’t allow web searches with this account or model"
+            ),
+            Fault::Declined => tr!("No se dio el permiso en la página de OpenAI").into(),
+            Fault::Late => tr!("Nadie entró a tiempo en el navegador. Probá de nuevo").into(),
+            Fault::Port => {
+                tr!("Windows no dejó esperar la respuesta del navegador. Probá de nuevo").into()
+            }
+            Fault::Store => tr!("Windows no pudo guardar la sesión de ChatGPT").into(),
             Fault::Net(e) => e.text(),
         }
+    }
+    /// Se arregla en Personalización → Conexiones.
+    pub fn fixed_there(&self) -> bool {
+        matches!(
+            self,
+            Fault::NoKey
+                | Fault::NoModel
+                | Fault::NoAddress
+                | Fault::Key
+                | Fault::Model(_)
+                | Fault::Login
+                | Fault::Again
+                | Fault::Plan
+                | Fault::Consent
+        )
     }
 }
 /// Lo que dijo el servicio, para mostrarlo: corto, en un renglón y sin nada que parezca una clave.
@@ -175,11 +248,26 @@ fn fault(service: &Service, status: u16, body: &Value) -> Fault {
         &body["error"]
     };
     let get = |k: &str| e[k].as_str().unwrap_or_default();
-    let said = e.as_str().unwrap_or(get("message"));
+    let said = e.as_str().or(e["message"].as_str());
+    let said = said.or(body["detail"].as_str()).unwrap_or_default();
     let low = said.to_lowercase();
     let detail = e["details"]["error_code"].as_str().unwrap_or_default();
     let marks = [get("type"), get("code"), detail];
     let mark = |m: &str| marks.iter().any(|k| k.contains(m));
+    if service.who == Who::Plan {
+        let own = [
+            ("subscription_sharing_user_not_eligible", Fault::Plan),
+            ("subscription_sharing_usage_limit_exceeded", Fault::Spent),
+            ("subscription_sharing_usage_unavailable", Fault::Down),
+            ("subscription_sharing_user_unavailable", Fault::Down),
+            ("subscription_sharing_route_not_supported", Fault::Consent),
+            ("subscription_sharing_invalid_user", Fault::Again),
+            ("chatpass_", Fault::Consent),
+        ];
+        if let Some((_, why)) = own.into_iter().find(|(m, _)| mark(m)) {
+            return why;
+        }
+    }
     let money = [
         "billing",
         "insufficient_quota",
@@ -230,6 +318,7 @@ pub struct Service {
     pub who: Who,
     /// Hasta antes de `/messages` o `/chat/completions`.
     pub base: String,
+    /// Con el plan de ChatGPT no hay clave: el permiso se pide en cada pregunta, que lo renueva.
     pub key: Option<String>,
     pub model: String,
 }
@@ -237,12 +326,20 @@ impl Service {
     pub fn new(who: Who, address: &str, key: Option<String>, model: &str) -> Result<Self, Fault> {
         let base = match who {
             Who::Claude => "https://api.anthropic.com/v1".into(),
+            Who::Plan => plan::site().api,
             Who::OpenAi => "https://api.openai.com/v1".into(),
             Who::Other => root(address)?,
             Who::Ollama => root(address)?,
         };
         if key.is_none() && matches!(who, Who::Claude | Who::OpenAi) {
             return Err(Fault::NoKey);
+        }
+        if who == Who::Plan && plan::account().is_none() {
+            return Err(if plan::ended().is_some() {
+                Fault::Again
+            } else {
+                Fault::Login
+            });
         }
         Ok(Self {
             who,
@@ -251,8 +348,22 @@ impl Service {
             model: model.trim().into(),
         })
     }
-    fn dress(&self, r: Request) -> Request {
-        let r = match (&self.key, self.who) {
+    /// Con qué se presenta. `stale` es lo que el servicio acaba de rechazar.
+    fn pass(&self, stale: Option<&str>) -> Result<Option<String>, Fault> {
+        match (&self.key, self.who) {
+            (None, Who::Plan) => plan::token(&plan::site(), stale).map(Some),
+            (key, _) => Ok(key.clone()),
+        }
+    }
+    /// Un permiso puede dejar de valer antes de vencer: se renueva y se prueba una vez más.
+    fn renewed(&self, status: u16, old: &Option<String>) -> Result<Option<String>, Fault> {
+        match (old, status, &self.key, self.who) {
+            (Some(old), 401, None, Who::Plan) => self.pass(Some(old)),
+            _ => Ok(None),
+        }
+    }
+    fn dress(&self, r: Request, key: &Option<String>) -> Request {
+        let r = match (key, self.who) {
             (Some(k), Who::Claude) => r.with("x-api-key", k),
             (Some(k), _) => r.with("Authorization", &format!("Bearer {k}")),
             // Una cabecera cualquiera evita que se sigan redirecciones con la conversación adentro.
@@ -278,8 +389,15 @@ impl Service {
         }
     }
     fn look(&self, url: &str, halt: &Halt) -> Result<Value, Fault> {
-        let r = self.dress(Request::get(url)).halt(halt).limit(LARGE);
-        let r = r.wait(20).send().map_err(|e| self.lost(e))?;
+        let ask = |key: &Option<String>| {
+            let r = self.dress(Request::get(url), key).halt(halt).limit(LARGE);
+            r.wait(20).send().map_err(|e| self.lost(e))
+        };
+        let key = self.pass(None)?;
+        let mut r = ask(&key)?;
+        if let new @ Some(_) = self.renewed(r.status, &key)? {
+            r = ask(&new)?
+        }
         let v = r.json().unwrap_or_default();
         if !r.ok() {
             return Err(fault(self, r.status, &v));
@@ -300,6 +418,21 @@ impl Service {
                             id: id.into(),
                             name: String::new(),
                             away: m["remote_host"].as_str().is_some_and(|h| !h.is_empty()),
+                        })
+                    })
+                    .collect()
+            }
+            Who::Plan => {
+                // En el orden de OpenAI: el primero es el que recomienda.
+                let v = self.look(&format!("{}/models", self.base), halt)?;
+                let all = v["models"].as_array().ok_or(Fault::Odd)?;
+                all.iter()
+                    .filter(|m| m["visibility"].as_str().unwrap_or("list") == "list")
+                    .filter_map(|m| {
+                        Some(Model {
+                            id: m["slug"].as_str()?.into(),
+                            name: m["display_name"].as_str().unwrap_or_default().into(),
+                            away: false,
                         })
                     })
                     .collect()
@@ -332,16 +465,35 @@ impl Service {
     }
     fn once(
         &self,
+        kind: Kind,
         body: &Value,
         halt: &Halt,
         each: &mut dyn FnMut(Step) -> bool,
     ) -> Result<Option<Round>, (u16, Value, Fault)> {
-        let kind = self.who.kind();
+        let lost = |why| (0, Value::Null, why);
+        let key = self.pass(None).map_err(lost)?;
+        match self.with(kind, &key, body, halt, each) {
+            Err(no) => match self.renewed(no.0, &key).map_err(lost)? {
+                None => Err(no),
+                new => self.with(kind, &new, body, halt, each),
+            },
+            ok => ok,
+        }
+    }
+    fn with(
+        &self,
+        kind: Kind,
+        key: &Option<String>,
+        body: &Value,
+        halt: &Halt,
+        each: &mut dyn FnMut(Step) -> bool,
+    ) -> Result<Option<Round>, (u16, Value, Fault)> {
         let end = match kind {
             Kind::Claude => "messages",
             Kind::Chat => "chat/completions",
+            Kind::Plan => "responses",
         };
-        let mut request = self.dress(Request::json(&format!("{}/{end}", self.base), body));
+        let mut request = self.dress(Request::json(&format!("{}/{end}", self.base), body), key);
         if body.get("fallbacks").is_some() {
             request = request.with("anthropic-beta", "server-side-fallback-2026-07-01")
         }
@@ -408,6 +560,8 @@ impl Service {
             tools,
             plain: false,
             fall: self.who == Who::Claude && wire::falls(&self.model),
+            keep: self.who == Who::Plan,
+            web: false,
         }
     }
     /// Pregunta y sigue mientras quiera usar algo. `each` recibe lo que va llegando; `act` hace lo
@@ -419,21 +573,77 @@ impl Service {
         each: &mut dyn FnMut(Step) -> bool,
         act: &mut dyn FnMut(Vec<Call>) -> Option<Vec<Answer>>,
     ) -> Result<End, Fault> {
+        let with = self.extras(!ask.tools.is_empty());
+        self.go(self.who.kind(), with, ask, halt, each, act)
+    }
+    /// Busca algo en internet y vuelve con lo que encontró y de dónde. Es un pedido aparte: lleva
+    /// solo lo que hay que buscar, sin la conversación ni nada para hacer en el equipo, así que una
+    /// página con órdenes escondidas no tiene qué sacar ni qué tocar.
+    pub fn find(&self, text: &str, halt: &Halt) -> Result<Found, Fault> {
+        if !self.who.seeks() {
+            return web::wiki(text, halt).map_err(Fault::Net);
+        }
+        // Con una clave, OpenAI solo busca por la dirección que usa el plan.
+        let kind = match self.who {
+            Who::Claude => Kind::Claude,
+            _ => Kind::Plan,
+        };
+        let (mut out, system) = (Found::default(), web::system());
+        let ask = Ask {
+            system: &system,
+            before: &[],
+            text,
+            tools: &[],
+        };
+        let with = Extras {
+            web: true,
+            keep: false,
+            ..self.extras(false)
+        };
+        let end = self.go(
+            kind,
+            with,
+            &ask,
+            halt,
+            &mut |step| {
+                match step {
+                    Step::Text(t) => out.say(&t),
+                    Step::Cited(all) => all.into_iter().for_each(|s| out.cite(s)),
+                    Step::Thinking => {}
+                }
+                true
+            },
+            &mut |_| None,
+        );
+        match end {
+            Ok(End::Refused) => Err(Fault::Refused),
+            Ok(_) => Ok(out),
+            Err(Fault::Bad(why)) if web::about(&why) => Err(Fault::NoWeb),
+            Err(why) => Err(why),
+        }
+    }
+    fn go(
+        &self,
+        kind: Kind,
+        mut with: Extras,
+        ask: &Ask,
+        halt: &Halt,
+        each: &mut dyn FnMut(Step) -> bool,
+        act: &mut dyn FnMut(Vec<Call>) -> Option<Vec<Answer>>,
+    ) -> Result<End, Fault> {
         if self.model.is_empty() {
             return Err(Fault::NoModel);
         }
-        let kind = self.who.kind();
         let mut messages = vec![];
         for (question, answer) in ask.before {
             messages.push(wire::user(question));
             messages.push(wire::own(answer))
         }
         messages.push(wire::user(ask.text));
-        let mut with = self.extras(!ask.tools.is_empty());
         for _ in 0..ROUNDS {
             let round = loop {
                 let body = wire::body(kind, &self.model, ask.system, &messages, ask.tools, with);
-                match self.once(&body, halt, each) {
+                match self.once(kind, &body, halt, each) {
                     Ok(None) => return Ok(End::Done),
                     Ok(Some(round)) => break round,
                     Err((status, said, why)) => match less(with, status, &said) {
@@ -444,7 +654,10 @@ impl Service {
             };
             match round.end {
                 End::Tools => {
-                    messages.push(round.message);
+                    match round.message {
+                        Value::Array(all) => messages.extend(all),
+                        one => messages.push(one),
+                    }
                     let Some(answers) = act(round.calls) else {
                         return Err(Fault::Net(net::Error::Stopped));
                     };
@@ -490,6 +703,16 @@ fn less(with: Extras, status: u16, said: &Value) -> Option<Extras> {
     if with.tools && !with.plain && text.contains("reasoning_effort") {
         return Some(Extras {
             plain: true,
+            ..with
+        });
+    }
+    if with.keep
+        && ["include", "encrypted_content"]
+            .iter()
+            .any(|w| text.contains(w))
+    {
+        return Some(Extras {
+            keep: false,
             ..with
         });
     }
@@ -655,6 +878,104 @@ mod test {
         assert_eq!(all[3]["content"][0]["signature"], "firma");
         assert_eq!(all[4]["content"][0]["tool_use_id"], "t1");
     }
+    /// Con el plan de ChatGPT: otra forma de pedir, las mismas herramientas.
+    #[test]
+    fn the_plan_uses_a_tool_and_goes_on() {
+        let item = |v: Value| json!({"type":"response.output_item.done","item":v});
+        let end = json!({"type":"response.completed","response":{"id":"r"}});
+        let first = [
+            item(json!({"type":"reasoning","id":"rs","encrypted_content":"cifrado"})),
+            item(
+                json!({"type":"function_call","call_id":"c1","name":"set_timer","namespace":"veil","arguments":"{\"minutes\":5}"}),
+            ),
+            end.clone(),
+        ];
+        let second = [
+            json!({"type":"response.output_text.delta","delta":"Listo, 5 minutos"}),
+            end.clone(),
+        ];
+        let odd = json!({"error":{"code":"unsupported_parameter","message":"Unknown parameter: 'include'"}});
+        let (url, seen) = mock::serve(vec![
+            mock::reply(400, "application/json", &odd.to_string()),
+            stream(&first),
+            stream(&second),
+        ]);
+        let (done, said, asked) = run(&at(Who::Plan, &format!("{url}/v1")), &timer());
+        assert_eq!((done, said.as_str()), (Ok(End::Done), "Listo, 5 minutos"));
+        assert_eq!(asked[0].input, Some(json!({"minutes": 5})));
+        let body = |text: String| -> Value {
+            serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1).unwrap()
+        };
+        let one = seen.recv().unwrap();
+        assert!(one.starts_with("POST /v1/responses HTTP/1.1"));
+        assert!(one.contains("Authorization: Bearer sk-prueba-ABCD"));
+        assert!(body(one)["include"].is_array());
+        // Lo que no acepta se saca; lo demás queda.
+        let two = body(seen.recv().unwrap());
+        assert!(two["include"].is_null() && two["tools"][0]["type"] == "namespace");
+        let three = body(seen.recv().unwrap());
+        let input = three["input"].as_array().unwrap();
+        let kinds: Vec<_> = input
+            .iter()
+            .rev()
+            .take(3)
+            .map(|i| i["type"].clone())
+            .collect();
+        assert_eq!(
+            kinds,
+            ["function_call_output", "function_call", "reasoning"]
+        );
+        assert_eq!(input.last().unwrap()["call_id"], "c1");
+    }
+    #[test]
+    fn the_plan_has_its_own_words() {
+        let own = at(Who::Plan, "http://127.0.0.1:9");
+        for (status, body, want) in [
+            (403, "subscription_sharing_user_not_eligible", Fault::Plan),
+            (
+                429,
+                "subscription_sharing_usage_limit_exceeded",
+                Fault::Spent,
+            ),
+            (503, "subscription_sharing_usage_unavailable", Fault::Down),
+            (401, "subscription_sharing_invalid_user", Fault::Again),
+            (403, "chatpass_v2_scope_not_authorized", Fault::Consent),
+            (429, "rate_limit_exceeded", Fault::Busy),
+        ] {
+            let body = json!({"error": {"code": body, "message": "x"}});
+            assert_eq!(fault(&own, status, &body), want)
+        }
+        let bare = json!({"detail": "Something odd"});
+        assert_eq!(fault(&own, 400, &bare), Fault::Bad("Something odd".into()));
+        // Nunca habla de una clave: no hay.
+        for f in [
+            Fault::Key,
+            Fault::Permit,
+            Fault::Again,
+            Fault::Spent,
+            Fault::Plan,
+        ] {
+            let text = f.text(Who::Plan);
+            assert!(!text.contains("clave") && !text.contains(" key"), "{text}")
+        }
+        let list = json!({"models": [
+            {"slug": "b", "display_name": "Be", "visibility": "list"},
+            {"slug": "x", "visibility": "hide"},
+            {"slug": "a", "display_name": "a", "visibility": "list"},
+            {"nada": 1},
+        ]});
+        let (url, _) = mock::serve(vec![mock::reply(
+            200,
+            "application/json",
+            &list.to_string(),
+        )]);
+        let all = at(Who::Plan, &url).models(&Halt::default()).unwrap();
+        let all: Vec<_> = all
+            .iter()
+            .map(|m| (m.id.as_str(), m.name.as_str()))
+            .collect();
+        assert_eq!(all, [("b", "Be"), ("a", "")]);
+    }
     #[test]
     fn errors_in_words() {
         let e =
@@ -770,6 +1091,56 @@ mod test {
             .port();
         let shut = format!("http://127.0.0.1:{port}/v1");
         assert_eq!(run(&at(Who::Ollama, &shut), &[]).0, Err(Fault::Closed));
+    }
+    #[test]
+    fn a_search_carries_nothing_else() {
+        let cite = json!({"type":"content_block_delta","index":0,"delta":{"type":"citations_delta","citation":{
+            "type":"web_search_result_location","url":"https://a.com/x","title":"Página","cited_text":"y"}}});
+        let first: Vec<_> = text(0, "Mide 330 metros")
+            .into_iter()
+            .chain([cite, json!({"type":"content_block_stop","index":0})])
+            .chain(stop("pause_turn"))
+            .collect();
+        let second: Vec<_> = text(0, ", dice")
+            .into_iter()
+            .chain(stop("end_turn"))
+            .collect();
+        let (url, seen) = mock::serve(vec![stream(&first), stream(&second)]);
+        let s = at(Who::Claude, &format!("{url}/v1"));
+        let found = s.find("¿Cuánto mide?", &Halt::default()).unwrap();
+        assert_eq!(found.numbered(&[Some(1)]), "Mide 330 metros [1], dice");
+        assert_eq!(found.sources[0].url, "https://a.com/x");
+        let one = seen.recv().unwrap();
+        let sent: Value = serde_json::from_str(one.split_once("\r\n\r\n").unwrap().1).unwrap();
+        // Una sola herramienta, la suya: nada para hacer en el equipo ni lo que se venía hablando.
+        assert_eq!(sent["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(sent["tools"][0]["name"], "web_search");
+        assert_eq!(sent["messages"], json!([wire::user("¿Cuánto mide?")]));
+        assert!(seen.recv().unwrap().contains("Mide 330 metros"));
+
+        // Con una clave de OpenAI se conversa por una dirección y se busca por otra.
+        let own = [
+            json!({"type":"response.output_text.delta","delta":"Mide 330"}),
+            json!({"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","url":"https://b.com","title":"B"}}),
+            json!({"type":"response.completed","response":{}}),
+        ];
+        let (url, seen) = mock::serve(vec![stream(&own)]);
+        let s = at(Who::OpenAi, &format!("{url}/v1"));
+        let found = s.find("x", &Halt::default()).unwrap();
+        assert_eq!(found.numbered(&[Some(3)]), "Mide 330 [3]");
+        let one = seen.recv().unwrap();
+        assert!(one.starts_with("POST /v1/responses HTTP/1.1"));
+        assert!(one.contains("Bearer sk-prueba-ABCD") && !one.contains("include"));
+    }
+    #[test]
+    fn a_service_that_does_not_search() {
+        let no = json!({"type":"error","error":{"type":"invalid_request_error","message":"Web search is not enabled for this organization."}});
+        let body = mock::reply(400, "application/json", &no.to_string());
+        let (url, _seen) = mock::serve(vec![body]);
+        let s = at(Who::Claude, &format!("{url}/v1"));
+        assert_eq!(s.find("x", &Halt::default()), Err(Fault::NoWeb));
+        // Los demás le preguntan a Wikipedia, y las pruebas no salen del equipo.
+        assert!(!Who::Other.seeks() && !Who::Ollama.seeks());
     }
     #[test]
     fn others_with_less_and_less() {

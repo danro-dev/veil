@@ -166,7 +166,7 @@ impl Ui {
         let now = agenda::now();
         let key = {
             let start = agenda::with(|b| b.home.wall(now + 15 * 60));
-            self.agenda_create_event("Pronto", "", start, Some(30))
+            self.agenda_create_event("Pronto", "", start, Some(30), None, None)
                 .unwrap()
         };
         let live = self.island.live.iter().find(|l| l.0 == "agenda");

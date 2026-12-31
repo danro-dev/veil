@@ -49,8 +49,8 @@ pub const DATA_FILES: [&str; 11] = [
     "veil.taskbar.state",
     "VEIL reposo.scr",
 ];
-pub const DATA_FOLDERS: [&str; 8] = [
-    "temas", "perfiles", "escenas", "iconos", "cache", "copias", "notas", "agenda",
+pub const DATA_FOLDERS: [&str; 9] = [
+    "temas", "perfiles", "escenas", "iconos", "cache", "copias", "notas", "agenda", "voz",
 ];
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\VEIL";
 

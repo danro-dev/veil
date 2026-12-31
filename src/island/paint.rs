@@ -9,7 +9,7 @@ use crate::{
     draw::{Cache, Lean},
     media::{self, Cover},
     short,
-    theme::{alpha, mix},
+    theme::{alpha, mix, Material},
     themes,
     uia::{Kind, State},
     Action, Canvas, Theme,
@@ -67,22 +67,36 @@ pub struct Out {
     /// Dónde se escribe.
     pub field: Option<[i32; 4]>,
 }
-/// Los colores de la isla. Un notch y una píldora son negros con cualquier tema, como la pieza que
-/// imitan; el cristal y el contraste alto usan los de VEIL.
+/// Los colores de la isla. De fábrica es negra con cualquier tema, como la pieza que imita; también
+/// puede ser igual a la barra o un cristal con su propia opacidad. El contraste alto manda siempre.
 pub fn dress(t: &Theme, c: &Island) -> Theme {
     let mut own = t.clone();
-    if t.contrast || c.style == "glass" {
+    if t.contrast || c.color == "bar" {
         return own;
     }
-    own.glass = false;
+    if !c.black() {
+        own.soak(c.tint);
+        // Con menos tinte que los paneles, un acento que ahí se leía puede no leerse acá.
+        let layers = own.layers(own.panel);
+        own.accent = themes::readable(own.accent, own.fg, &layers);
+        own.alert = themes::readable(own.alert, own.fg, &layers);
+        return own;
+    }
+    own.glass = t.glass && c.tint < 0.995;
     own.bg = 0xff00_0000;
     (own.panel, own.bar) = (own.bg, own.bg);
     own.fg = 0xfff5_f5f7;
     own.muted = 0xff9c_9ca6;
     own.edge = 0xff3a_3a42;
     own.tile = 0xff17_171b;
-    own.accent = themes::readable(t.accent, own.fg, &[own.bg]);
-    own.alert = themes::readable(t.alert, own.fg, &[own.bg]);
+    if own.glass {
+        // Negro liso: sin el degradado ni la luz del tema.
+        (own.sky, own.material) = (None, Material::Plain);
+        own.soak(c.tint);
+        own.tile = alpha(0xffff_ffff, 0.09)
+    }
+    own.accent = themes::readable(t.accent, own.fg, &[own.panel]);
+    own.alert = themes::readable(t.alert, own.fg, &[own.panel]);
     (own.border, own.glow) = (0., false);
     own
 }

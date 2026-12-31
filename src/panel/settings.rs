@@ -941,7 +941,7 @@ impl Panel {
                 rows
             }
             section::SEARCH => self.search_rows(c),
-            section::ISLAND => self.island_rows(c),
+            section::ISLAND => self.island_rows(c, t),
             section::DESK => self.desk_rows(c),
             section::AGENDA => {
                 let mut rows = self.agenda_rows(c);

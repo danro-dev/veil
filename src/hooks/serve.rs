@@ -29,17 +29,9 @@ pub enum Post {
 }
 /// Una ficha nueva, al azar de Windows. Nada si no lo dio.
 pub fn token() -> Option<String> {
-    #[link(name = "bcrypt", kind = "raw-dylib")]
-    extern "system" {
-        fn BCryptGenRandom(algorithm: *mut u8, buffer: *mut u8, size: u32, flags: u32) -> i32;
-    }
-    let mut data = [0u8; 32];
-    const SYSTEM: u32 = 2;
-    let ok = unsafe { BCryptGenRandom(std::ptr::null_mut(), data.as_mut_ptr(), 32, SYSTEM) } == 0;
-    ok.then(|| {
-        let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
-        format!("veil_{hex}")
-    })
+    let data = crate::seal::random()?;
+    let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
+    Some(format!("veil_{hex}"))
 }
 /// Compara sin cortar en la primera diferencia: el tiempo no dice cuántas letras acertó.
 fn same(a: &[u8], b: &[u8]) -> bool {

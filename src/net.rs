@@ -544,11 +544,18 @@ pub mod mock {
     };
     /// Contesta en orden cada respuesta entera (`HTTP/1.1 200 OK…`) y devuelve lo que le pidieron.
     pub fn serve(replies: Vec<String>) -> (String, Receiver<String>) {
+        serve_when(move |_| replies)
+    }
+    /// Lo mismo con respuestas que se arman en el hilo del servidor, sabiendo su dirección.
+    pub fn serve_when(
+        make: impl FnOnce(&str) -> Vec<String> + Send + 'static,
+    ) -> (String, Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let (tx, rx) = channel();
+        let base = url.clone();
         std::thread::spawn(move || {
-            for reply in replies {
+            for reply in make(&base) {
                 let Ok((mut s, _)) = listener.accept() else {
                     return;
                 };

@@ -74,7 +74,7 @@ A dot marks what you changed; click it to go back to the factory value. **Ctrl +
 - **Widgets**: add them, move them, their options and the idle view.
 - **Island**, **Calendar and weather** and **Connections** are explained further down.
 - **Controls**: tiles, volume and brightness indicator, workspaces, notifications, hot corners, games and rules.
-- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder. Only weather, subscribed calendars, the assistant and connections use the internet, if you turn them on.
+- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder. Only weather, subscribed calendars, the assistant and connections use the internet, if you turn them on, and the speech recognizer download, if you ask for it.
 - **Music**, **Search**, **Shortcuts** and **Displays** hold the rest. **Advanced** has opening VEIL with Windows, the welcome, the diagnostics and **About VEIL**.
 
 **Edit bar** lets you drag the modules between left, center and right. The ones you drop outside stay available, along with a second clock, CPU and memory, separator, space and fixed text. With the keyboard: arrow keys to choose, Alt and arrow keys to move, Delete to remove and Enter to save.
@@ -113,7 +113,9 @@ Hover to peek and click, or press `Ctrl + Alt + I`, to open it. **Esc** closes i
 - **Connections**: run your automations and see how they went.
 - **Shelf**: drop files there to keep them at hand and drag them out wherever you need them. They are not copied or moved.
 
-In **Personalization → Island** you choose whether it hangs from the edge, floats or is made of glass, its size, what it shows, what it tells you about and whether it hides when there is nothing to show. You can turn it off there too.
+In **Personalization → Island** you choose whether it hangs from the edge or floats, its color, its size, what it shows, what it tells you about and whether it hides when there is nothing to show. You can turn it off there too.
+
+The color can be **Black**, **Like the bar**, which copies its tone and transparency, or **Glass**. With Black and Glass, **Island opacity** decides how much of what is behind shows through. If a word would stop being readable, VEIL uses a little more color than you asked for.
 
 ## Weather, assistant and connections
 
@@ -125,9 +127,30 @@ In **Personalization → Calendar and weather** type your city and pick it. The 
 
 ### Assistant
 
-It uses your own Claude or OpenAI key, any compatible service, or a model on your computer with Ollama, with no internet. Set it up in **Personalization → Connections**. The key stays in Windows Credential Manager and never in VEIL's files.
+**Next to the house.** The assistant icon opens its panel on the left, full height, and another click closes it. Pin it from the top to keep it open while you work in another window; if something goes full screen, it steps aside and comes back afterwards. In **Personalization → Connections → Where it opens** you can move it to the right or the middle. Right-click the icon for its settings. If you don’t want it on the bar, take it out in **Edit bar**.
 
-Ask anything, or ask it to do things: “set 25 minutes”, “do not disturb until 5”, “schedule a meeting tomorrow at 10”, “use a pink theme”. Before adding an event or running an automation it shows you what it is about to do and waits for your yes. It does not delete anything, send messages or run commands.
+**With your ChatGPT plan, no key needed.** Press **Continue with ChatGPT**, sign in to your account on the OpenAI page and accept. VEIL never sees your password. It takes ChatGPT Plus or Pro, and what you ask counts toward the same usage as ChatGPT: **Manage usage** shows how much is left. [How it works and how to disconnect](CONNECTIONS.md#chatgpt-with-your-plan).
+
+**With another service.** Your Claude or OpenAI key, any address that speaks like OpenAI, or a model on your computer with Ollama, with no internet, work too. Choose it in **Personalization → Connections**. The key and the session stay in Windows Credential Manager and never in VEIL's files.
+
+Ask anything, or ask it to do things: “set 25 minutes”, “do not disturb until 5”, “use a pink theme”. Before changing your calendar or running an automation it shows you what it is about to do and waits for your yes. It does not send messages or run commands.
+
+**How VEIL looks.** “Use glass icons and a bigger dock”, “make the accent orange”, “a see-through island”, “slightly bigger text”. It changes the theme, colors, icons, dock, bar, island and sizes right away. **Undo**, or telling it “undo that”, puts everything back.
+
+**Your notes and tasks.** “Add milk and bread”, “check off the bread”, “save a note with what we discussed”, “what do I still have to do?”. It writes in the same notes and lists as the widgets, and it can put the widget on the desktop if you don’t have it.
+
+**Your calendar.** “What do I have on Friday?”, “schedule Laura on Tuesday at 10 and remind me half an hour before”, “move the dentist to 5”, “cancel this week’s gym”. If something overlaps, it tells you first. Subscribed calendars are read only.
+
+**The internet.** “How tall is the Eiffel Tower?”, “search for what’s new in the latest Windows”. The answer marks where each fact came from, and the sources are listed below for you to open. With ChatGPT, Claude or OpenAI, the service does the searching; with Ollama or another address, it asks Wikipedia. [What it sends and what it costs](CONNECTIONS.md#search-the-internet-and-check-the-computer).
+
+**Your computer.** “Why is it slow?”, “how much space do I have left?”, “what’s using the most memory?”. It reads memory, disks, battery, network and open programs. It only looks: it never closes a program or changes anything.
+
+- **Reading asks for permission the first time**, separately for your notes, your calendar, the computer and the internet, because what it reads goes to the service you chose. Turn it off in **Personalization → Connections**.
+- **Undo** stays next to each thing it changed.
+
+**Talk to it.** Press the microphone, on the page or in the island, or `Ctrl + Alt + H`. You see what it understands as you speak, and it is sent when you finish; **Esc** discards it. The first time, VEIL offers to download the recognizer, 34 MB, and from then on it works offline, in English, Spanish, Italian and Portuguese. [What it hears and what it doesn’t](CONNECTIONS.md#talk-to-the-assistant).
+
+**Let it answer out loud.** Off by default: turn on **Answer out loud when you talk to it**. You can choose the Windows voice and have it listen again when it finishes, to keep the conversation going hands-free. The speaker under each answer reads it whenever you want.
 
 ### Connections
 
@@ -164,7 +187,7 @@ Hover over an icon for a description. Calendar options let you choose the first 
 - **The computer**: system, battery, quick links, buttons, volume and recycle bin.
 - **Just for fun**: music, photos, scene, quote of the day, pet and ornaments.
 
-Many of them look like real objects: a record player, a wall clock, a sticky note, a kitchen timer. Their options let you choose the design, the material and the color, with a preview; **Flat** goes back to the plain card. **Move and arrange** lets you place them: move them with the mouse or the arrow keys and resize them from the corner. Right-click one for its options.
+Many of them look like real objects: a record player, a wall clock, a sticky note, a kitchen timer. Their options let you choose the design, the material and the color, with a preview; **Flat** goes back to the plain card. **Move and arrange** lets you place them: move them with the mouse or the arrow keys and resize them from the corner. While you drag one, a line shows when it sits exactly in the middle of the screen. Right-click one for its options.
 
 Widgets stay under your windows and remain visible with `Win + D`. Notes and tasks are text files in the `notas` folder: removing the widget doesn’t delete them.
 

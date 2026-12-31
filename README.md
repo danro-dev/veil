@@ -86,9 +86,9 @@ Twenty scenes come built in. Some follow the pointer or the music, and they all 
 | **Dock** | On any of the four edges, with live thumbnails, folders, Recycle Bin and notifications per app. It steps aside only when a window covers it. |
 | **Island** | Music, timer, events, notifications, weather, privacy lights and your automations. Notch or pill, three sizes, and you choose what it shows. |
 | **Calendar** | Month, week and list, repeating events, reminders, time zones, quick phrases, `.ics` import and export, and subscriptions. |
-| **Assistant** | Claude, OpenAI or a local model with your own key. It can set a timer, add an event or change your theme, and it asks before anything that leaves VEIL. |
+| **Assistant** | Your ChatGPT plan with no key, your own Claude or OpenAI key, or a local model. It writes your notes and tasks, checks and moves your calendar, sets timers, changes how VEIL looks, searches the internet with its sources and tells you what’s slowing your computer down: it asks before reading what’s yours, and almost everything can be undone. It opens beside your windows from its icon on the bar. You can talk to it, and it can answer out loud. |
 | **Connections** | n8n, webhooks, ntfy and a local inbox so any program can show a notice. |
-| **Bar** | 22 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
+| **Bar** | 23 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
 | **Search** | Apps, windows, files, actions, emoji, math and conversions. It understands typos and learns from what you open most. |
 | **Look** | Twenty-six themes, nine icon styles, six icon shapes, four profiles, glass, borders, shadows and every measure. Themes export to a file you can share. |
 | **Wallpapers** | An image per display, slideshow, changes by time of day, your videos and twenty animated scenes. You can [make your own](docs/SCENES.md) in HTML. |
@@ -147,18 +147,21 @@ The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in t
 
 ## Privacy
 
-**Nothing leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it never connects to the internet. Four things can, each with its own switch, all off by default:
+**Nothing leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it never connects to the internet. Six things can, only if you turn them on or ask for them:
 
 | If you turn on | What it sends | Where |
 |---|---|---|
 | Weather | The city name you search for, and its coordinates rounded to about 1 km | [Open-Meteo](https://open-meteo.com) |
 | A calendar subscription | Nothing; it downloads that calendar | The address you paste |
-| The AI assistant | What you write to it, and only what you attach | The service you choose, or your own computer |
+| The AI assistant | What you write or say to it, as text, and what you attach. Your notes, your calendar and how your computer is doing, only if you allow it | The service you choose, or your own computer |
+| The assistant’s web search | What is being searched, without the conversation | The service you choose, or [Wikipedia](https://www.wikipedia.org) if it can’t search |
+| Talking to the assistant | Nothing; it downloads the speech recognizer once | [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR) |
 | Automations | What each one says | The address you set |
 
 Your keys are kept in Windows Credential Manager, never in a file.
 
 - **Personalization → Privacy** shows everything VEIL can read, where each one is kept and a switch to turn it off.
+- **Your voice is understood on your computer.** No audio leaves it or is saved. The microphone opens with a button or a shortcut, and you can see it while it listens.
 - The clipboard and the notifications are off by default. Neither is saved to disk.
 - You can delete the history, notes and logs in one step, and keep your themes and settings.
 - Scenes run in a separate process, with no network or keyboard.

@@ -106,7 +106,7 @@ impl Editor {
         let kind = KINDS[kind].id;
         Spot {
             id: fresh_id(&self.list, kind, notes::taken),
-            ..offered(kind)
+            ..pages::shown(&self.list, offered(kind))
         }
     }
     /// Agrega uno en el primer hueco. Devuelve si había lugar.
@@ -403,6 +403,11 @@ impl Editor {
             if let Some(cell) = h.cell {
                 let area = self.area(cell, size);
                 let [x, y, w, tall] = area;
+                // Una guía de punta a punta cuando quedaría justo en el medio de la pantalla.
+                if self.grid().centered(cell, size) {
+                    let wide = (2. * self.scale).round().max(1.) as i32;
+                    b.rect(x + (w - wide) / 2, 0, wide, b.h, 0, t.accent)
+                }
                 b.rect(x, y, w, tall, r, crate::theme::alpha(t.accent, 0.22));
                 if h.sizing {
                     self.picture(&h.spot.id, area)
@@ -425,7 +430,7 @@ impl Ui {
     /// Pantallas con su identificador y su grilla, y cuál es la del dock.
     pub fn desk_screens(&self) -> (Vec<Display>, Vec<(String, Grid)>, usize) {
         let screens = displays();
-        let grid = |d: &Display| Grid::new(self.free(d), 0, d.scale);
+        let grid = |d: &Display| Grid::new(self.free(d), 0, d.scale, d.middle());
         let grids = screens.iter().map(|d| (monitor_key(d.id), grid(d)));
         let grids = grids.collect();
         let main = screens.iter().position(|d| d.id == self.screen.0);
@@ -433,34 +438,37 @@ impl Ui {
     }
     /// Pone uno en el primer hueco de la pantalla del dock, sin pasar por el modo edición.
     pub fn add_widget(&mut self, kind: &str) {
-        let (_, screens, main) = self.desk_screens();
-        let mut c = self.c.clone();
-        let mut spot = Spot {
-            id: fresh_id(&c.desk, kind, notes::taken),
-            screen: screens[main].0.clone(),
-            ..offered(kind)
-        };
-        let all = spread(&c.desk, &screens, main).into_iter();
-        let own = all.filter(|p| p.1 == main);
-        let used: Vec<Block> = own.map(|(i, _, at)| (at, c.desk[i].cells())).collect();
-        let free = screens[main].1.free([0, 0], spot.cells(), &used);
         let name = find(kind).map_or("Widget", |k| tr!(k.name));
-        self.panel.status = match free.filter(|_| c.desk.len() < MOST) {
-            Some(cell) => {
-                spot.cell = cell;
-                c.desk.push(spot);
-                c.show_desk = true;
-                self.replace(c);
-                say!(
-                    "{name}: ya está en el escritorio",
-                    "{name}: already on the desktop"
-                )
-            }
+        self.panel.status = match self.put_widget(kind) {
+            Some(_) => say!(
+                "{name}: ya está en el escritorio",
+                "{name}: already on the desktop"
+            ),
             None => tr!("No queda lugar en el escritorio. Quitá o achicá alguno").into(),
         };
         if self.opened() {
             self.panel()
         }
+    }
+    /// Lo mismo, sin decir nada: el identificador del nuevo, si había lugar.
+    pub fn put_widget(&mut self, kind: &str) -> Option<String> {
+        let (_, screens, main) = self.desk_screens();
+        let mut c = self.c.clone();
+        let mut spot = Spot {
+            id: fresh_id(&c.desk, kind, notes::taken),
+            screen: screens[main].0.clone(),
+            ..pages::shown(&c.desk, offered(kind))
+        };
+        let all = spread(&c.desk, &screens, main).into_iter();
+        let own = all.filter(|p| p.1 == main);
+        let used: Vec<Block> = own.map(|(i, _, at)| (at, c.desk[i].cells())).collect();
+        let free = screens[main].1.free([0, 0], spot.cells(), &used);
+        spot.cell = free.filter(|_| c.desk.len() < MOST)?;
+        let id = spot.id.clone();
+        c.desk.push(spot);
+        c.show_desk = true;
+        self.replace(c);
+        Some(id)
     }
     /// Abre el modo edición en una pantalla, con un widget elegido si se dice cuál.
     pub fn edit_desk(&mut self, monitor: isize, id: Option<&str>) {
@@ -514,6 +522,49 @@ impl Ui {
             seen: false,
         });
         self.draw_desk_edit()
+    }
+    /// Un reloj de dos celdas a punto de quedar en el medio, con su guía.
+    #[cfg(debug_assertions)]
+    pub fn preview_middle(&mut self) {
+        let own = std::mem::take(&mut self.c.desk);
+        self.desk.pretend();
+        let half = self.desk_screens().1[0].1.columns / 2;
+        let spot = |kind: &str, cell| Spot {
+            cell,
+            size: "small".into(),
+            ..super::sample(kind)
+        };
+        self.c.desk = vec![
+            spot("calendar", [0, 0]),
+            spot("weather", [half * 2 - 2, 0]),
+            spot("music", [half - 3, 3]),
+            spot("system", [half + 1, 3]),
+        ];
+        self.begin_desk_edit(self.screen.0, None);
+        if let Some(e) = &mut self.desk.edit {
+            e.held = Some(Held {
+                index: 4,
+                spot: Spot {
+                    size: "medium".into(),
+                    ..spot("clock", [half - 1, 0])
+                },
+                home: None,
+                grab: [0, 0],
+                start: POINT { x: 0, y: 0 },
+                moved: true,
+                sizing: true,
+                cell: Some([half - 1, 0]),
+            })
+        }
+        self.draw_desk_edit();
+        if let Some(e) = self.desk.edit.take() {
+            let sheet = Canvas::new(e.canvas.w, e.canvas.h);
+            let all = [0, 0, sheet.w, sheet.h];
+            sheet.photo(&crate::draw::sample_photo([640, 360]), [640, 360], all, 0);
+            sheet.place(&e.canvas, all);
+            sheet.save("widgets-centro.preview.png")
+        }
+        self.c.desk = own
     }
     /// Dibuja los que faltan o cambiaron de tamaño.
     fn desk_pictures(&mut self) {
@@ -767,7 +818,7 @@ mod tests {
                 spot("calendar", "medium", [2, 0]),
                 spot("notes", "large", [4, 0]),
             ],
-            screens: vec![("A".into(), Grid::new(work, 0, 1.))],
+            screens: vec![("A".into(), Grid::new(work, 0, 1., 683))],
             main: 0,
             own: 0,
             work,

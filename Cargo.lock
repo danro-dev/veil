@@ -235,6 +235,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyasr"
+version = "0.1.0"
+
+[[package]]
 name = "toml"
 version = "1.2.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -283,9 +287,11 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "veil"
 version = "1.2.0"
 dependencies = [
+ "flate2",
  "png",
  "serde",
  "serde_json",
+ "tinyasr",
  "toml",
  "webview2-com",
  "windows",
