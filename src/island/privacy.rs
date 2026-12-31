@@ -106,6 +106,17 @@ fn names(key: &Key) -> Vec<String> {
     }
     out
 }
+/// Los nombres anotados en un lugar del registro de Windows.
+pub fn keys(path: &str) -> Vec<String> {
+    let mut key = null_mut();
+    let root = HKEY_LOCAL_MACHINE;
+    let ok = unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, KEY_READ, &mut key) } == 0;
+    if ok {
+        names(&Key(key))
+    } else {
+        vec![]
+    }
+}
 fn number(key: &Key, app: &str, value: &str) -> Option<u64> {
     let (mut out, mut size) = (0u64, 8);
     let ok = unsafe {

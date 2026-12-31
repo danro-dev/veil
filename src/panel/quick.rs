@@ -85,6 +85,8 @@ impl Panel {
             Page::Folder => Some(self.folder_height()),
             Page::Timer => Some(self.timer_height()),
             Page::News => Some(self.news_height()),
+            // Lo pone quien lo ubica.
+            Page::Mind => self.own_tall,
             _ => None,
         }
     }

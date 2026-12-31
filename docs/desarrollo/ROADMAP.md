@@ -2,6 +2,14 @@
 
 Las nueve entregas del [plan de la 0.8 a la 1.0](plan/README.md) están hechas. Este documento conserva el recorrido.
 
+## 1.3 · Un asistente al costado
+
+El asistente se abre al lado de las ventanas, usa el plan de ChatGPT de cada uno, entiende la voz en el equipo y puede contestar hablando. Escribe notas y tareas, mueve el calendario, cambia el aspecto de VEIL, busca en internet con fuentes y mira cómo está el equipo. Leer lo de la persona y buscar son permisos aparte, apagados de fábrica. La isla puede ser negra, como la barra o de cristal, y la cuadrícula de widgets sale del centro de la pantalla.
+
+Probado acá: ChatGPT con una cuenta real; lo demás con servidores de mentira y audios grabados, en un escritorio de Windows aparte.
+
+Falta, porque hacen falta cuentas o el equipo de quien lo usa: la búsqueda en internet con un servicio real, una clave de Claude u OpenAI, hablarle con un micrófono de verdad y escuchar la voz que contesta.
+
 ## 1.2 · Un escritorio que te conoce
 
 La isla, el calendario con eventos de verdad, el clima, el asistente con la IA de cada uno y las conexiones con n8n y otros programas. Material de vidrio nuevo, diecisiete temas más, nueve estilos de iconos, doce widgets nuevos con forma de objeto, doce escenas nuevas y videos de fondo que reproduce Windows. Personalización y menús rehechos.

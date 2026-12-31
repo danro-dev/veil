@@ -926,7 +926,7 @@ impl Ui {
         let head = self.menu_head(kind, app.as_ref());
         let rows = menus::crown(menus::finish(kind, rows, &self.c), head.clone(), &self.c);
         if !from.over {
-            self.dismiss(false)
+            self.give_way(false)
         }
         self.peek.hide();
         self.hide_hint();

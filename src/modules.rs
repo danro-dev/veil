@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Module {
     Start,
+    /// El asistente, al lado del logo.
+    Mind,
     Search,
     System,
     Title,
@@ -31,8 +33,9 @@ pub enum Module {
 }
 use Module::*;
 /// Identificador del archivo, nombre visible, símbolo y zona de fábrica.
-const TABLE: [(Module, &str, &str, &str, usize); 22] = [
+const TABLE: [(Module, &str, &str, &str, usize); 23] = [
     (Start, "inicio", "Inicio", "\u{e80f}", 0),
+    (Mind, "asistente", "Asistente", crate::mind::GLYPH, 0),
     (Search, "buscar", "Buscar", "\u{e721}", 0),
     (System, "sistema", "Sistema", "\u{e7f4}", 0),
     (Title, "titulo", "Título", "\u{e8d2}", 0),
@@ -102,6 +105,7 @@ impl Module {
             Windows => (30, Some(40)),
             System => (31, Some(32)),
             Search => (31, Some(33)),
+            Mind => (31, Some(33)),
             Tray => (31, Some(34)),
             Sound => (31, Some(35)),
             Network => (31, Some(36)),
@@ -177,6 +181,26 @@ pub fn uses(c: &Config, m: Module) -> bool {
             .chain(own)
             .flatten()
             .any(|id| id == m.id())
+}
+/// Suma el asistente al lado del logo a las barras que se armaron antes de que existiera. Quien
+/// sacó el logo eligió qué quiere ver: a esa barra no se le agrega nada.
+pub fn welcome_mind(c: &mut Config) {
+    let general = [&mut c.bar_left, &mut c.bar_center, &mut c.bar_right];
+    let own = c
+        .screens
+        .iter_mut()
+        .map(|s| [&mut s.left, &mut s.center, &mut s.right]);
+    for bar in std::iter::once(general).chain(own) {
+        if bar.iter().any(|l| l.iter().any(|id| id == Mind.id())) {
+            continue;
+        }
+        for list in bar {
+            if let Some(i) = list.iter().position(|id| id == Start.id()) {
+                list.insert(i + 1, Mind.id().into());
+                break;
+            }
+        }
+    }
 }
 /// Guarda en el monitor si tiene listas propias; si no, en las generales.
 pub fn store(c: &mut Config, screen: &str, [left, center, right]: Lists) {
@@ -493,7 +517,10 @@ fn identifiers() {
         assert!(!m.name().is_empty() && m.icon().chars().count() == 1);
     }
     let lists = [left(), center(), right()];
-    assert_eq!(lists[0], ["inicio", "buscar", "sistema", "titulo"]);
+    assert_eq!(
+        lists[0],
+        ["inicio", "asistente", "buscar", "sistema", "titulo"]
+    );
     assert_eq!(lists[1], ["musica", "ventanas", "reloj"]);
     assert_eq!(
         lists[2],
@@ -510,6 +537,38 @@ fn identifiers() {
         vec![],
     ];
     assert_eq!(resolve(&twice), [(0, Clock), (1, Rule), (1, Rule)]);
+}
+#[test]
+fn the_assistant_joins_older_bars() {
+    let words = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let mut c = Config::factory();
+    let mine = Screen {
+        id: "a".into(),
+        left: words(&["titulo"]),
+        center: words(&["reloj", "inicio"]),
+        right: vec![],
+    };
+    let bare = Screen {
+        id: "b".into(),
+        left: words(&["titulo"]),
+        center: vec![],
+        right: words(&["ajustes"]),
+    };
+    c.screens = vec![mine, bare.clone()];
+    c.bar_left = words(&["inicio", "buscar"]);
+    welcome_mind(&mut c);
+    assert_eq!(c.bar_left, ["inicio", "asistente", "buscar"]);
+    assert_eq!(c.screens[0].center, ["reloj", "inicio", "asistente"]);
+    assert_eq!(c.screens[1], bare);
+    // Otra vez no suma otro, tampoco si la persona lo llevó a otro lado.
+    let once = c.clone();
+    welcome_mind(&mut c);
+    assert_eq!(c, once);
+    c.bar_left = words(&["inicio"]);
+    c.bar_right = words(&["asistente"]);
+    let moved = c.clone();
+    welcome_mind(&mut c);
+    assert_eq!(c, moved);
 }
 #[test]
 fn sharing_the_width() {

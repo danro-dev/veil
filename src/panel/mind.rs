@@ -6,10 +6,11 @@ use crate::{
         Key, Reply, Touch,
     },
     mind::{
+        hands::{Wish, MACHINE, WEB},
         mark::{self, Block, Doc, Face, Laid, Span},
-        tools::Want,
         Deed, Do, Piece, Turn, GLYPH,
     },
+    voice::{Do as Voice, Phase, Show, HUSH, MIC, SPEAKER},
 };
 use std::{collections::HashMap, ops::Range, time::Instant};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
@@ -51,7 +52,9 @@ impl Widths {
 pub struct Talk {
     pub busy: bool,
     pub thinking: bool,
-    pub cards: Vec<(u64, Want, (String, String))>,
+    /// En qué anda. Vacío: pensando.
+    pub doing: &'static str,
+    pub cards: Vec<Wish>,
     pub who: &'static str,
     /// El equipo al que se le pregunta.
     pub place: String,
@@ -59,11 +62,22 @@ pub struct Talk {
     /// Lo que se escribe sale de este equipo.
     pub away: bool,
     pub tools: bool,
+    /// Se pregunta con el plan de ChatGPT.
+    pub plan: bool,
+    /// Lo que falta se arregla entrando con esa cuenta, y ya se está en eso.
+    pub enter: bool,
+    pub entering: bool,
     /// Qué falta para poder preguntar.
     pub lacks: Option<String>,
     pub field: Text,
     pub piece: Option<Piece>,
     pub status: String,
+    /// Lo que se está diciendo en voz alta.
+    pub voice: Show,
+    /// Se está usando otra ventana: el campo no espera letras.
+    pub idle: bool,
+    /// A un costado se puede dejar abierto, y si lo está.
+    pub pin: Option<bool>,
     turns: Vec<Shown>,
     widths: Widths,
     /// Letra y escala con que se midió.
@@ -293,6 +307,16 @@ impl Painter<'_> {
             set,
             false,
         );
+        if let Some(on) = k.pin {
+            let (glyph, name) = if on {
+                ("\u{e840}", tr!("Que se cierre solo"))
+            } else {
+                ("\u{e718}", tr!("Dejarlo abierto"))
+            };
+            x -= 36;
+            let act = Action::Toggle(Toggle::MindPin);
+            self.icon([x, 9, 32, 32], glyph, name, act, on)
+        }
         if !k.turns.is_empty() {
             for (glyph, name, what) in [
                 ("\u{e70b}", tr!("Pasar a una nota"), Do::Note),
@@ -338,15 +362,38 @@ impl Painter<'_> {
     }
     /// Apagado, o le falta algo para andar.
     fn absent(&mut self, why: &str, k: &mut Talk) {
-        let (b, t, w) = (self.b, self.t, self.p.size().0);
-        b.rect(w / 2 - 32, 150, 64, 64, 20.max(t.inner), t.tile);
-        b.glyph(GLYPH, [w / 2 - 32, 150, 64, 64], 28, t.accent);
-        let title = tr!("Un asistente con tu propia clave");
-        b.text(title, [LEFT, 234, w - 2 * LEFT, 30], 20, t.fg, true, true);
-        let y = self.centered(k, why, 272, 330, t.muted);
-        let area = [w / 2 - 110, y + 22, 220, 40];
-        let act = Action::Settings(section::LINKS);
-        self.strong(area, tr!("Elegir un servicio"), act)
+        let (b, t, (w, h)) = (self.b, self.t, self.p.size());
+        // En un panel alto queda algo arriba del medio; en uno corto se pega para entrar.
+        let far = h - 620;
+        let top = 150 + if far < 0 { far } else { far * 2 / 5 };
+        b.rect(w / 2 - 32, top, 64, 64, 20.max(t.inner), t.tile);
+        b.glyph(GLYPH, [w / 2 - 32, top, 64, 64], 28, t.accent);
+        let title = if k.entering {
+            tr!("Terminá de entrar en el navegador")
+        } else {
+            tr!("Un asistente a tu manera")
+        };
+        let area = [LEFT, top + 84, w - 2 * LEFT, 30];
+        b.text(title, area, 20, t.fg, true, true);
+        let why = if k.entering {
+            tr!("Entrá con tu cuenta en la página de OpenAI que se abrió en el navegador. VEIL no ve tu contraseña.")
+        } else {
+            why
+        };
+        let y = self.centered(k, why, top + 122, 330, t.muted);
+        let area = [w / 2 - 120, y + 22, 240, 40];
+        let set = Action::Settings(section::LINKS);
+        if k.entering {
+            return self.button(area, tr!("Cancelar"), Action::Mind(Do::Quit), false);
+        }
+        if !k.enter {
+            return self.strong(area, tr!("Elegir un servicio"), set);
+        }
+        self.strong(area, tr!("Continuar con ChatGPT"), Action::Mind(Do::Enter));
+        let other = [area[0], area[1] + 48, area[2], 40];
+        self.button(other, tr!("Usar otro servicio"), set, false);
+        let y = self.centered(k, tr!("Con ChatGPT usás el plan que ya tenés, sin una clave. También sirve una clave de Claude o de OpenAI, o un modelo en este equipo."), other[1] + 58, 330, t.muted);
+        debug_assert!(y < h)
     }
     /// El botón principal de una página: relleno con el acento.
     fn strong(&mut self, area: Area, name: &str, act: Action) {
@@ -364,9 +411,27 @@ impl Painter<'_> {
             ("\u{e943}", tr!("Explicame qué es una expresión regular")),
         ];
         if k.tools {
-            list.insert(0, ("\u{e916}", tr!("Poné un temporizador de 25 minutos")))
+            // Son pedidos enteros: un clic los manda. Lo del aspecto se deshace con otro.
+            list.splice(
+                0..0,
+                [
+                    ("\u{e916}", tr!("Poné un temporizador de 25 minutos")),
+                    (
+                        "\u{e790}",
+                        tr!("Poné iconos de cristal y un dock más grande"),
+                    ),
+                    ("\u{e787}", tr!("¿Qué tengo mañana en el calendario?")),
+                    ("\u{e9d5}", tr!("Leé mis tareas y decime por dónde empiezo")),
+                    (MACHINE, tr!("¿Qué está usando más memoria en mi equipo?")),
+                    (WEB, tr!("Buscá en internet qué trae Windows 11 de nuevo")),
+                ],
+            );
+            // Lo que solo ella puede hacer, antes que lo que hace cualquiera.
+            list.truncate(7)
         }
-        let note = if k.away {
+        let note = if k.plan {
+            tr!("Lo que escribas va a OpenAI y gasta del uso de tu plan. La conversación queda en la memoria de VEIL y se va al cerrarlo.").into()
+        } else if k.away {
             say!(
                 "Lo que escribas va a {} con tu clave. La conversación queda en la memoria de VEIL y se va al cerrarlo.",
                 "What you write goes to {} with your key. The conversation stays in VEIL’s memory and is gone when you close it.",
@@ -376,7 +441,14 @@ impl Painter<'_> {
             tr!("El modelo corre en este equipo: lo que escribas no sale de acá. La conversación se va al cerrar VEIL.").into()
         };
         let small = room < 330;
-        let mut y = TOP + if small { 6 } else { 34 };
+        // Con lugar de sobra, algo arriba del medio.
+        let used = 156 + 48 * list.len() as i32;
+        let mut y = TOP
+            + if small {
+                6
+            } else {
+                ((room - used) * 2 / 5).max(34)
+            };
         if !small {
             b.glyph(GLYPH, [LEFT, y, w - 2 * LEFT, 40], 30, t.accent);
             y += 48
@@ -466,12 +538,30 @@ impl Painter<'_> {
             self.rows(ask, [left + 14, y + 8 + more], across, &mut measure, false)
         }
         y += tall + 14;
-        for d in &turn.did {
-            if !dry && self.seen(y, 24) {
-                b.glyph("\u{e73e}", [LEFT, y, 18, 24], 12, t.accent);
-                b.text(d, [LEFT + 24, y, wide - 24, 24], 13, t.muted, false, false)
+        let undo = tr!("Deshacer");
+        for (n, d) in turn.did.iter().enumerate() {
+            // Mientras contesta no: el modelo está contando con lo que hizo.
+            let back = !k.busy && turn.undo.iter().any(|u| u.0 == n);
+            let tall = if back { 30 } else { 24 };
+            if !dry && self.seen(y, tall) {
+                let own = if back {
+                    measure(undo, Face::Plain, 13).ceil() as i32 + 24
+                } else {
+                    0
+                };
+                b.glyph("\u{e73e}", [LEFT, y, 18, tall], 12, t.accent);
+                let area = [LEFT + 24, y, wide - 32 - own, tall];
+                b.text(d, area, 13, t.muted, false, false);
+                if back {
+                    let area = [w - LEFT - own, y + 1, own, 28];
+                    let act = Action::Mind(Do::Undo(i, n));
+                    self.named(area, undo, &format!("{undo}: {d}"), act, false)
+                }
             }
-            y += 26
+            y += tall + 2
+        }
+        if !turn.did.is_empty() {
+            y += 8
         }
         let going = k.busy && last;
         let n = i + 1;
@@ -495,7 +585,8 @@ impl Painter<'_> {
             // Los enlaces van aparte, con el sitio al que llevan de verdad.
             let (mut x, links) = (LEFT, laid.links.clone());
             for (j, url) in links.iter().enumerate() {
-                let Some(site) = mark::site(url) else {
+                let own = turn.sources.iter().any(|s| s.url == *url);
+                let Some(site) = mark::site(url).filter(|_| !own) else {
                     continue;
                 };
                 let own = (b.measure(&site, 13, false) + 44).min(wide);
@@ -517,12 +608,55 @@ impl Painter<'_> {
                 }
             }
         }
+        // De dónde salió, con el número que lleva en el texto y el sitio al que va de verdad.
+        if !turn.answer.is_empty() && !turn.sources.is_empty() {
+            if !dry && self.seen(y, 22) {
+                let area = [LEFT, y, wide, 22];
+                b.text(
+                    crate::lang::pick("Fuentes", "Sources"),
+                    area,
+                    12,
+                    t.muted,
+                    true,
+                    false,
+                )
+            }
+            y += 24;
+            for (j, s) in turn.sources.iter().enumerate() {
+                if !dry && self.seen(y, 32) {
+                    let (n, site) = ((j + 1).to_string(), s.site());
+                    b.rect(LEFT, y, wide, 32, t.inner, self.surface);
+                    b.text(&n, [LEFT + 6, y, 24, 32], 12, t.accent, true, true);
+                    let own = (b.measure(&site, 12, false) + 4).min(wide / 2);
+                    let right = LEFT + wide - 12 - own;
+                    // Una página sin título ya se llama como su sitio.
+                    if s.title != site {
+                        let area = [LEFT + 36, y, right - LEFT - 46, 32];
+                        b.text(&s.title, area, 13, t.fg, false, false)
+                    }
+                    b.text(&site, [right, y, own, 32], 12, t.muted, false, false);
+                    let title = &s.title;
+                    let name = say!(
+                        "Abrir la fuente {n}: {title}, {site}",
+                        "Open source {n}: {title}, {site}"
+                    );
+                    let area = [LEFT, y, wide, 32];
+                    self.target(area, &name, Action::Mind(Do::Link(s.url.clone())))
+                }
+                y += 36
+            }
+            y += 4
+        }
         if going {
             let calls = !k.cards.is_empty();
             if k.thinking && !calls {
                 if !dry && self.seen(y, 28) {
                     b.glyph(GLYPH, [LEFT, y, 20, 28], 14, t.accent);
-                    let text = tr!("Pensando…");
+                    let text = if k.doing.is_empty() {
+                        tr!("Pensando…")
+                    } else {
+                        k.doing
+                    };
                     b.text(
                         text,
                         [LEFT + 28, y, wide - 28, 28],
@@ -540,7 +674,7 @@ impl Painter<'_> {
             let laid = s
                 .error
                 .get_or_insert_with(|| mark::lay(&plain(why), wide - 58, &mut measure));
-            let buttons = last || turn.fix;
+            let buttons = last || turn.fix || turn.spent;
             let tall = laid.tall + 24 + if buttons { 42 } else { 0 };
             if !dry {
                 b.rect(LEFT, y, wide, tall, t.inner, self.surface);
@@ -549,6 +683,9 @@ impl Painter<'_> {
                 let mut x = LEFT + 40;
                 let line = y + laid.tall + 20;
                 let mut acts = vec![];
+                if turn.spent {
+                    acts.push((tr!("Ver uso"), Action::Mind(Do::Usage), 100))
+                }
                 if last {
                     acts.push((tr!("Reintentar"), Action::Mind(Do::Again), 110))
                 }
@@ -568,10 +705,13 @@ impl Painter<'_> {
                 let copy = say!("Copiar la respuesta {n}", "Copy answer {n}");
                 let act = Action::Mind(Do::Copy(i));
                 self.icon([LEFT - 6, y, 32, 32], "\u{e8c8}", &copy, act, false);
+                let read = Action::Mind(Do::Voice(Voice::Read(i)));
+                let name = say!("Escuchar la respuesta {n}", "Listen to answer {n}");
+                self.icon([LEFT + 30, y, 32, 32], SPEAKER, &name, read, false);
                 if last && turn.error.is_none() {
                     let again = Action::Mind(Do::Again);
                     let name = tr!("Volver a preguntar");
-                    self.icon([LEFT + 30, y, 32, 32], "\u{e72c}", name, again, false)
+                    self.icon([LEFT + 66, y, 32, 32], "\u{e72c}", name, again, false)
                 }
             }
             y += 34
@@ -593,8 +733,9 @@ impl Painter<'_> {
     /// Un pedido que espera un sí.
     fn wish(&mut self, k: &Talk, i: usize, y: i32, dry: bool) -> i32 {
         let (b, t, w) = (self.b, self.t, self.p.size().0);
-        let (id, want, (title, detail)) = &k.cards[i];
-        let lines: Vec<_> = detail.lines().filter(|l| !l.is_empty()).collect();
+        let wish = &k.cards[i];
+        let (id, yes) = (wish.id, wish.yes);
+        let lines: Vec<_> = wish.text.lines().filter(|l| !l.is_empty()).collect();
         let tall = 40 + lines.len() as i32 * 20 + 52;
         if dry {
             return y + tall;
@@ -602,13 +743,9 @@ impl Painter<'_> {
         let wide = w - 2 * LEFT;
         b.rect(LEFT, y, wide, tall, t.inner.max(12), self.surface);
         b.stroke([LEFT, y, wide, tall], t.inner.max(12), 1., t.accent);
-        let glyph = match want {
-            Want::Event(_) => "\u{e787}",
-            _ => crate::hooks::GLYPH,
-        };
-        b.glyph(glyph, [LEFT + 8, y + 8, 32, 32], 17, t.accent);
+        b.glyph(wish.glyph, [LEFT + 8, y + 8, 32, 32], 17, t.accent);
         b.text(
-            title,
+            &wish.title,
             [LEFT + 48, y + 8, wide - 60, 32],
             14,
             t.fg,
@@ -620,22 +757,18 @@ impl Painter<'_> {
             let area = [LEFT + 48, y + 38 + n as i32 * 20, wide - 60, 20];
             b.text(l, area, 13, col, false, false)
         }
-        let yes = match want {
-            Want::Event(_) => tr!("Agregar"),
-            _ => tr!("Correr"),
-        };
         let line = y + tall - 46;
         let what = lines.first().copied().unwrap_or_default();
         let area = [LEFT + 48, line, 120, 34];
         b.rect(area[0], line, 120, 34, t.inner, t.accent);
         b.text(yes, area, 13, t.bg | 0xff00_0000, true, true);
-        self.target(area, &format!("{yes}: {what}"), Action::Mind(Do::Yes(*id)));
+        self.target(area, &format!("{yes}: {what}"), Action::Mind(Do::Yes(id)));
         let area = [LEFT + 176, line, 80, 34];
         self.named(
             area,
             "No",
             &format!("No: {what}"),
-            Action::Mind(Do::No(*id)),
+            Action::Mind(Do::No(id)),
             false,
         );
         y + tall
@@ -646,7 +779,9 @@ impl Painter<'_> {
         let wide = (w - 2 * LEFT - 26) as f32;
         let widths = &mut k.widths;
         k.lines = k.field.wrap(wide, |s| widths.of(b, s, Face::Plain, 14));
-        let shown = k.lines.len().clamp(1, MOST);
+        // Hablando se ven tres renglones de lo que se va entendiendo.
+        let least = if k.voice.big() { 3 } else { 1 };
+        let shown = k.lines.len().clamp(least, MOST);
         let at = line_of(&k.lines, k.field.caret());
         k.first = k.first.min(at).max((at + 1).saturating_sub(shown));
         k.first = k.first.min(k.lines.len() - shown.min(k.lines.len()));
@@ -661,7 +796,10 @@ impl Painter<'_> {
         if let Some(p) = &k.piece {
             self.piece(k, p, top)
         }
-        let on = self.p.keyboard.is_none();
+        if k.voice.big() {
+            return self.voiced(k);
+        }
+        let on = self.p.keyboard.is_none() && !k.idle;
         b.rect(x, y, wide, tall + 42, t.inner.max(14), self.surface);
         if on && !t.contrast {
             b.stroke([x, y, wide, tall + 42], t.inner.max(14), 1., t.soft(0.22))
@@ -729,8 +867,37 @@ impl Painter<'_> {
             let area = [x + 6 + i as i32 * 36, line, 32, 32];
             self.icon(area, glyph, name, Action::Mind(what), false)
         }
-        let status = if !k.status.is_empty() {
+        let (glyph, name, what) = if k.voice.phase == Phase::Saying {
+            (HUSH, tr!("Callar"), Voice::Hush)
+        } else if k.voice.getting.is_some() {
+            ("\u{e711}", tr!("Cancelar la bajada"), Voice::Quit)
+        } else {
+            (MIC, tr!("Hablarle"), Voice::Talk)
+        };
+        let talk = Action::Mind(Do::Voice(what));
+        self.icon([x + 78, line, 32, 32], glyph, name, talk, false);
+        // Con qué se paga está siempre a la vista, y cuánto queda, a un clic.
+        let mut end = x + wide - 46;
+        if k.plan {
+            let name = tr!("Ver uso");
+            let own = b.measure(name, 13, false) + 24;
+            end -= own + 6;
+            let area = [end, line + 2, own, 28];
+            self.button(area, name, Action::Mind(Do::Usage), false)
+        }
+        let part = k.voice.getting.map(|v| (v * 100.) as i32);
+        let part = part.map(|n| {
+            say!(
+                "Bajando el reconocedor · {n} %",
+                "Downloading the recognizer · {n}%"
+            )
+        });
+        let status = if let Some(part) = &part {
+            part
+        } else if !k.status.is_empty() {
             k.status.as_str()
+        } else if k.plan {
+            tr!("Usando tu plan de ChatGPT")
         } else if s.is_empty() {
             ""
         } else {
@@ -738,7 +905,7 @@ impl Painter<'_> {
         };
         b.text(
             status,
-            [x + 84, line, wide - 84 - 46, 32],
+            [x + 120, line, end - x - 120 - 6, 32],
             12,
             t.muted,
             false,
@@ -758,6 +925,90 @@ impl Painter<'_> {
         self.glow(send, 16);
         self.tip(send, name, Action::Mind(what.clone()));
         self.push(send, name, Action::Mind(what))
+    }
+    /// Donde se escribe, mientras se habla: lo que se va entendiendo, o lo que falta para poder.
+    fn voiced(&mut self, k: &Talk) {
+        let (b, t) = (self.b, self.t);
+        let [x, y, wide, tall] = k.area;
+        let v = &k.voice;
+        b.rect(x, y, wide, tall + 42, t.inner.max(14), self.surface);
+        let on = v.hearing();
+        let edge = if on || t.contrast {
+            t.accent
+        } else {
+            t.soft(0.22)
+        };
+        b.stroke(
+            [x, y, wide, tall + 42],
+            t.inner.max(14),
+            if on { 2. } else { 1. },
+            edge,
+        );
+        let (cx, cy) = (x + 32, y + 32);
+        if on {
+            // El anillo crece con la voz: así se ve que oye.
+            let r = 16 + (v.level * 12.) as i32;
+            b.rect(cx - r, cy - r, r * 2, r * 2, r, alpha(t.accent, 0.25))
+        }
+        let (back, ink) = if on {
+            (t.accent, t.bg | 0xff00_0000)
+        } else {
+            (t.soft(0.1), t.fg)
+        };
+        b.rect(cx - 16, cy - 16, 32, 32, 16, back);
+        b.glyph(MIC, [cx - 16, cy - 16, 32, 32], 15, ink);
+        let act = |what| Action::Mind(Do::Voice(what));
+        let area = [x + 64, y + 12, wide - 78, tall - 14];
+        let line = y + tall + 2;
+        if on {
+            let text = v.last(110);
+            let (text, col) = match text.is_empty() {
+                false => (text, t.fg),
+                true if v.phase == Phase::Waking => (tr!("Hablá: ya te oigo…").into(), t.muted),
+                true => (tr!("Te escucho…").into(), t.muted),
+            };
+            b.paragraph(&text, area, 3, 14, col);
+            b.text(
+                tr!("Tu voz no sale de acá"),
+                [x + 16, line, wide - 220, 32],
+                12,
+                t.muted,
+                false,
+                false,
+            );
+            let send = [x + wide - 100, line + 1, 92, 32];
+            let stop = [send[0] - 100, line + 1, 92, 32];
+            self.button(stop, tr!("Cancelar"), act(Voice::Hush), false);
+            return self.strong(send, tr!("Mandar"), act(Voice::Talk));
+        }
+        let (text, main, other) = match &v.fault {
+            Some(why) => {
+                let main = match v.fix {
+                    Some(what) => (tr!("Abrir en Windows"), what),
+                    None => (tr!("Probar de nuevo"), Voice::Talk),
+                };
+                (why.clone(), main, tr!("Entendido"))
+            }
+            None => {
+                let n = crate::voice::pack::BYTES / 1_000_000;
+                let text = say!(
+                    "Para hablarle hay que bajar una sola vez el reconocedor de voz, {n} MB. Después entiende sin internet: tu voz no sale de este equipo.",
+                    "To talk to it, the speech recognizer has to be downloaded once, {n} MB. After that it understands offline: your voice never leaves this computer."
+                );
+                (text, (tr!("Descargar"), Voice::Get), tr!("Ahora no"))
+            }
+        };
+        b.paragraph(&text, area, 3, 13, t.fg);
+        let own = |s: &str| (b.measure(s, 14, true) + 28).max(92);
+        let (first, second) = (own(main.0), own(other));
+        let area = [x + wide - first - 8, line + 1, first, 32];
+        self.button(
+            [area[0] - second - 8, line + 1, second, 32],
+            other,
+            act(Voice::Hush),
+            false,
+        );
+        self.strong(area, main.0, act(main.1))
     }
     /// El texto que se trajo: qué es, cómo empieza, a dónde va y qué se puede hacer con él.
     fn piece(&mut self, k: &Talk, p: &Piece, top: i32) {
@@ -935,10 +1186,169 @@ impl Panel {
                     tr!("El asistente está apagado. Elegí un servicio y encendelo para empezar")
                         .into(),
                 );
+                k.enter = true;
                 chat.clear()
+            }
+            // Con el plan de ChatGPT: entrando, listo para preguntar y con el plan gastado.
+            7..=9 => {
+                use crate::mind::client::{Fault, Who};
+                k.who = Who::Plan.name();
+                k.model = "gpt-6.2-sol".into();
+                k.plan = true;
+                (k.enter, k.entering) = (case == 7, case == 7);
+                if case == 7 {
+                    k.lacks = Some(Fault::Login.text(Who::Plan))
+                }
+                if case == 9 {
+                    chat[1].answer.clear();
+                    chat[1].error = Some(Fault::Spent.text(Who::Plan));
+                    chat[1].spent = true
+                } else {
+                    chat.clear()
+                }
+            }
+            // Lo que hizo con las notas y el calendario, y el permiso para leer.
+            10 | 11 => {
+                use crate::mind::hands::{Undo, NOTE};
+                let es = crate::lang::spanish();
+                let pick = |a: &str, b: &str| if es { a } else { b }.to_owned();
+                chat.truncate(1);
+                chat[0].ask = pick(
+                    "Anotá leche, pan y café, y pasá el dentista a las cinco",
+                    "Add milk, bread and coffee, and move the dentist to five",
+                );
+                chat[0].did = vec![
+                    pick("Tareas: Leche, Pan, Café", "Tasks: Milk, Bread, Coffee"),
+                    pick("Miré tu calendario", "Looked at your calendar"),
+                    pick("Evento cambiado: Dentista", "Event changed: Dentist"),
+                ];
+                chat[0].undo = vec![(0, Undo::Agenda(0)), (2, Undo::Agenda(0))];
+                chat[0].answer = pick(
+                    "Listo: las tres cosas están en tu lista y el dentista quedó el viernes a las 17:00.",
+                    "Done: all three are on your list, and the dentist is now on Friday at 17:00.",
+                );
+                if case == 11 {
+                    (k.busy, k.thinking) = (true, true);
+                    chat[0].did.clear();
+                    chat[0].undo.clear();
+                    chat[0].answer.clear();
+                    chat[0].ask = pick("¿Qué me falta comprar?", "What do I still have to buy?");
+                    k.cards = vec![Wish {
+                        id: 1,
+                        glyph: NOTE,
+                        title: tr!("¿Dejar que lea tus notas y tareas?").into(),
+                        text: say!(
+                            "Lo que lea para contestarte se manda a {}.\nSe apaga en Personalización → Conexiones",
+                            "What it reads to answer you is sent to {}.\nTurn it off in Personalization → Connections",
+                            k.place
+                        ),
+                        yes: tr!("Permitir"),
+                    }]
+                }
+            }
+            // Una respuesta con lo que encontró en internet, buscándolo, y los dos permisos.
+            17..=20 => {
+                use crate::mind::web::Source;
+                let es = crate::lang::spanish();
+                let pick = |a: &str, b: &str| if es { a } else { b }.to_owned();
+                chat.truncate(1);
+                chat[0].undo.clear();
+                chat[0].ask = pick(
+                    "¿Cuánto mide la torre Eiffel y cuándo la pintaron por última vez?",
+                    "How tall is the Eiffel Tower, and when was it last painted?",
+                );
+                chat[0].did = vec![pick(
+                    "Busqué en internet: altura de la torre Eiffel y último repintado",
+                    "Searched the web: height of the Eiffel Tower and last repainting",
+                )];
+                chat[0].answer = pick(
+                    "Mide **330 metros** con las antenas [1]. La pintan cada siete años, más o menos: la campaña número 20 empezó en 2019 [1] y el color es un marrón amarillento parecido al original [2].",
+                    "It is **330 meters** tall with its antennas [1]. It gets painted about every seven years: the 20th campaign began in 2019 [1], and the color is a yellow-brown close to the original [2].",
+                );
+                let page = |title: &str, url: &str| Source {
+                    title: title.into(),
+                    url: url.into(),
+                };
+                chat[0].sources = vec![
+                    page(
+                        &pick(
+                            "La torre Eiffel: cifras, historia y todo lo que hay que saber antes de subir",
+                            "The Eiffel Tower: key figures, history and all you need to know before going up",
+                        ),
+                        "https://www.toureiffel.paris/en/the-monument/key-figures",
+                    ),
+                    page(
+                        &pick("Torre Eiffel", "Eiffel Tower"),
+                        &pick(
+                            "https://es.wikipedia.org/wiki/Torre_Eiffel",
+                            "https://en.wikipedia.org/wiki/Eiffel_Tower",
+                        ),
+                    ),
+                ];
+                if case > 17 {
+                    (k.busy, k.thinking) = (true, true);
+                    chat[0].did.clear();
+                    chat[0].sources.clear();
+                    chat[0].answer.clear()
+                }
+                if case == 18 {
+                    k.doing = tr!("Buscando en internet…")
+                }
+                if case == 19 {
+                    k.cards = vec![Wish {
+                        id: 1,
+                        glyph: WEB,
+                        title: tr!("¿Dejar que busque en internet?").into(),
+                        text: tr!("Busca el servicio y la respuesta trae las fuentes.\nCada búsqueda se cobra aparte en tu cuenta.\nSe apaga en Personalización → Conexiones").into(),
+                        yes: tr!("Permitir"),
+                    }]
+                }
+                if case == 20 {
+                    chat[0].ask = pick(
+                        "¿Por qué está lenta la computadora?",
+                        "Why is my computer slow?",
+                    );
+                    let what = tr!("Memoria, discos, batería, red y programas abiertos");
+                    let where_to = say!(
+                        "Lo que lea para contestarte se manda a {}.\nSe apaga en Personalización → Conexiones",
+                        "What it reads to answer you is sent to {}.\nTurn it off in Personalization → Connections",
+                        k.place
+                    );
+                    k.cards = vec![Wish {
+                        id: 1,
+                        glyph: MACHINE,
+                        title: tr!("¿Dejar que mire cómo está este equipo?").into(),
+                        text: format!("{what}\n{where_to}"),
+                        yes: tr!("Permitir"),
+                    }]
+                }
             }
             1 => chat.clear(),
             2 => {}
+            // Hablarle: falta el reconocedor, escuchando, una falla, bajándolo y contestando.
+            12..=16 => {
+                let es = crate::lang::spanish();
+                chat.truncate(1);
+                let v = &mut k.voice;
+                match case {
+                    12 => v.offer = true,
+                    13 => {
+                        (v.phase, v.level) = (Phase::Hearing, 0.7);
+                        v.text = if es {
+                            "Agendame una reunión con Laura el viernes a las diez y avisame media hora antes"
+                        } else {
+                            "Set up a meeting with Laura on Friday at ten and remind me half an hour before"
+                        }
+                        .into()
+                    }
+                    14 => {
+                        let why = tr!("Windows no deja que los programas usen el micrófono");
+                        (v.fault, v.fix) = (Some(why.into()), Some(Voice::Mic))
+                    }
+                    15 => v.getting = Some(0.45),
+                    _ => v.phase = Phase::Saying,
+                }
+            }
             3 => {
                 k.busy = true;
                 chat.remove(0);
@@ -958,11 +1368,18 @@ impl Panel {
                     start: Some(21 * 60),
                     minutes: 90,
                     place: String::new(),
+                    repeat: None,
+                    remind: None,
                 };
-                let want = Want::Event(e);
-                let text = crate::mind::describe(&want, &[]);
+                let (title, text) = crate::mind::describe(&crate::mind::tools::Want::Event(e), &[]);
                 (k.busy, k.thinking) = (true, true);
-                k.cards = vec![(1, want, text)];
+                k.cards = vec![Wish {
+                    id: 1,
+                    glyph: "\u{e787}",
+                    title,
+                    text,
+                    yes: tr!("Agregar"),
+                }];
                 chat.truncate(1);
                 chat[0].ask = if crate::lang::spanish() {
                     "Agendá una cena con Ana el viernes a las 9"

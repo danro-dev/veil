@@ -855,6 +855,7 @@ impl Ui {
         }
     }
     pub fn fill_links(&mut self) {
+        self.fill_voice();
         let list = self.c.hooks.list.iter();
         let keys = ["claude", "openai", "compatible", "n8n", "ntfy"].map(str::to_owned);
         let keys: Vec<_> = keys.into_iter().chain(list.map(Flow::vault)).collect();
@@ -865,6 +866,11 @@ impl Ui {
             .collect();
         web.mind = self.mind.health.clone();
         web.models = self.mind.models.clone();
+        let own = crate::mind::plan::account();
+        web.fresh = own.as_ref().is_some_and(|a| !a.told);
+        web.ended = crate::mind::plan::ended().is_some();
+        web.account = own.map(|a| a.email);
+        web.entering = self.mind.entering;
         web.mail = self.hooks.mail.clone();
         web.last = self.hooks.last.clone();
         web.flows = self.hooks.flows.clone();
@@ -874,7 +880,11 @@ impl Ui {
     }
     /// Borra las claves y lo que quedó en memoria. Lo que las usaba deja de andar.
     pub fn hooks_forget(&mut self) {
-        vault::forget_all();
+        // Si está entrando a ChatGPT, primero se deja: lo que llegue después no se guarda.
+        self.mind_quit();
+        if let Some(bye) = crate::mind::plan::wipe() {
+            std::thread::spawn(bye);
+        }
         self.hooks.last = None;
         self.hooks.results.clear();
         self.mind_forget();

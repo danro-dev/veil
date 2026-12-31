@@ -12,6 +12,7 @@ use crate::{
     short,
     theme::{alpha, mix},
     uia::{Kind, State},
+    voice::{Do as Voice, Phase, Show, HUSH, MIC, SPEAKER},
     Action, Page,
 };
 
@@ -820,7 +821,7 @@ impl Pen<'_> {
         let [x, y, w, h] = BODY;
         let big = Action::Page(Page::Mind);
         if !self.f.mind {
-            let text = tr!("Con tu propia clave o con un modelo en este equipo");
+            let text = tr!("Con tu plan de ChatGPT, tu propia clave o un modelo en este equipo");
             let act = (tr!("Configurar el asistente"), big);
             return self.nothing(
                 "\u{e8bd}",
@@ -829,14 +830,32 @@ impl Pen<'_> {
                 Some(act),
             );
         }
-        let (b, t) = (self.b, self.t);
         let tall = 40;
         let send = [x + w - tall, y + h - tall, tall, tall];
+        let mic = [send[0] - tall - 8, send[1], tall, tall];
+        let row = [x, y + h - tall, mic[0] - 8 - x, tall];
+        let voice = self.f.voice.clone();
+        if voice.big() {
+            self.voiced(&voice, row, mic, send);
+            return self.said(h - tall - 12);
+        }
         self.field(
-            [x, y + h - tall, w - tall - 8, tall],
-            tr!("Preguntá lo que quieras"),
+            row,
+            if self.f.plan {
+                tr!("Preguntá con tu plan de ChatGPT")
+            } else {
+                tr!("Preguntá lo que quieras")
+            },
             "\u{e8bd}",
         );
+        let on = voice.phase == Phase::Saying;
+        let (glyph, name, what) = if on {
+            (HUSH, tr!("Callar"), Voice::Hush)
+        } else {
+            (MIC, tr!("Hablarle"), Voice::Talk)
+        };
+        let act = Action::Mind(crate::mind::Do::Voice(what));
+        self.round(mic, (glyph, 15), name, act, Fill::Soft);
         let ready = self.own.text.is_some_and(|t| !t.get().trim().is_empty()) && !self.f.busy;
         let fill = if ready { Fill::Full } else { Fill::Soft };
         self.round(
@@ -846,7 +865,62 @@ impl Pen<'_> {
             Action::Island(Do::Ask),
             fill,
         );
-        let room = h - tall - 12;
+        self.said(h - tall - 12)
+    }
+    /// Mientras se habla: lo que se va entendiendo en el lugar donde se escribe.
+    fn voiced(&mut self, v: &Show, row: [i32; 4], left: [i32; 4], right: [i32; 4]) {
+        let (b, t) = (self.b, self.t);
+        let [x, y, w, h] = row;
+        b.rect(x, y, w, h, h / 2, t.soft(0.12));
+        let act = |what| Action::Mind(crate::mind::Do::Voice(what));
+        let (mut text, mut ink) = (v.fault.clone().unwrap_or_default(), t.fg);
+        if v.hearing() {
+            b.stroke(row, h / 2, 1.5, solid(t.accent));
+            // El anillo crece con la voz: así se ve que oye.
+            let more = (v.level * 9.) as i32;
+            let (cx, cy) = (x + 22, y + h / 2);
+            let r = 10 + more;
+            b.rect(cx - r, cy - r, r * 2, r * 2, r, alpha(t.accent, 0.25));
+            b.glyph(MIC, [x + 6, y, 32, h], 14, solid(t.accent));
+            text = v.last(w as usize / 8);
+            if text.is_empty() {
+                (text, ink) = (tr!("Te escucho…").into(), t.muted)
+            }
+            self.round(
+                left,
+                ("\u{e711}", 13),
+                tr!("Cancelar"),
+                act(Voice::Hush),
+                Fill::Soft,
+            );
+            self.round(
+                right,
+                ("\u{e74a}", 15),
+                tr!("Mandar lo que dije"),
+                act(Voice::Talk),
+                Fill::Full,
+            )
+        } else {
+            b.glyph("\u{e783}", [x + 6, y, 32, h], 14, t.alert);
+            let again = match v.fix {
+                Some(what) => ("\u{e713}", tr!("Abrir en Windows"), what),
+                None => (MIC, tr!("Probar de nuevo"), Voice::Talk),
+            };
+            self.round(left, (again.0, 14), again.1, act(again.2), Fill::Soft);
+            self.round(
+                right,
+                ("\u{e711}", 13),
+                tr!("Entendido"),
+                act(Voice::Hush),
+                Fill::Soft,
+            )
+        }
+        b.text(&text, [x + 40, y, w - 54, h], 13, ink, false, false)
+    }
+    /// Lo último que se preguntó y su respuesta: la charla entera está en la ventana grande.
+    fn said(&mut self, room: i32) {
+        let ([x, y, w, _], b, t) = (BODY, self.b, self.t);
+        let big = Action::Page(Page::Mind);
         let chat = self.f.chat.clone();
         let Some(turn) = chat.last() else {
             let mid = y + room / 2;
@@ -854,8 +928,7 @@ impl Pen<'_> {
             let text = tr!("¿En qué te ayudo?");
             return b.fine(text, [x, mid + 2, w, 24], 17, t.fg, false, Lean::Middle);
         };
-        // Lo último que se preguntó y su respuesta: la charla entera está en la ventana grande.
-        self.semi(&turn.ask, [x + 2, y, w - 90, 32], 14, t.fg);
+        self.semi(&turn.ask, [x + 2, y, w - 126, 32], 14, t.fg);
         let right = x + w;
         self.round(
             [right - 32, y, 32, 32],
@@ -865,7 +938,7 @@ impl Pen<'_> {
             Fill::None,
         );
         if !turn.answer.is_empty() {
-            let copy = Action::Copy(turn.answer.clone());
+            let copy = Action::Copy(turn.whole());
             let area = [right - 68, y, 32, 32];
             self.round(
                 area,
@@ -873,13 +946,19 @@ impl Pen<'_> {
                 tr!("Copiar la respuesta"),
                 copy,
                 Fill::None,
-            )
+            );
+            if !self.f.busy {
+                let read = crate::mind::Do::Voice(Voice::Read(chat.len() - 1));
+                let area = [right - 104, y, 32, 32];
+                let name = tr!("Escuchar la respuesta");
+                self.round(area, (SPEAKER, 14), name, Action::Mind(read), Fill::None)
+            }
         }
         let top = y + 40;
         let room = room - 40;
         let (text, ink) = match &turn.error {
             Some(e) => (e.clone(), t.alert),
-            None => (turn.answer.clone(), mix(t.muted, t.fg, 0.75)),
+            None => (turn.shown(), mix(t.muted, t.fg, 0.75)),
         };
         if text.is_empty() {
             for i in 0..3 {

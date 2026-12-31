@@ -23,6 +23,7 @@ mod music;
 mod notes;
 mod orders;
 mod ornament;
+pub mod pages;
 mod pet;
 mod photos;
 mod plans;
@@ -65,6 +66,7 @@ pub use live::under;
 pub use live::{Desk, SAVE, TICK};
 pub use notes::folder as notes_folder;
 pub use notes::list as notes;
+pub use notes::taken as note_taken;
 pub use sheet::{fresh as fresh_note, usual as usual_note, Sheet};
 pub use text::{line_of, Go, Text};
 
@@ -1018,7 +1020,7 @@ mod tests {
                 right: x + w,
                 bottom: h,
             };
-            (key.to_owned(), grid::Grid::new(work, 0, 1.))
+            (key.to_owned(), grid::Grid::new(work, 0, 1., x + w / 2))
         };
         let put = |id: &str, screen: &str, cell| Spot {
             id: id.into(),

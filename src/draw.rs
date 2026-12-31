@@ -786,7 +786,7 @@ impl Canvas {
             GdipSetCompositingMode(self.g, CompositingModeSourceOver);
         }
     }
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub fn pixel(&self, x: i32, y: i32) -> u32 {
         unsafe {
             let mut c = 0;

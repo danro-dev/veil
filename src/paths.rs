@@ -72,7 +72,7 @@ pub fn setup() -> io::Result<()> {
     }
     let explicit = if env::args_os()
         .nth(1)
-        .is_some_and(|s| s == "--guard-taskbar")
+        .is_some_and(|s| s == "--guard-taskbar" || s == "--escuchar")
     {
         testing.or(option("--datos")?)
     } else {

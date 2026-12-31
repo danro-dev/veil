@@ -88,6 +88,7 @@ Abren docks y paneles de verdad mientras duran. Cada carpeta de `--aislado` admi
 | `--check-walls` | Fondos y una escena fuera de la pantalla. No cambia tu fondo |
 | `--check-desk` | Los once widgets, el modo edición y la vista de reposo. No bloquea la sesión |
 | `--check-control` | Volumen, brillo, avisos, ventanas propias y cero repintados en modo tranquilo |
+| `--check-costado` | El asistente al costado: su icono, fijarlo, convivir con otras ventanas, y cambiar el aspecto y deshacerlo con un servicio de mentira |
 | `--check-final` | Lector de pantalla, teclado y que con todo apagado en Privacidad no se lea nada |
 | `--check-mono` | Clics, teclas y arrastres al azar, sin tocar nada fuera de VEIL. `--semilla` repite un recorrido y `--segundos` lo alarga |
 | `--check-aguante` | Uso largo en un minuto. Falla si crecen la memoria, los objetos o las ventanas. Con `--vueltas 400` dura unos diez minutos |

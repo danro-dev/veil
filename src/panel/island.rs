@@ -3,12 +3,12 @@ use super::{
     settings::{Field, Kind, Row},
     *,
 };
-use crate::island::{blocks, rests, tells, Do, Part};
+use crate::island::{blocks, colors, rests, tells, Do, Part};
 use crate::lang::pick;
 
 type Named = [(&'static str, &'static str)];
 impl Panel {
-    pub(super) fn island_rows(&self, c: &Config) -> Vec<Row> {
+    pub(super) fn island_rows(&self, c: &Config, t: &Theme) -> Vec<Row> {
         let o = &c.island;
         let set = |label: &str, key: &'static str, now: &str, items: &Named| {
             let items = items.iter();
@@ -33,10 +33,18 @@ impl Panel {
                 &[
                     ("notch", tr!("Muesca")),
                     ("pill", tr!("Píldora")),
-                    ("glass", tr!("Cristal")),
                 ],
             )
-            .words(tr!("notch negro flotante transparente")),
+            .words(tr!("notch flotante forma")),
+            set("Color", "island.color", &o.color, &colors())
+                .words(tr!("notch negro transparente cristal barra"))
+                .unless(t.contrast, tr!("Windows usa contraste alto")),
+            Row::knob(Knob::IslandTint)
+                .words(tr!("transparencia notch transparente cristal"))
+                .unless(o.color == "bar", tr!("Sigue a la barra"))
+                .unless(t.contrast, tr!("Windows usa contraste alto"))
+                .unless(!c.blur, tr!("Encendé el desenfoque"))
+                .unless(!t.glass, tr!("Windows apagó la transparencia")),
             set(
                 tr!("Tamaño en reposo"),
                 "island.size",

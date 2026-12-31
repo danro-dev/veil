@@ -57,8 +57,12 @@ pub struct Facts {
     pub fahrenheit: bool,
     pub chat: Vec<Turn>,
     pub busy: bool,
+    /// Lo que se está diciendo en voz alta.
+    pub voice: crate::voice::Show,
     /// El asistente está prendido.
     pub mind: bool,
+    /// Se pregunta con el plan de ChatGPT.
+    pub plan: bool,
     pub links: Option<Vec<Link>>,
     pub live: Vec<(&'static str, Live)>,
     pub tray: Vec<Group>,
@@ -177,7 +181,9 @@ impl Facts {
             fahrenheit: fahrenheit(c),
             chat: ui.mind.chat.clone(),
             busy: ui.mind.busy,
+            voice: ui.voice.show.clone(),
             mind: c.mind.on,
+            plan: c.mind.who() == crate::mind::client::Who::Plan,
             links: joint::links(ui),
             live: s.live.clone(),
             tray: vec![],

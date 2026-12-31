@@ -41,7 +41,7 @@ pub enum Wipe {
     Busy,
 }
 /// Cada fuente, cómo se llama en la página y dónde queda lo leído.
-pub const SOURCES: [(Toggle, &str, &str); 13] = [
+pub const SOURCES: [(Toggle, &str, &str); 18] = [
     (Toggle::Windows, "Ventanas abiertas", "Solo en memoria"),
     (Toggle::Music, "Música", "Solo en memoria"),
     (Toggle::Spectrum, "Ritmo de lo que suena", "Solo en memoria"),
@@ -59,6 +59,31 @@ pub const SOURCES: [(Toggle, &str, &str); 13] = [
         Toggle::Mind,
         "Lo que le preguntás al asistente",
         "Va al servicio elegido",
+    ),
+    (
+        Toggle::MindNotes,
+        "Tus notas y tareas, para el asistente",
+        "Va al servicio elegido",
+    ),
+    (
+        Toggle::MindAgenda,
+        "Tu calendario, para el asistente",
+        "Va al servicio elegido",
+    ),
+    (
+        Toggle::MindMachine,
+        "Cómo está este equipo, para el asistente",
+        "Va al servicio elegido",
+    ),
+    (
+        Toggle::MindWeb,
+        "Lo que el asistente busca en internet",
+        "Va al servicio o a Wikipedia",
+    ),
+    (
+        Toggle::MindTalk,
+        "Micrófono, al terminar de contestar",
+        "Solo en memoria",
     ),
     (
         Toggle::Hooks,
@@ -126,6 +151,8 @@ impl Config {
         self.notices.on = false;
         self.weather.on = false;
         self.mind.on = false;
+        self.mind.forbid();
+        self.mind.talk = false;
         self.hooks.on = false;
         self.hooks.flows = false;
         self.hooks.topics = false

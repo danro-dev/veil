@@ -5,11 +5,11 @@
 <br><br>
 
 **A dock, a top bar, a smart island, a real calendar, widgets and living wallpapers that all share one style.**<br>
-A single 16 MB program that sits on top of Windows without replacing it.
+A single 18 MB program that sits on top of Windows without replacing it.
 
 **English** · [Español](README.es.md)
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11, 64-bit](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Made with Rust](https://img.shields.io/badge/Rust-native_Win32-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-4b5bdc?style=flat-square&labelColor=241a55)
@@ -86,9 +86,9 @@ Twenty scenes come built in. Some follow the pointer or the music, and they all 
 | **Dock** | On any of the four edges, with live thumbnails, folders, Recycle Bin and notifications per app. It steps aside only when a window covers it. |
 | **Island** | Music, timer, events, notifications, weather, privacy lights and your automations. Notch or pill, three sizes, and you choose what it shows. |
 | **Calendar** | Month, week and list, repeating events, reminders, time zones, quick phrases, `.ics` import and export, and subscriptions. |
-| **Assistant** | Claude, OpenAI or a local model with your own key. It can set a timer, add an event or change your theme, and it asks before anything that leaves VEIL. |
+| **Assistant** | Your ChatGPT plan with no key, your own Claude or OpenAI key, or a local model. It writes your notes and tasks, checks and moves your calendar, sets timers, changes how VEIL looks, searches the internet with its sources and tells you what’s slowing your computer down: it asks before reading what’s yours, and almost everything can be undone. It opens beside your windows from its icon on the bar. You can talk to it, and it can answer out loud. |
 | **Connections** | n8n, webhooks, ntfy and a local inbox so any program can show a notice. |
-| **Bar** | 22 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
+| **Bar** | 23 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
 | **Search** | Apps, windows, files, actions, emoji, math and conversions. It understands typos and learns from what you open most. |
 | **Look** | Twenty-six themes, nine icon styles, six icon shapes, four profiles, glass, borders, shadows and every measure. Themes export to a file you can share. |
 | **Wallpapers** | An image per display, slideshow, changes by time of day, your videos and twenty animated scenes. You can [make your own](docs/SCENES.md) in HTML. |
@@ -110,7 +110,7 @@ There are two ways to use it:
 
 | | Installed | Portable |
 |---|---|---|
-| File | `VEIL-1.2.0.exe` | `VEIL-1.2.0-portable.zip` |
+| File | `VEIL-1.3.0.exe` | `VEIL-1.3.0-portable.zip` |
 | How to use it | Open it and choose **Install** | Extract it and open `veil.exe` |
 | Your data | `%LOCALAPPDATA%\VEIL` | The program’s own folder |
 | Removing it | Settings → Apps | Quit VEIL and delete the folder |
@@ -147,18 +147,21 @@ The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in t
 
 ## Privacy
 
-**Nothing leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it never connects to the internet. Four things can, each with its own switch, all off by default:
+**Nothing leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it never connects to the internet. Six things can, only if you turn them on or ask for them:
 
 | If you turn on | What it sends | Where |
 |---|---|---|
 | Weather | The city name you search for, and its coordinates rounded to about 1 km | [Open-Meteo](https://open-meteo.com) |
 | A calendar subscription | Nothing; it downloads that calendar | The address you paste |
-| The AI assistant | What you write to it, and only what you attach | The service you choose, or your own computer |
+| The AI assistant | What you write or say to it, as text, and what you attach. Your notes, your calendar and how your computer is doing, only if you allow it | The service you choose, or your own computer |
+| The assistant’s web search | What is being searched, without the conversation | The service you choose, or [Wikipedia](https://www.wikipedia.org) if it can’t search |
+| Talking to the assistant | Nothing; it downloads the speech recognizer once | [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR) |
 | Automations | What each one says | The address you set |
 
 Your keys are kept in Windows Credential Manager, never in a file.
 
 - **Personalization → Privacy** shows everything VEIL can read, where each one is kept and a switch to turn it off.
+- **Your voice is understood on your computer.** No audio leaves it or is saved. The microphone opens with a button or a shortcut, and you can see it while it listens.
 - The clipboard and the notifications are off by default. Neither is saved to disk.
 - You can delete the history, notes and logs in one step, and keep your themes and settings.
 - Scenes run in a separate process, with no network or keyboard.
@@ -197,7 +200,7 @@ Six features use parts of Windows with no public contract: hiding its taskbar, r
 
 ## Status
 
-Version 1.2 passes 464 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, and the assistant, automations and calendar subscriptions against the real services: they were tested with stand-ins. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
+Version 1.3 passes 501 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, speaking to it through a real microphone, and internet search, Claude and OpenAI keys, automations and calendar subscriptions against the real services: they were tested with stand-ins. ChatGPT with a plan was tested with a real account. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
 
 Found a problem? [Open an issue](https://github.com/danro-dev/veil/issues), in English or Spanish, with the text from **Personalization → Advanced → Diagnostics**: it doesn’t include window titles or paths.
 

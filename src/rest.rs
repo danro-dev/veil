@@ -716,7 +716,7 @@ impl Ui {
                 Ok(()) => tr!("Elegilo en el panel de Windows").into(),
                 Err(e) => e,
             };
-            if self.opened() {
+            if self.over() {
                 self.panel.status = text;
                 self.panel()
             } else {

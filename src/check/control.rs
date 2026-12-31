@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 const PIECE: [i32; 2] = [520, 340];
 /// Una ventana común de esta prueba, que VEIL ve como si fuera de otra aplicación.
-struct Own(HWND);
+pub(super) struct Own(pub(super) HWND);
 impl Own {
-    fn new(name: &str, [x, y, w, h]: [i32; 4], shown: bool) -> Self {
+    pub(super) fn new(name: &str, [x, y, w, h]: [i32; 4], shown: bool) -> Self {
         unsafe {
             let hwnd = CreateWindowExW(
                 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
@@ -35,7 +35,7 @@ impl Own {
             Self(hwnd)
         }
     }
-    fn entry(&self, name: &str) -> shell::Entry {
+    pub(super) fn entry(&self, name: &str) -> shell::Entry {
         let mut e = shell::pinned(&format!(r"C:\VEIL de prueba\{name}.exe"));
         let id = WindowId::get(self.0 as isize).unwrap();
         e.windows = vec![shell::Window {

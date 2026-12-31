@@ -6,9 +6,10 @@ use std::ptr::null_mut;
 use windows_sys::Win32::Security::Credentials::*;
 
 /// Cada clave que puede guardar VEIL. Borrar todo recorre esta lista.
-/// `automatizacion` y `agenda` llevan después de la barra de cuál es.
-pub const NAMES: [&str; 8] = [
+/// `automatizacion` y `agenda` llevan después de la barra de cuál es; `chatgpt`, qué parte.
+pub const NAMES: [&str; 9] = [
     "claude",
+    "chatgpt",
     "openai",
     "compatible",
     "n8n",
@@ -104,8 +105,12 @@ pub fn hint(name: &str) -> Option<String> {
         "••••".into()
     })
 }
+/// Las pruebas comparten el almacén y una borra todo: de a una.
+#[cfg(test)]
+pub static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[test]
 fn keeps_and_forgets() {
+    let _one = ALONE.lock();
     assert!(!has("claude"));
     assert!(set("claude", "  clave-de-prueba-1234 "));
     assert_eq!(get("claude").as_deref(), Some("clave-de-prueba-1234"));

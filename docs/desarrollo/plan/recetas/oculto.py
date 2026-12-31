@@ -1,10 +1,11 @@
 """Corre una comprobación de VEIL en otro escritorio de Windows: sus ventanas no se ven ni molestan.
 
-    python oculto.py <segundos> [--escenas] <programa> [argumentos...]
+    python oculto.py <segundos> [--escenas | --normal] <programa> [argumentos...]
 
 Todo lo que abre queda en un encierro: con prioridad baja, sin poder escribir en el portapapeles,
 cambiar parámetros de Windows ni apagar el equipo, y se cierra al terminar. Windows no anida
-encierros con esos límites: las pruebas con escenas necesitan --escenas, que los quita.
+encierros con esos límites: las pruebas con escenas necesitan --escenas, que los quita. La de la voz
+va a tiempo real: con el equipo ocupado necesita --normal, que no le baja la prioridad.
 En un escritorio que no se muestra no hay píxeles que leer.
 """
 import ctypes as C
@@ -51,13 +52,14 @@ kernel.GetExitCodeProcess.argtypes = [W.HANDLE, C.POINTER(W.DWORD)]
 
 def main():
     seconds, args = float(sys.argv[1]), sys.argv[2:]
-    scenes = args[0] == "--escenas"
-    command = subprocess.list2cmdline(args[scenes:])
+    scenes, normal = args[0] == "--escenas", args[0] == "--normal"
+    command = subprocess.list2cmdline(args[scenes or normal:])
+    priority = 0x20 if normal else 0x4000
     name = f"VeilPrueba{os.getpid()}"
     if not user.CreateDesktopW(name, None, None, 0, 0x10000000, None):
         sys.exit(f"Windows no creó el escritorio: {C.get_last_error()}")
     job, limits = kernel.CreateJobObjectW(None, None), Limits()
-    limits.flags, limits.priority = 0x2000 | 0x20, 0x4000  # se cierra todo junto; prioridad baja
+    limits.flags, limits.priority = 0x2000 | 0x20, priority  # se cierra todo junto
     assert kernel.SetInformationJobObject(job, 9, C.byref(limits), C.sizeof(limits))
     if not scenes:
         assert kernel.SetInformationJobObject(job, 4, C.byref(W.DWORD(0x80 | 0x10 | 0x8 | 0x4)), 4)
@@ -67,7 +69,7 @@ def main():
     start = Startup(cb=C.sizeof(Startup), desktop="winsta0\\" + name, flags=0x100)
     start.output = start.error = handle
     p = Process()
-    flags = 0x4 | 0x4000 | 0x08000000  # detenido, prioridad baja y sin consola
+    flags = 0x4 | priority | 0x08000000  # detenido y sin consola
     line = C.create_unicode_buffer(command)
     if not kernel.CreateProcessW(None, line, None, None, True, flags, None, None, C.byref(start), C.byref(p)):
         sys.exit(f"No arrancó: {C.get_last_error()}")

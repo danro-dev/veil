@@ -40,7 +40,9 @@ pub fn run() {
         return;
     }
     // Sin VEIL nadie las usa: no se dejan aunque se conserve lo demás.
-    crate::vault::forget_all();
+    if let Some(bye) = crate::mind::plan::wipe() {
+        bye()
+    }
     // Si la imagen del escritorio está en lo que se borra, vuelve la que había antes.
     let spare = match keep {
         true => vec![],

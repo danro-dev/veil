@@ -16,7 +16,7 @@ use std::{
 const KEY: &str = "clave-de-prueba-que-no-existe-7731";
 
 /// Una vuelta del servicio: lo que se dice, de a partes, y con qué termina.
-fn said(parts: &[serde_json::Value], end: &str) -> String {
+pub(super) fn said(parts: &[serde_json::Value], end: &str) -> String {
     let line = |v: serde_json::Value| format!("data: {v}\n\n");
     let all: String = parts
         .iter()
@@ -47,7 +47,7 @@ fn status(r: Request) -> u16 {
     r.wait(30).send().map_or(0, |r| r.status)
 }
 impl Ui {
-    fn keep_shot(&mut self, name: &str) {
+    pub(super) fn keep_shot(&mut self, name: &str) {
         self.panel();
         let to = paths::root().join(format!("vivo-{name}.png"));
         self.card.export(&to).unwrap()
@@ -71,6 +71,9 @@ impl Ui {
         assert!(!self.c.mind.on && !self.c.hooks.on && vault::get("buzon").is_none());
         self.check_mail();
         self.check_mind();
+        self.check_hands();
+        self.check_web();
+        self.check_plan();
         self.check_flows();
         self.dismiss(false);
         self.hooks_stop();
@@ -228,6 +231,8 @@ impl Ui {
         // Escrito y mandado con el teclado, con un renglón de más.
         self.write_in("Poné 25 minutos ✓");
         assert_eq!(self.panel.talk.field.get(), "Poné 25 minutos ✓");
+        // Quien usa el equipo puede tener Mayúsculas apretada: con esa tecla, Enter es otro renglón.
+        unsafe { SetKeyboardState([0u8; 256].as_ptr()) };
         self.send(self.popup, WM_KEYDOWN, VK_RETURN as usize);
         assert!(self.mind.busy && self.panel.talk.field.get().is_empty());
         self.wait("Contestó", 30, |ui| !ui.mind.busy);
@@ -254,7 +259,7 @@ impl Ui {
         self.wait("Pide permiso", 30, |ui| !ui.mind.cards.is_empty());
         assert!(matches!(self.mind.cards[0].want, Want::Event(_)));
         self.keep_shot("permiso");
-        let id = self.mind.cards[0].id;
+        let id = self.mind.cards[0].wish.id;
         self.think(mind::Do::No(id));
         self.wait("Siguió sin hacerlo", 30, |ui| !ui.mind.busy);
         assert!(self.mind.chat.last().unwrap().did.is_empty());
@@ -293,6 +298,105 @@ impl Ui {
         // Lo que se le dijo a un servicio no viaja al siguiente si cambia el lugar; borrar vacía todo.
         self.think(mind::Do::New);
         assert!(self.mind.chat.is_empty())
+    }
+    /// La cuenta de ChatGPT: entra, usa el plan, renueva la sesión, se le termina y sale.
+    fn check_plan(&mut self) {
+        use mind::plan::{self, fake};
+        let line = |v: serde_json::Value| format!("data: {v}\n\n");
+        let stream = |items: &[serde_json::Value], text: &str| {
+            let more = json!({"type": "response.output_text.delta", "delta": text});
+            let items = items
+                .iter()
+                .map(|i| line(json!({"type": "response.output_item.done", "item": i})));
+            let end = line(json!({"type": "response.completed", "response": {}}));
+            let all = line(more) + &items.collect::<String>() + &end;
+            mock::reply(200, "text/event-stream", &all)
+        };
+        let think = json!({"type": "reasoning", "id": "rs_1", "encrypted_content": "cifrado"});
+        let timer = json!({"type": "function_call", "call_id": "c1", "name": "set_timer",
+            "namespace": "veil", "arguments": "{\"minutes\": 25}"});
+        let bad = |status, code: &str| {
+            let body = json!({"error": {"code": code, "message": "no"}});
+            mock::reply(status, "application/json", &body.to_string())
+        };
+        let (url, tell, seen) = fake::enters(vec![
+            fake::ok(json!({"models": [
+                {"slug": "oculto", "visibility": "hide"},
+                {"slug": "gpt-uno", "display_name": "GPT Uno", "visibility": "list"},
+                {"slug": "gpt-dos", "display_name": "GPT Dos", "visibility": "list"},
+            ]})),
+            stream(&[think, timer], ""),
+            stream(&[], "Listo, 25 minutos."),
+            bad(401, "token_expired"),
+            fake::grant("permiso-2", "renovar-2", "", ""),
+            stream(&[], "Hola de nuevo."),
+            bad(429, "subscription_sharing_usage_limit_exceeded"),
+            fake::ok(json!({})),
+        ]);
+        plan::point(plan::Site::pretend(&url), fake::accepts(tell));
+        let mut c = self.c.clone();
+        (c.mind.on, c.mind.provider) = (false, "claude".into());
+        self.save(c);
+        self.open(Page::Mind);
+        assert!(self.panel.talk.enter && self.panel.talk.lacks.is_some());
+        self.action(crate::Action::Mind(mind::Do::Enter));
+        assert!(self.mind.entering && self.panel.talk.entering);
+        self.keep_shot("chatgpt-entrando");
+        self.wait("Entró a ChatGPT", 40, |ui| !ui.mind.entering);
+        let own = &self.c.mind;
+        assert_eq!(
+            (own.on, own.provider.as_str(), own.chatgpt.as_str()),
+            (true, "chatgpt", "gpt-uno"),
+            "{}",
+            self.mind.health.text
+        );
+        assert!(self.panel.talk.lacks.is_none() && self.panel.talk.plan);
+        let get = || seen.recv().unwrap();
+        assert!(get().starts_with("POST /api/accounts/oauth/token "));
+        assert!(get().starts_with("GET /.well-known/jwks.json "));
+        let list = get();
+        assert!(list.starts_with("GET /v1/models ") && list.contains("Bearer permiso-1"));
+        self.action(crate::Action::Settings(section::LINKS));
+        assert_eq!(self.panel.web.account.as_deref(), Some("vera@example.com"));
+        assert!(self.panel.web.fresh);
+        self.keep_shot("chatgpt-conectado");
+        self.open(Page::Mind);
+        let ask = |ui: &mut Ui, text: &str| {
+            ui.think(mind::Do::Suggest(text.into()));
+            ui.wait("Contestó con el plan", 30, |ui| !ui.mind.busy);
+            ui.mind.chat.last().unwrap().clone()
+        };
+        let turn = ask(self, "Poné 25 minutos");
+        assert_eq!(
+            (turn.answer.as_str(), turn.did.len()),
+            ("Listo, 25 minutos.", 1),
+            "{:?}",
+            turn.error
+        );
+        self.short(crate::short::Do::Stop);
+        let (one, two) = (get(), get());
+        assert!(one.starts_with("POST /v1/responses ") && one.contains("\"namespace\""));
+        assert!(two.contains("function_call_output") && two.contains("cifrado"));
+        // El permiso dejó de valer antes de tiempo: se renueva solo y la pregunta sale igual.
+        let turn = ask(self, "Hola");
+        assert_eq!((turn.answer.as_str(), turn.error), ("Hola de nuevo.", None));
+        assert!(get().contains("Bearer permiso-1") && get().contains("renovar-1"));
+        assert!(get().contains("Bearer permiso-2"));
+        self.keep_shot("chatgpt-conversacion");
+        let turn = ask(self, "Una más");
+        assert!(turn.spent && !turn.fix && turn.error.is_some());
+        self.keep_shot("chatgpt-gastado");
+        self.think(mind::Do::Leave);
+        self.wait("Salió de ChatGPT", 30, |_| plan::account().is_none());
+        let _ = get();
+        assert!(get().contains("renovar-2"), "no avisó que salió");
+        self.wait("Se ve desconectado", 30, |ui| ui.panel.talk.lacks.is_some());
+        let mut found = vec![];
+        for part in ["permiso-", "renovar-", "vera@example.com"] {
+            holding(paths::root(), part, &mut found)
+        }
+        assert!(found.is_empty(), "la sesión quedó en {found:?}");
+        self.think(mind::Do::New)
     }
     fn check_flows(&mut self) {
         let json = |v: serde_json::Value| mock::reply(200, "application/json", &v.to_string());

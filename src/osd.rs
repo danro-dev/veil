@@ -216,7 +216,7 @@ impl Ui {
     /// `own` dice si el cambio se hizo desde VEIL.
     pub fn osd(&mut self, what: Show, own: bool) {
         // Con el panel abierto el cambio ya se ve en él.
-        let seen = self.opened() && matches!(what, Show::Volume(_) | Show::Light(_));
+        let seen = self.over() && matches!(what, Show::Volume(_) | Show::Light(_));
         if !wanted(&self.c.osd, own, self.full) || seen {
             return;
         }

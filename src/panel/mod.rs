@@ -718,6 +718,12 @@ impl Panel {
             (w, self.own_tall.unwrap_or(h))
         }
     }
+    /// Alto propio del asistente al costado: todo lo que haya. Sin él, el de siempre.
+    pub fn stretch(&mut self, tall: Option<i32>) {
+        if self.page == Page::Mind {
+            self.own_tall = tall
+        }
+    }
     /// Alto de Personalización para lo que entra en la pantalla.
     pub fn fit(&mut self, room: f32) {
         self.tall = (room as i32).clamp(settings::SHORTEST, Page::Settings.size().1)
@@ -874,6 +880,7 @@ impl Panel {
         self.tips.clear();
         b.clear();
         let page = self.page;
+        self.talk.pin = (c.mind.side != "center").then_some(c.mind.pin);
         // El lienzo está escalado: dibujar siempre en unidades lógicas.
         let (w, h) = self.size();
         b.pane([0, 0, w, h], t.radius, t.panel, t, 1.);
@@ -1096,6 +1103,9 @@ fn full_panel() -> Panel {
     p.incoming = Some(Incoming { file, fixed });
     p
 }
+/// Momentos del asistente que también se miran con todo el alto de la pantalla.
+#[cfg(test)]
+const TALL: [usize; 4] = [0, 1, 7, 12];
 /// Cuántos casos hay que dibujar de una página.
 #[cfg(test)]
 fn cases(page: Page) -> usize {
@@ -1106,7 +1116,7 @@ fn cases(page: Page) -> usize {
     } else if page == Page::Agenda {
         crate::agenda::sample::CASES.len()
     } else if page == Page::Mind {
-        7
+        17 + TALL.len()
     } else if matches!(page, Page::Folder | Page::Welcome | Page::Bluetooth) {
         4
     } else if matches!(
@@ -1159,8 +1169,9 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
         p.sample_devices(case)
     }
     let mut c = c.clone();
+    let tall = case.checked_sub(17).filter(|_| page == Page::Mind);
     if page == Page::Mind {
-        p.sample_mind(case)
+        p.sample_mind(tall.map_or(case, |i| TALL[i]))
     }
     if page == Page::Settings && case >= last + 12 {
         // Conexiones con todo encendido: andando y con errores.
@@ -1195,6 +1206,9 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
     }
     let c = &c;
     p.settle(c);
+    if tall.is_some() {
+        p.stretch(Some(980))
+    }
     let ([w, h], scale) = p.measure([1350., 752.], wanted);
     let b = Canvas::new(w, h);
     b.scale(scale);

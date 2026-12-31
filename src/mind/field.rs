@@ -4,7 +4,9 @@ use crate::{
     clips,
     desk::{Key, Reply, Touch},
     panel::{Page, Press},
-    recovery, Ui,
+    recovery,
+    voice::Phase,
+    Ui,
 };
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
@@ -25,6 +27,9 @@ impl Ui {
                 shift: down(VK_SHIFT),
                 ctrl: down(VK_CONTROL) && !down(VK_MENU),
             };
+            if let Some(done) = self.mind_spoken(&key) {
+                return done;
+            }
             let tall = self.panel.height;
             match self.panel.talk.key(key, tall) {
                 Press::Pass => return None,
@@ -84,6 +89,22 @@ impl Ui {
             _ => {}
         }
         self.panel()
+    }
+    /// Con la voz en marcha, Enter manda lo dicho y Escape lo descarta. Escribir es dejar de hablar.
+    fn mind_spoken(&mut self, key: &Key) -> Option<Option<bool>> {
+        let show = &self.voice.show;
+        let (on, big) = (show.phase != Phase::Off, show.big());
+        match key.code {
+            VK_ESCAPE if on || big => self.voice_hush(),
+            VK_RETURN if show.hearing() => self.voice_talk(),
+            VK_TAB => return None,
+            _ if big => {
+                self.voice_hush();
+                return None;
+            }
+            _ => return None,
+        }
+        Some(Some(true))
     }
     pub fn mind_touch(&mut self, what: Touch, at: (i32, i32)) -> bool {
         if !self.on_page(Page::Mind) || !self.panel.talk.touch(&self.card, what, at) {

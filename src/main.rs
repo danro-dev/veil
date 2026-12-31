@@ -81,6 +81,7 @@ mod recovery;
 mod rest;
 mod rules;
 mod scene;
+mod seal;
 mod search;
 mod setup;
 mod shade;
@@ -100,6 +101,7 @@ mod tray;
 mod uia;
 mod vault;
 mod view;
+mod voice;
 mod wallpaper;
 mod weather;
 mod welcome;
@@ -137,6 +139,12 @@ struct Display {
     work: RECT,
     bounds: RECT,
     scale: f32,
+}
+impl Display {
+    /// El medio de la pantalla, en píxeles: de ahí cuelga la isla y se reparten los widgets.
+    fn middle(&self) -> i32 {
+        (self.bounds.left + self.bounds.right) / 2
+    }
 }
 /// Otra vez abierto: alcanza con mostrarse.
 const HELLO: u32 = WM_APP + 16;
@@ -483,6 +491,7 @@ struct Ui {
     weather: weather::State,
     island: island::State,
     mind: mind::State,
+    voice: voice::State,
     hooks: hooks::State,
     control: control::Control,
     notices: Option<notices::Reader>,
@@ -620,6 +629,7 @@ impl Ui {
             weather: Default::default(),
             island: Default::default(),
             mind: Default::default(),
+            voice: Default::default(),
             hooks: Default::default(),
             control: Default::default(),
             notices: None,
@@ -746,7 +756,17 @@ impl Ui {
         // El panel entero acompaña al tamaño del texto: así nada se corta al agrandarlo.
         let wanted = screen.map_or(self.scale, |d| d.scale) * touch;
         let wanted = wanted * self.c.panel_scale * self.c.text();
-        let room = [a.right - a.left - 16, a.bottom - a.top - 16].map(|v| v.max(1) as f32);
+        let side = self
+            .mind_edge()
+            .filter(|_| self.panel.page == Page::Mind)
+            .map(|right| (right, self.mind_strip(screen.as_ref(), a, wanted)));
+        let room = match &side {
+            Some((_, r)) => [r.right - r.left, r.bottom - r.top],
+            None => [a.right - a.left - 16, a.bottom - a.top - 16],
+        };
+        let room = room.map(|v| v.max(1) as f32);
+        self.panel
+            .stretch(side.map(|_| ((room[1] / wanted) as i32).max(mind::side::SHORT)));
         let ([w, h], scale) = self.panel.measure(room, wanted);
         let px = |v: i32| (v as f32 * scale).round() as i32;
         let gap = px(8);
@@ -756,7 +776,9 @@ impl Ui {
         self.card.scale(scale);
         self.panel_scale = scale;
         let edge = self.l.edge;
-        self.panel_from = if screen.is_some() {
+        self.panel_from = if let Some((right, _)) = side {
+            [if right { px(26) } else { -px(26) }, 0]
+        } else if screen.is_some() {
             [0, -px(10)]
         } else {
             edge.push(px(12))
@@ -772,7 +794,13 @@ impl Ui {
         let anchored = |low: i32, high: i32, size: i32| {
             (self.panel_anchor - size / 2).clamp(low + gap, (high - size - gap).max(low + gap))
         };
-        self.pos = if self.panel.page.rows() {
+        self.pos = if let Some((right, r)) = side {
+            POINT {
+                x: if right { r.right - w } else { r.left },
+                y: r.top,
+            }
+        } else if self.panel.page.rows() || screen.is_some() && self.panel.page == Page::Mind {
+            // Quien lo eligió en el medio no lo espera debajo del icono de la barra.
             POINT {
                 x: a.left + (a.right - a.left - w) / 2,
                 y: a.top + (a.bottom - a.top - h) / 2,
@@ -812,6 +840,9 @@ impl Ui {
                     .max(free.top),
             }
         };
+        if side.is_some() {
+            self.mind_placed()
+        }
     }
     fn render(&mut self) {
         if self.quiet.on() {
@@ -933,6 +964,7 @@ impl Ui {
                         zone,
                         hole: holes[0],
                         event: self.agenda.coming.as_ref(),
+                        mind: self.mind.side.lit,
                     },
                     &mut self.cache,
                 )
@@ -980,6 +1012,7 @@ impl Ui {
                             zone,
                             hole: *hole,
                             event: self.agenda.coming.as_ref(),
+                            mind: self.mind.side.lit,
                         },
                         &mut self.cache,
                     )
@@ -1141,6 +1174,7 @@ impl Ui {
         self.panel.active_keys = self.binding.active();
     }
     fn dismiss(&mut self, restore: bool) {
+        self.mind_hold();
         self.leave_page(None);
         self.menu.hide(restore);
         self.end_slide(false);
@@ -1162,6 +1196,7 @@ impl Ui {
         let had_focus = [self.popup as isize, self.view.hwnd as isize].contains(&active());
         visible(self.popup, false);
         self.view.close();
+        self.voice_left();
         uia::touch(uia::PANEL);
         if restore && had_focus {
             if let Some(id) = origin {
@@ -1170,6 +1205,7 @@ impl Ui {
                 }
             }
         }
+        self.mind_light()
     }
     fn panel(&mut self) {
         let _timing = measure::scope(2);
@@ -1204,7 +1240,16 @@ impl Ui {
         });
     }
     fn open(&mut self, page: Page) {
+        self.open_as(page, true)
+    }
+    /// `front`: se lleva el teclado.
+    fn open_as(&mut self, page: Page, front: bool) {
         let _timing = measure::scope(4);
+        if page == Page::Mind {
+            self.mind.side.away = false
+        } else {
+            self.mind_hold()
+        }
         self.end_slide(false);
         self.untry(true);
         self.leave_walls();
@@ -1235,6 +1280,7 @@ impl Ui {
         }
         self.leave_page(Some(page));
         self.panel.open(page);
+        self.voice_left();
         if page == Page::Mind {
             self.fill_mind()
         }
@@ -1279,11 +1325,15 @@ impl Ui {
         }
         self.present_panel();
         visible(self.popup, true);
-        unsafe {
-            SetForegroundWindow(self.popup);
-            SetFocus(self.popup);
+        if front {
+            unsafe {
+                SetForegroundWindow(self.popup);
+                SetFocus(self.popup);
+            }
         }
         self.view.close();
+        self.mind_front();
+        self.mind_light()
     }
     fn scan(&mut self) {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1524,6 +1574,11 @@ impl Ui {
     }
     fn nudge(&mut self, k: Knob, delta: i32) {
         let mut c = self.c.clone();
+        if k == Knob::IslandTint && c.island.color == "bar" {
+            // Igual a la barra no tiene opacidad propia: pedirla es querer un cristal.
+            c.island.color = "glass".into();
+            c.island.clear_up()
+        }
         k.step(&mut c, delta);
         let before = self.c.clone();
         self.follow(&before, &mut c);
@@ -1570,6 +1625,7 @@ impl Ui {
             .any(|k| k.get(&self.c) != k.get(&c))
             || self.c.density != c.density
             || self.c.dock_edge != c.dock_edge
+            || self.c.mind.side != c.mind.side
             || self.c.touch != c.touch;
         self.panel.saved = None;
         self.panel.factory = themes::reference(&c, &Config::factory());
@@ -1793,7 +1849,7 @@ impl Ui {
                 self.dismiss(false)
             }
             Action::System(command) => {
-                self.dismiss(true);
+                self.give_way(true);
                 match system::held() {
                     None => {
                         command.invoke();
@@ -2016,7 +2072,7 @@ impl Ui {
                 keybd_event(k, 0, KEYEVENTF_KEYUP, 0);
             },
             Action::Exit => unsafe { PostQuitMessage(0) },
-            Action::Close => self.dismiss(true),
+            Action::Close => self.close(),
             Action::Focus(id) if !id.valid() => {
                 self.apps = icons::named(shell::running(&self.pins, self.c.group_windows), &self.c);
                 self.layout();
@@ -2024,7 +2080,7 @@ impl Ui {
                 self.panel();
             }
             a => {
-                self.dismiss(false);
+                self.give_way(false);
                 match a {
                     Action::Launch(path) => shell::launch(&path),
                     Action::Eject if !paths::tame() && !paths::isolated() => {
@@ -2127,7 +2183,7 @@ impl Ui {
     /// lo abierto seguiría ahí.
     fn click_away(&mut self) {
         if self.opened() && !self.stays() {
-            self.dismiss(true)
+            self.close()
         }
     }
     /// Un control de la barra, con el botón que se soltó. Sin control, el fondo.
@@ -2164,7 +2220,7 @@ impl Ui {
             let shown = unsafe { IsWindowVisible(self.popup) } != 0;
             let same = (self.panel_anchor, self.panel_screen) == (center, screen);
             if self.showing(page) || shown && (page == self.panel.page || same) {
-                self.dismiss(true);
+                self.close();
                 return;
             }
         }
@@ -2364,6 +2420,7 @@ impl Ui {
         dirty |= self.agenda_ready();
         dirty |= self.weather_ready();
         dirty |= self.mind_ready();
+        self.voice_ready();
         dirty |= self.hooks_ready();
         self.island_ready();
         self.spaces_ready();
@@ -2472,13 +2529,17 @@ impl Ui {
         {
             self.dismiss(false)
         }
+        self.mind_tick();
         let now = dock::time();
         if now != self.clock {
             self.clock = now;
             dirty = true
         }
-        if fg != self.active && !self.opened() {
+        if fg != self.active && !self.taken() {
             self.active = fg;
+            if self.pinned() && !self.own_window(fg) {
+                self.origin = WindowId::get(fg)
+            }
             dirty = true
         }
         if let Some(worker) = &self.sampler {
@@ -2517,10 +2578,14 @@ impl Ui {
         let fg = active();
         // Mientras se recorre la barra sigue activa la ventana de la persona.
         let own = self.is_bar(fg as HWND) || fg == self.dock as isize;
-        let changed = fg != self.active && !self.opened() && fg != 0 && !own;
+        let changed = fg != self.active && !self.taken() && fg != 0 && !own;
         if changed {
-            self.active = fg
+            self.active = fg;
+            if self.pinned() && !self.own_window(fg) {
+                self.origin = WindowId::get(fg)
+            }
         }
+        self.mind_front();
         let mut dirty = changed;
         if let Some((apps, status)) = self.sampler.as_ref().and_then(monitor::Sampler::take) {
             if self.panel.system != status {
@@ -2599,7 +2664,9 @@ impl Ui {
                     && (dock.top - near..end).contains(&y));
         // Un panel de la barra no necesita el dock, salvo para verlo mientras se ajusta.
         let panel = self.menu.opened()
-            || self.opened() && (self.panel_screen.is_none() || self.panel.page.rows());
+            || self.opened()
+                && !self.mind_docked()
+                && (self.panel_screen.is_none() || self.panel.page.rows());
         Scene {
             full,
             covered: self.c.auto_hide
@@ -2619,17 +2686,13 @@ impl Ui {
     }
     /// Una aplicación ocupa toda la pantalla del dock.
     fn filled(&self) -> bool {
-        let fg = active();
-        let mut r = RECT::default();
         let mut b = self.bounds;
         if self.quiet.on() {
             // Un juego puede cambiar la resolución mientras no se miran las pantallas.
             let now = displays().into_iter().find(|d| d.id == self.screen.0);
             b = now.map_or(b, |d| d.bounds)
         }
-        let read = unsafe { GetWindowRect(fg as HWND, &mut r) } != 0;
-        read && (r.left, r.top, r.right, r.bottom) == (b.left, b.top, b.right, b.bottom)
-            && self.someones(fg)
+        self.fills(b)
     }
     fn edge_tick(&mut self) {
         let full = self.filled();
@@ -2809,6 +2872,7 @@ impl Ui {
                 events::pause(events::Pause::Asleep);
                 self.rest_sleep();
                 self.view.search.clips.forget();
+                self.voice_hush();
                 self.halt(tr!("Cerrada con la sesión bloqueada"))
             } else if old != 0 && self.sleep_mask == 0 {
                 if self.quiet.on() {
@@ -3294,7 +3358,11 @@ impl Ui {
                     self.settings_char(ch)
                 }
             }
-            WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize => self.dismiss(true),
+            // Fijado, Escape devuelve el teclado y lo deja donde está.
+            WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize && self.pinned() => {
+                self.mind_unfocus()
+            }
+            WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize => self.close(),
             WM_KEYDOWN if panel && msg.wParam == VK_SPACE as usize && self.typing() => {
                 return false
             }
@@ -3335,7 +3403,7 @@ impl Ui {
             }
             WM_CLOSE => {
                 if panel {
-                    self.dismiss(true)
+                    self.close()
                 } else {
                     unsafe { PostQuitMessage(0) }
                 }
@@ -3537,6 +3605,28 @@ impl Ui {
             if part == "agenda" {
                 return self.preview_agenda();
             }
+            if part == "centro" {
+                return self.preview_middle();
+            }
+            if part == "asistente" {
+                return self.preview_hands();
+            }
+            if part == "voz" {
+                return self.preview_voice();
+            }
+            if part == "costado" {
+                return self.preview_side();
+            }
+            if part == "internet" {
+                return self.preview_web();
+            }
+            if part == "chatgpt" {
+                return self.preview_plan();
+            }
+            if part == "isla-clara" {
+                self.preview_island_page();
+                return self.preview_clear();
+            }
         }
         #[cfg(debug_assertions)]
         if std::env::args().any(|a| a == "--solo-conexiones") {
@@ -3658,6 +3748,8 @@ impl Ui {
         self.preview_links();
         #[cfg(debug_assertions)]
         self.preview_island();
+        #[cfg(debug_assertions)]
+        self.preview_clear();
         self.preview_walls();
         self.preview_desk();
         self.preview_rest();
@@ -3887,6 +3979,7 @@ fn main() {
             }
             return;
         }
+        Some("--escuchar") => return voice::helper::run(),
         Some("--restore-taskbar") => {
             taskbar::restore();
             return;
@@ -3898,6 +3991,8 @@ fn main() {
             taskbar::status();
             return;
         }
+        #[cfg(debug_assertions)]
+        Some("--probar-chatgpt") => return mind::plan::trial(),
         _ => {}
     }
     let preview = std::env::args().any(|s| s == "--preview");
@@ -4080,6 +4175,16 @@ fn main() {
             return;
         }
         #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-costado") {
+            ui.check_side();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-voz") {
+            ui.check_voice();
+            return;
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|arg| arg == "--check-agenda") {
             ui.check_agenda();
             return;
@@ -4161,6 +4266,7 @@ fn main() {
             }
         }
         ui.hooks_stop();
+        ui.voice_end();
         ui.end_rules();
         ui.close_note();
         ui.desk.rest();

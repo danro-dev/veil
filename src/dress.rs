@@ -26,6 +26,28 @@ pub fn proportion([size, gap, radius, pad]: [i32; 4], c: &mut Config) {
 pub fn measures(c: &Config) -> [i32; 4] {
     [c.size, c.gap, c.radius, c.dock_pad]
 }
+/// Cambia el material con su tinte, su brillo y su color.
+pub fn coat(c: &mut Config, id: &str) -> Option<()> {
+    let material = crate::theme::Material::of(id)?;
+    c.material = id.into();
+    (c.tint, c.shine, c.saturation) = material.usual();
+    if let Some(colors) = themes::find(&c.theme).and_then(|f| f.colors(c.dark())) {
+        c.tint = themes::clear_tint(&colors, c.tint)
+    }
+    if material != crate::theme::Material::Plain {
+        c.blur = true
+    }
+    Some(())
+}
+/// Pone un acento a mano.
+pub fn ink(c: &mut Config, color: &str) {
+    c.seed = color.into();
+    if c.theme.is_empty() {
+        c.wallpaper = false
+    } else {
+        c.accent_from = "manual".into()
+    }
+}
 impl Ui {
     /// Con la proporción encendida, el resto de las medidas del dock acompaña al tamaño.
     /// `linked` guarda de dónde se partió: redondear paso a paso perdería la relación.
@@ -173,24 +195,11 @@ impl Ui {
             }
             // Cada material se luce con su tinte, su brillo y su color; después se retocan.
             Action::Set("material", id) => {
-                let material = crate::theme::Material::of(id)?;
-                c.material = id.into();
-                (c.tint, c.shine, c.saturation) = material.usual();
-                if let Some(colors) = themes::find(&c.theme).and_then(|f| f.colors(c.dark())) {
-                    c.tint = themes::clear_tint(&colors, c.tint)
-                }
-                if material != crate::theme::Material::Plain {
-                    c.blur = true
-                }
+                coat(&mut c, id)?;
                 self.save(c)
             }
             Action::Accent(color) => {
-                c.seed = color;
-                if c.theme.is_empty() {
-                    c.wallpaper = false
-                } else {
-                    c.accent_from = "manual".into()
-                }
+                ink(&mut c, &color);
                 self.save(c)
             }
             Action::Preset(size) => {

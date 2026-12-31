@@ -268,6 +268,10 @@ impl Canvas {
         self.coat(&Track::round(real, r as f32), real, fill, t);
         self.frame(area, r, t, k)
     }
+    /// El fondo de una superficie con cualquier contorno, sin borde.
+    pub fn skin(&self, line: &[[f32; 2]], area: [i32; 4], fill: u32, t: &Theme) {
+        self.coat(&Track::points(line), area.map(|v| v as f32), fill, t)
+    }
     /// Borde de una superficie según el tema. `k` es la escala de lo que se dibuja en píxeles.
     pub fn frame(&self, area: [i32; 4], r: i32, t: &Theme, k: f32) {
         let width = if k == 1. {

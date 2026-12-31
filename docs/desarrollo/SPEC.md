@@ -1,4 +1,4 @@
-# VEIL 1.2 · Contrato de uso
+# VEIL 1.3 · Contrato de uso
 
 **Condición de uso:** ocultamiento de la barra nativa opcional y reversible. [Funciones y pruebas de aceptación](BARRA-WINDOWS.md).
 
@@ -90,13 +90,13 @@
    - Por encima del 15 % de la placa de video durante 30 s baja los cuadros y avisa una vez; no se aplica a los videos. A la tercera falla en un minuto queda apagada.
    - Borrar una escena propia la manda a la Papelera. Importar una con el mismo identificador hace lo mismo con la anterior.
    - Sin WebView2 las escenas no se encienden, se explica y se ofrece la página de Microsoft. VEIL no lo descarga. Los videos no lo necesitan.
-17. **Widgets.** Recuadros sobre el escritorio, siempre debajo de las ventanas y sin aparecer en `Alt + Tab`. Hasta 40, en una grilla de celdas de 88 unidades por pantalla. De fábrica no hay ninguno.
+17. **Widgets.** Recuadros sobre el escritorio, siempre debajo de las ventanas y sin aparecer en `Alt + Tab`. Hasta 40, en una grilla de celdas de 88 unidades por pantalla. En el medio de la pantalla hay siempre una división: algo de dos o cuatro celdas queda centrado como la isla, y al arrastrarlo una línea lo marca. De fábrica no hay ninguno.
    - Veintitrés: Reloj, Calendario, Música, Sistema, Batería, Notas, Tareas, Accesos, Fotos, Cuenta atrás, Escena, Clima, Agenda, Relojes del mundo, Luna, Hábito, Pomodoro, Frase del día, Mascota, Botones, Volumen, Papelera y Adorno. En chico, mediano o grande; la escena usa celdas libres, de 2 × 1 a 16 × 10.
    - Tienen forma de objeto: reloj de pared, tocadiscos, casete, papel adhesivo, libreta, temporizador de cocina. Los once anteriores conservan el diseño plano en quien ya los tenía, y «Plano» se puede elegir siempre. Con contraste alto son planos y usan los colores del sistema.
    - Vaciar la Papelera desde su widget pide confirmación en dos pasos. La mascota y los adornos no se mueven sin `motion`.
    - Con `Win + D` siguen a la vista y al volver las ventanas quedan otra vez debajo.
    - No toman el teclado hasta que se pulsa para escribir. Esc termina. Lo escrito se guarda a los 500 ms, y siempre al salir de la nota, bloquear o cerrar.
-   - Si falta la pantalla de un widget, o su celda está ocupada, se muestra en el hueco más cercano sin cambiar lo guardado: al volver la pantalla vuelve solo.
+   - Si falta la pantalla de un widget, o su celda está ocupada, se muestra en el hueco más cercano sin cambiar lo guardado: al volver la pantalla vuelve solo. Si a la pantalla le falta una sola columna, los que estaban contra el borde derecho siguen ahí y corren un lugar a sus vecinos.
    - Se agregan con un clic desde Personalización → Widgets o el menú del logo, en el primer hueco.
    - **Mover y ordenar**: arrastrar desde la bandeja, mover, cambiar el tamaño desde la esquina y quitar. Con teclado: Tab para elegir, flechas para mover, Ctrl y flechas para el tamaño, Supr para quitar, Enter para guardar y Esc para cancelar. Pasar a otra ventana guarda.
    - Un widget que falla muestra «Tuvo un problema» con Reintentar y Quitar. Los demás siguen.
@@ -149,7 +149,7 @@
    - La barra, el dock, los paneles, los menús, el buscador y los widgets publican nombre, tipo, estado y acción de cada control por UI Automation. Sin un lector abierto no se publica nada.
    - Con contraste alto se usan los colores del sistema y el estado apagado se distingue por el contorno.
    - **Límites.** Los widgets se operan desde el lector, pero no toman el foco del teclado. El lienzo de «Mover y ordenar» y la vista de reposo no se exponen.
-30. **Privacidad.** Una página con cada cosa que VEIL lee, dónde queda y su interruptor. **Apagar todo** las detiene a la vez. No hay cuenta ni medición de uso. De fábrica VEIL no se conecta a internet; lo hacen el clima, los calendarios suscritos, el asistente y las automatizaciones, cada uno con su interruptor y diciendo qué manda y a dónde.
+30. **Privacidad.** Una página con cada cosa que VEIL lee, dónde queda y su interruptor. **Apagar todo** las detiene a la vez. No hay cuenta ni medición de uso. De fábrica VEIL no se conecta a internet; lo hacen el clima, los calendarios suscritos, el asistente y las automatizaciones, cada uno con su interruptor y diciendo qué manda y a dónde, y la descarga del reconocedor de voz, solo a pedido.
    - **Borrar datos** pide confirmación y avisa que incluye las notas. Borra uso, registros, copias, caché, notas y tareas. Conserva ajustes, temas, perfiles, iconos, escenas, el protector de pantalla y lo que no es de VEIL. Si el fondo puesto salió de VEIL, conserva esa imagen y la anterior.
    - **Diagnóstico.** Versión, compilación de Windows, pantallas, estado de lo que depende de Windows por dentro y atajos ocupados. Se lee antes de copiarlo y no incluye títulos, rutas ni aplicaciones.
 31. **Acerca de.** Versión, compilación de Windows, qué cambió, ayuda sin conexión y licencias de las bibliotecas incluidas. También dice quién lo hace, con un enlace a su perfil y otro para darle una estrella al proyecto; los dos están además en el menú del logo. Se abren en el navegador y solo con un clic.
@@ -166,7 +166,7 @@
    - Los eventos quedan en el equipo, en `agenda\*.ics`. Un calendario suscrito es de solo lectura, se baja cada 15 minutos solo si la persona lo agregó, y su dirección vive en el Administrador de credenciales.
    - Los recordatorios salen una vez; los que se perdieron con el equipo dormido salen al volver, juntos. «Borrar datos…» no toca los eventos: tienen su propia pregunta.
 35. **Isla.** Una pieza arriba, en el centro, que cambia de forma: en reposo, asomada con lo que está en marcha, con un aviso, y abierta con seis solapas: Ahora, Avisos, Agenda, Asistente, Conexiones y Estante. Se abre con un clic, con `Ctrl+Alt+I`, con la rueda o arrastrando hacia abajo; `Esc` la cierra y devuelve el foco. Encendida de fábrica; se apaga y se ajusta en Personalización → Isla.
-   - Estilo `notch`, pegada al borde, `pill`, separada, o `glass`, con el cristal del tema. En tres tamaños, en la pantalla principal o en la del puntero.
+   - Estilo `notch`, pegada al borde, o `pill`, separada. Color `black`, `bar`, con el tono y la transparencia de la barra, o `glass`, con el tono del tema. `black` y `glass` llevan opacidad propia, de 55 a 100 %, que sube sola si hace falta para leer; abierta lleva más, por la letra chica. Sin transparencia en Windows es opaca. El `style = "glass"` de la 1.2.0 se lee como `pill` con `bar`. En tres tamaños, en la pantalla principal o en la del puntero.
    - En reposo muestra, en el orden elegido, la canción, el temporizador, el próximo evento, el asistente, una automatización en marcha, «Mantener despierto» y si un programa usa el micrófono o la cámara. Eso último se lee de lo que Windows anota para su página de privacidad: no abre ningún dispositivo.
    - El volumen y el brillo salen en la isla y no en el indicador mientras esté encendida. Un aviso se queda los segundos de `stay`, o hasta que se retira el puntero.
    - **No molestar** por un rato, hasta apagarlo o con horario: lo que llega va a la bandeja sin asomarse. Los recordatorios de la agenda siguen el mismo ajuste.
@@ -175,10 +175,21 @@
 36. **Clima.** Apagado de fábrica. El lugar se elige escribiendo una ciudad: VEIL no averigua dónde está la persona. Está en la barra, en un widget, en la isla y en su página, con 24 horas y siete días. El aviso de lluvia es aparte.
    - Datos de Open-Meteo, sin cuenta ni clave. Se piden cada media hora, solo si algo los muestra, con las coordenadas redondeadas a dos decimales.
    - Sin conexión se muestra lo último que se supo, con su hora.
-37. **Asistente.** Apagado de fábrica. Claude, OpenAI, una dirección compatible u Ollama en el mismo equipo, con la clave de la persona. Se usa desde la isla, su página o el buscador.
+37. **Asistente.** Apagado de fábrica. ChatGPT con el plan de la persona, Claude u OpenAI con su clave, una dirección compatible u Ollama en el mismo equipo. Se usa desde su panel, la isla o el buscador.
+   - **Su panel.** Lo abre y lo cierra el módulo `asistente` de la barra, que viene al lado de Inicio y se suma una sola vez a las barras que ya existían. Se abre a la izquierda, entre la barra y el dock, con todo el alto; `mind.side` lo pasa a la derecha o al medio. Fijado (`mind.pin`) sigue abierto al pasar a otra ventana, sin quedarse con el teclado ni contar como la ventana activa. Otra página de VEIL ocupa su lugar y al cerrarla vuelve; con una ventana a pantalla completa se corre y vuelve después. En el medio no se puede fijar. El clic derecho en el módulo lleva a sus ajustes: no abre el micrófono.
+   - **Cambiar el aspecto.** Tema, modo, fondo animado y una lista cerrada de 32 cosas: acento, material, iconos, medidas del dock, barra, isla, tamaños, desenfoque, animaciones, widgets y dónde se abre el panel. Todo lo que se pide junto se aplica y se deshace junto. Quedan afuera lo que cambia a Windows, el inicio automático, los atajos y los permisos.
+   - **ChatGPT con su plan.** «Continuar con ChatGPT» abre la página de OpenAI en el navegador; la contraseña no pasa por VEIL. Conectar enciende el asistente y elige el primer modelo que ofrece el plan. Mientras se usa, la página del asistente dice «Usando tu plan de ChatGPT» y tiene «Ver uso». Si el plan se agotó o la sesión terminó, lo dice y ofrece qué hacer. Desconectar, borrar los datos y desinstalar quitan la sesión de este equipo y le avisan a OpenAI.
    - La clave vive en el Administrador de credenciales de Windows. No pasa por `config.toml`, los perfiles, el registro ni el diagnóstico.
    - Nada sale hasta que alguien pregunta. La conversación queda en memoria y se va al cerrar VEIL. Un archivo se adjunta solo si se lo arrastra o se lo elige.
-   - Puede hacer siete cosas y nada más: temporizador, No molestar, un evento, el aspecto, abrir una aplicación, buscar y correr una automatización propia. El evento y la automatización se muestran y esperan un sí. No borra, no manda mensajes y no corre comandos. Con un documento adjunto no puede hacer ninguna, para que un texto ajeno no dé órdenes.
+   - Hace una lista cerrada de cosas: temporizador, No molestar, el aspecto, abrir una aplicación, buscar, correr una automatización propia, sumar y tachar tareas, escribir notas, poner un widget, y agregar, cambiar o cancelar eventos. Todo cambio en el calendario y toda automatización se muestran antes y esperan un sí. No manda mensajes y no corre comandos. Con un documento adjunto no puede hacer ninguna, para que un texto ajeno no dé órdenes.
+   - **Leer lo de la persona.** Las notas con las tareas, y el calendario, son dos permisos apagados de fábrica. Los pide la primera vez que hacen falta, diciendo a qué servicio va lo que lea, y se retiran al cambiar de servicio. Lo leído viaja marcado como texto ajeno y, desde ese momento, buscar en internet también espera un sí.
+   - **Buscar en internet.** Permiso aparte, apagado de fábrica. Busca el servicio elegido, en un pedido que lleva solo la pregunta: ni la conversación ni lo leído. Con una dirección compatible o con Ollama se le pregunta a Wikipedia. La respuesta marca de dónde salió cada dato y abajo están las fuentes, con su título y su sitio; se abren con un clic. Después de leer algo de la persona o del equipo, cada búsqueda muestra el texto exacto y espera un sí.
+   - **Mirar el equipo.** Otro permiso apagado de fábrica. Lee la versión de Windows, el procesador, la memoria, los discos, las pantallas, la batería, si hay red y qué programas gastan más. No cambia nada, no cierra programas y no lee archivos, direcciones, el nombre de la red ni de los discos, ni de quién es el equipo.
+   - Los dos se retiran al pasar a otro servicio de internet. Mientras busca o mira, VEIL sigue contestando y Parar lo corta.
+   - **Deshacer.** Cada nota, tarea, widget, evento o cambio de aspecto tiene «Deshacer» al lado, mientras no haya cambiado de nuevo. También se le puede pedir: deshace lo último que hizo.
+   - **Hablarle.** Con el micrófono de la página o de la isla, o `Ctrl+Alt+H`. Se ve lo que va entendiendo; al terminar la frase se manda, `Enter` la manda antes y `Esc` la descarta. Se entiende en el equipo, en inglés, español, italiano o portugués; ningún audio sale ni se escribe. El micrófono se abre solo a pedido y se corta al cerrar donde se ve o al bloquear la sesión. No hay palabra que lo despierte.
+   - **El reconocedor** no viene con VEIL: son 34 MB que se descargan solo si la persona lo acepta, con la suma comprobada, y se borran desde Conexiones.
+   - **Contestar en voz.** Apagado de fábrica. Solo lee lo que se preguntó hablando, con una voz de Windows. Un pedido de permiso se lee y acepta «sí» o «no» dichos; cualquier otra cosa no acepta nada. Con otro interruptor vuelve a escuchar después de contestar; el silencio termina la charla. El parlante de cada respuesta la lee a pedido.
 38. **Conexiones.** Todas apagadas de fábrica, en Personalización → Conexiones.
    - **Buzón.** Otros programas del equipo le avisan a VEIL en `127.0.0.1:47600`, con una ficha secreta. Rechaza lo que venga de una página web y acepta hasta 64 KB por aviso y 60 avisos por minuto. Lo que llega solo se muestra: no se ejecuta nada y un enlace se abre con un clic y solo si es `https`.
    - **Recetas** para copiar: Claude Code, Codex, n8n, PowerShell y curl. VEIL no toca la configuración de esos programas.
@@ -233,7 +244,7 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `tray` | Leer los iconos de la bandeja de Explorer. Por defecto `true`. En `false` el botón abre la de Windows. |
 | `reserve_bar`, `all_displays` | Reserva superior de VEIL y barra superior por pantalla. Por defecto `true` y `false`. |
 | `seconds`, `widgets` | Segundos en barra superior y acceso a Widgets en Sistema. Por defecto `false` y `true`. |
-| `bar_left`, `bar_center`, `bar_right` | Módulos de cada zona, en orden: `inicio`, `buscar`, `sistema`, `titulo`, `musica`, `ventanas`, `reloj`, `hora2`, `idioma`, `red`, `sonido`, `bateria`, `recursos`, `bandeja`, `ajustes`, `separador`, `espacio`, `texto`. |
+| `bar_left`, `bar_center`, `bar_right` | Módulos de cada zona, en orden: `inicio`, `asistente`, `buscar`, `sistema`, `titulo`, `musica`, `ventanas`, `reloj`, `hora2`, `idioma`, `red`, `sonido`, `bateria`, `recursos`, `bandeja`, `ajustes`, `separador`, `espacio`, `texto`. |
 | `bar_text`, `second_zone` | Texto del módulo fijo y zona horaria de Windows de la segunda hora. Vacíos por defecto. |
 | `[menus]` | `density` (`compact`, `normal`, `wide`: filas de 28, 34 y 42), `icons`, `shortcuts`, `delay` de 0 a 600 ms, `radius` de 0 a 24, o −1 para el del tema, `head`, `quick`, `tint` y `mark` (`soft`, `accent`, `line`). Una tabla por menú guarda lo oculto y el orden; `[[menus.custom]]`, las filas propias. |
 | `[modules]` | Por módulo: aspecto (`icon`, `text`, `both`) y acción de cada clic y de la rueda. |
@@ -253,8 +264,8 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `[notices]` | `on`, `hide` (texto oculto hasta pasar el puntero) y `count` (cantidad en el dock). De fábrica `false`, `false` y `true`. |
 | `[agenda]` | `first` (`auto`, `monday`, `saturday` o `sunday`), `weeks` (número de semana), `alerts`, `remind` (minutos antes en un evento nuevo, −1 para ninguno) y `view` (`month`, `week` o `agenda`). De fábrica `auto`, `false`, `true`, `10` y `month`. |
 | `[weather]` | `on`, `place`, `latitude`, `longitude`, `units` (`auto`, `c` o `f`) y `rain`. De fábrica apagado y sin lugar. |
-| `[island]` | `on`, `style` (`notch`, `pill` o `glass`), `size` (`small`, `normal` o `large`), `hide`, `screen` (`main` o `pointer`), `open` (`click` o `hover`), `stay` en segundos, `sound`, `osd`, las listas `rest`, `tell`, `board` y `mute`, `silent`, y `hours` con `from` y `to`. De fábrica encendida, `notch`, `normal`. |
-| `[mind]` | `on`, `provider` (`claude`, `openai`, `compatible` u `ollama`), el modelo de cada uno, `address`, `ollama_at` y `tools`. Nunca lleva claves. De fábrica apagado. |
+| `[island]` | `on`, `style` (`notch` o `pill`), `color` (`black`, `bar` o `glass`), `tint` (0.55–1), `size` (`small`, `normal` o `large`), `hide`, `screen` (`main` o `pointer`), `open` (`click` o `hover`), `stay` en segundos, `sound`, `osd`, las listas `rest`, `tell`, `board` y `mute`, `silent`, y `hours` con `from` y `to`. De fábrica encendida, `notch`, `black`, opaca, `normal`. |
+| `[mind]` | `on`, `provider` (`claude`, `chatgpt`, `openai`, `compatible` u `ollama`), el modelo de cada uno, `address`, `ollama_at`, `tools`, y los permisos `web` y `machine`. Nunca lleva claves ni la sesión de ChatGPT. De fábrica apagado. |
 | `[hooks]` | `on` y `port` del buzón, `flows` y `flows_at` de n8n, `topics`, `topics_at` y `topic` de ntfy. Nunca lleva fichas ni claves. De fábrica todo apagado. |
 | `[privacy]` | `windows` (ventanas abiertas) y `music` (lo que suena). De fábrica `true` los dos. Las demás fuentes conservan su clave: `scenes.spectrum`, `search.files`, `recent_files`, `search.clipboard`, `notices.on` y `search.history`. |
 | `[tiling]` | `gap` 0–24 entre ventanas y `keys` para las flechas. De fábrica 8 y `false`. |
@@ -281,6 +292,7 @@ La versión 0.2 cambia el formato de 0.1. Usar la plantilla del repositorio; `sc
 | `cache/webview/` | Datos del navegador de las escenas, separados de Edge |
 | `notas/` | Un `.txt` por nota y por lista de tareas, y un `.habitos` por hábito. Quitar el widget no los borra |
 | `agenda/` | Un `.ics` por calendario, que abre cualquier otro programa. «Borrar datos…» no los toca |
+| `voz/` | El reconocedor de voz, si se descargó. Se borra desde Personalización → Conexiones y al desinstalar. Nunca hay audio |
 | `cache/video.txt` | Con qué resultado se probó el video puesto de fondo. Se puede borrar |
 | `VEIL reposo.scr` | Copia de VEIL como protector de pantalla, si se preparó |
 | `copias/fondo-original.toml` | El fondo anterior al primer cambio |

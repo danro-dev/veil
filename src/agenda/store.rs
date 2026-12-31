@@ -145,6 +145,8 @@ pub struct Book {
     pub list: Vec<Calendar>,
     /// Cambia con cada cambio.
     pub rev: u32,
+    /// Cambia solo con lo que cambia la persona, no con lo que trae un calendario suscrito.
+    pub steps: u32,
     past: Vec<Vec<(String, Arc<Vec<Event>>)>>,
 }
 fn mark(path: &Path) -> Option<(u64, SystemTime)> {
@@ -577,6 +579,7 @@ impl Book {
         if self.past.len() > STEPS {
             self.past.remove(0);
         }
+        self.steps += 1;
         self.rev += 1;
         Ok(())
     }
@@ -669,6 +672,7 @@ impl Book {
             let home = self.home.clone();
             self.list[i].settle(&home)
         }
+        self.steps += 1;
         self.rev += 1;
         Ok(true)
     }

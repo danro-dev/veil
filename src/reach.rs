@@ -13,7 +13,7 @@ impl Ui {
         }
         // Con un panel abierto se vuelve a donde se estaba antes de abrirlo.
         let before = self.origin;
-        self.dismiss(false);
+        self.give_way(false);
         let fg = active();
         self.reach_from = if self.own_window(fg) || self.is_bar(fg as HWND) {
             before

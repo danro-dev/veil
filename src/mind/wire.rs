@@ -1,15 +1,21 @@
 //! Lo que se le manda a cada servicio y cómo se entiende lo que contesta. Acá no hay red: todo se
 //! prueba con texto. Lo que llega es ajeno: nada se da por bueno sin mirarlo.
+use super::web::Source;
 use serde_json::{json, Value};
 
-/// Los dos idiomas que se hablan: el de Claude y el que comparten los demás.
+/// Los idiomas que se hablan: el de Claude, el que comparten los demás y el del plan de ChatGPT.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Claude,
     Chat,
+    Plan,
 }
+/// Con el plan de ChatGPT, las herramientas de un programa van en un grupo con su nombre.
+const GROUP: &str = "veil";
 /// Tope de una respuesta para Claude, que exige decir uno.
 const MOST: u32 = 16_000;
+/// Búsquedas que puede hacer Claude para contestar una. A las demás no se les puede decir.
+const SEARCHES: u32 = 4;
 /// Piezas de una misma respuesta. Un servicio sano no se acerca.
 const PIECES: usize = 400;
 
@@ -17,6 +23,8 @@ const PIECES: usize = 400;
 pub enum Step {
     Text(String),
     Thinking,
+    /// De dónde salió lo último que escribió.
+    Cited(Vec<Source>),
 }
 /// Lo que el modelo quiere hacer.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,7 +53,7 @@ pub enum End {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Round {
-    /// Para mandársela de vuelta tal como vino.
+    /// Para mandársela de vuelta tal como vino. Una lista, si vino en varias piezas.
     pub message: Value,
     pub calls: Vec<Call>,
     pub end: End,
@@ -58,6 +66,10 @@ pub struct Extras {
     pub plain: bool,
     /// Que Claude pase a otro modelo suyo si el elegido no quiere contestar.
     pub fall: bool,
+    /// Que mande cifrado lo que pensó: con el plan no guarda nada y hay que devolvérselo.
+    pub keep: bool,
+    /// Que busque él en internet.
+    pub web: bool,
 }
 pub struct Tool {
     pub name: &'static str,
@@ -103,9 +115,16 @@ pub fn body(
             all.extend_from_slice(messages);
             json!({"model": model, "stream": true, "messages": all})
         }
+        Kind::Plan => json!({
+            "model": model,
+            "stream": true,
+            "store": false,
+            "instructions": system,
+            "input": messages,
+        }),
     };
     if !tools.is_empty() {
-        out["tools"] = tools
+        let list: Vec<_> = tools
             .iter()
             .map(|t| match kind {
                 Kind::Claude => {
@@ -113,14 +132,36 @@ pub fn body(
                 }
                 Kind::Chat => json!({"type": "function", "function":
                     {"name": t.name, "description": t.about, "parameters": t.schema}}),
+                Kind::Plan => json!({"type": "function", "name": t.name,
+                    "description": t.about, "parameters": t.schema}),
             })
-            .collect()
+            .collect();
+        out["tools"] = if kind == Kind::Plan {
+            json!([{"type": "namespace", "name": GROUP,
+                "description": "What VEIL can do on this computer", "tools": list}])
+        } else {
+            list.into()
+        }
+    }
+    if with.web {
+        let own = match kind {
+            Kind::Claude => json!({"type": "web_search_20250305", "name": "web_search",
+                "max_uses": SEARCHES}),
+            _ => json!({"type": "web_search"}),
+        };
+        match &mut out["tools"] {
+            Value::Array(all) => all.push(own),
+            none => *none = json!([own]),
+        }
     }
     if with.plain {
         out["reasoning_effort"] = "none".into()
     }
     if with.fall {
         out["fallbacks"] = "default".into()
+    }
+    if with.keep {
+        out["include"] = json!(["reasoning.encrypted_content"])
     }
     out
 }
@@ -140,6 +181,10 @@ pub fn answers(kind: Kind, all: &[Answer]) -> Vec<Value> {
         Kind::Chat => all
             .iter()
             .map(|a| json!({"role": "tool", "tool_call_id": a.id, "content": a.text}))
+            .collect(),
+        Kind::Plan => all
+            .iter()
+            .map(|a| json!({"type": "function_call_output", "call_id": a.id, "output": a.text}))
             .collect(),
     }
 }
@@ -185,6 +230,8 @@ pub struct Reader {
     asked: Vec<Asked>,
     text: String,
     told: usize,
+    /// Las fuentes de la pieza que está llegando.
+    cited: Vec<Source>,
     end: Option<String>,
     done: bool,
     /// Un error que llegó con la respuesta empezada.
@@ -198,6 +245,7 @@ impl Reader {
             asked: vec![],
             text: String::new(),
             told: 0,
+            cited: vec![],
             end: None,
             done: false,
             fault: None,
@@ -220,6 +268,7 @@ impl Reader {
         match self.kind {
             Kind::Claude => self.claude(&v),
             Kind::Chat => self.chat(&v),
+            Kind::Plan => self.plan(&v),
         }
     }
     fn say(&mut self, text: &str) -> Option<Step> {
@@ -248,6 +297,7 @@ impl Reader {
                         self.say(&first)
                     }
                     "thinking" | "redacted_thinking" => Some(Step::Thinking),
+                    "server_tool_use" | "web_search_tool_result" => Some(Step::Thinking),
                     _ => None,
                 }
             }
@@ -279,8 +329,20 @@ impl Reader {
                         self.asked[i].input.push_str(more);
                         None
                     }
+                    "citations_delta" => {
+                        let one = &delta["citation"];
+                        match &mut block["citations"] {
+                            Value::Array(all) => all.push(one.clone()),
+                            none => *none = json!([one]),
+                        }
+                        self.cited.extend(Source::read(one));
+                        None
+                    }
                     _ => None,
                 }
+            }
+            "content_block_stop" if !self.cited.is_empty() => {
+                Some(Step::Cited(std::mem::take(&mut self.cited)))
             }
             "message_delta" => {
                 if let Some(end) = v["delta"]["stop_reason"].as_str() {
@@ -340,6 +402,45 @@ impl Reader {
                 .then_some(Step::Thinking),
         }
     }
+    fn plan(&mut self, v: &Value) -> Option<Step> {
+        let kind = v["type"].as_str()?;
+        match kind {
+            // Lo que no quiere hacer también lo dice con palabras.
+            "response.output_text.delta" | "response.refusal.delta" => {
+                self.say(v["delta"].as_str()?)
+            }
+            // Puede avisar qué va a hacer y después contestar: son dos mensajes.
+            "response.output_item.added" => match v["item"]["type"].as_str()? {
+                "message" if !self.text.is_empty() => self.say("\n\n"),
+                "reasoning" | "web_search_call" => Some(Step::Thinking),
+                _ => None,
+            },
+            "response.output_item.done" => {
+                if self.blocks.len() < PIECES && v["item"].is_object() {
+                    self.blocks.push(v["item"].clone())
+                }
+                None
+            }
+            "response.output_text.annotation.added" => {
+                Source::read(&v["annotation"]).map(|s| Step::Cited(vec![s]))
+            }
+            // Lo único que dice que terminó bien.
+            "response.completed" | "response.incomplete" => {
+                let why = v["response"]["incomplete_details"]["reason"].as_str();
+                self.end = Some(why.unwrap_or(kind).into());
+                self.done = true;
+                None
+            }
+            "response.failed" | "error" => {
+                let own = [&v["response"]["error"], &v["error"]];
+                let own = own.into_iter().find(|e| !e.is_null());
+                self.fault = Some(own.unwrap_or(v).clone());
+                None
+            }
+            k if k.starts_with("response.reasoning") => Some(Step::Thinking),
+            _ => None,
+        }
+    }
     /// Una respuesta que vino entera aunque se la pidió de a partes.
     pub fn whole(&mut self, v: &Value) -> Option<Step> {
         let message = v["choices"].get(0)?;
@@ -358,6 +459,7 @@ impl Reader {
         Some(match self.kind {
             Kind::Claude => self.claude_round(),
             Kind::Chat => self.chat_round(),
+            Kind::Plan => self.plan_round(),
         })
     }
     fn claude_round(mut self) -> Round {
@@ -370,6 +472,12 @@ impl Reader {
         };
         let mut calls = vec![];
         for (block, asked) in self.blocks.iter_mut().zip(&self.asked) {
+            // Lo que buscó él mismo no se contesta, pero vuelve entero si hay que pedirle que siga.
+            if block["type"] == "server_tool_use" {
+                if let Ok(input @ Value::Object(_)) = serde_json::from_str(&asked.input) {
+                    block["input"] = input
+                }
+            }
             if block["type"] == "tool_use" {
                 let input = match asked.input.trim() {
                     "" => Some(json!({})),
@@ -409,6 +517,49 @@ impl Reader {
                 end
             },
             calls,
+        }
+    }
+    fn plan_round(self) -> Round {
+        let mut calls = vec![];
+        let mut items = vec![];
+        for mut b in self.blocks {
+            match b["type"].as_str() {
+                Some("function_call") => {
+                    let name = b["name"].as_str().unwrap_or_default();
+                    let id = b["call_id"].as_str().unwrap_or_default();
+                    let input = match b["arguments"].as_str().unwrap_or_default().trim() {
+                        "" => Some(json!({})),
+                        text => serde_json::from_str(text).ok().filter(Value::is_object),
+                    };
+                    calls.push(Call {
+                        id: id.into(),
+                        name: name.into(),
+                        input: input.clone(),
+                    });
+                    // Lo que no era JSON tampoco lo acepta de vuelta.
+                    if input.is_none() {
+                        b["arguments"] = "{}".into()
+                    }
+                }
+                // OpenAI no la guardó: sin lo cifrado no la reconoce.
+                Some("reasoning") if !b["encrypted_content"].is_string() => continue,
+                _ => {}
+            }
+            items.push(b)
+        }
+        let end = match self.end.as_deref() {
+            Some("max_output_tokens" | "response.incomplete") => End::Long,
+            Some("content_filter") => End::Refused,
+            _ if !calls.is_empty() => End::Tools,
+            _ => End::Done,
+        };
+        if end != End::Tools {
+            calls.clear()
+        }
+        Round {
+            message: items.into(),
+            calls,
+            end,
         }
     }
     fn chat_round(self) -> Round {
@@ -479,7 +630,7 @@ mod test {
             .iter()
             .filter_map(|s| match s {
                 Step::Text(t) => Some(t.as_str()),
-                Step::Thinking => None,
+                _ => None,
             })
             .collect()
     }
@@ -595,6 +746,183 @@ mod test {
         assert_eq!(r.finish().unwrap().end, End::Done);
     }
     #[test]
+    fn the_plan_of_chatgpt() {
+        let line = |v: Value| format!("event: x\ndata: {v}\n\n");
+        let item = |v: Value| line(json!({"type":"response.output_item.done","item":v}));
+        let more = |t: &str| line(json!({"type":"response.output_text.delta","delta":t}));
+        let open = |k: &str| line(json!({"type":"response.output_item.added","item":{"type":k}}));
+        let text = [
+            line(json!({"type":"response.created","response":{"id":"r"}})),
+            open("reasoning"),
+            line(json!({"type":"response.reasoning_summary_text.delta","delta":"mmm"})),
+            item(json!({"type":"reasoning","id":"rs_1","encrypted_content":"cifrado"})),
+            item(json!({"type":"reasoning","id":"rs_2","encrypted_content":null})),
+            open("message"),
+            more("Voy "),
+            more("ñandú"),
+            item(json!({"type":"message","role":"assistant","content":[]})),
+            open("message"),
+            more("Listo"),
+            item(json!({"type":"function_call","call_id":"c1","name":"set_timer","namespace":"veil","arguments":"{\"minutes\":5}"})),
+            item(json!({"type":"function_call","call_id":"c2","name":"x","arguments":"{\"a"})),
+            line(json!({"type":"response.completed","response":{"id":"r"}})),
+        ]
+        .concat();
+        for cut in 1..70 {
+            let (steps, r) = read(Kind::Plan, &text, cut);
+            assert_eq!(said(&steps), "Voy ñandú\n\nListo", "{cut}");
+            assert_eq!(steps[0], Step::Thinking);
+            let round = r.finish().unwrap();
+            assert_eq!((round.end, round.calls.len()), (End::Tools, 2));
+            assert_eq!(round.calls[0].input, Some(json!({"minutes": 5})));
+            assert_eq!(round.calls[1].input, None);
+            let all = round.message.as_array().unwrap();
+            // Lo pensado vuelve si vino cifrado; si no, no se manda.
+            assert_eq!(all.len(), 4);
+            assert_eq!(all[0]["encrypted_content"], "cifrado");
+            assert_eq!(all[2]["namespace"], "veil");
+            assert_eq!(all[3]["arguments"], "{}");
+        }
+        // Sin el final no es una respuesta.
+        let half = &text[..text.find("response.completed").unwrap() - 20];
+        assert_eq!(read(Kind::Plan, half, 50).1.finish(), None);
+        let end = |v: Value| read(Kind::Plan, &(more("a") + &line(v)), 9).1;
+        let cut = json!({"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}});
+        assert_eq!(end(cut).finish().unwrap().end, End::Long);
+        let no = json!({"type":"response.incomplete","response":{"incomplete_details":{"reason":"content_filter"}}});
+        assert_eq!(end(no).finish().unwrap().end, End::Refused);
+        let bad = json!({"type":"response.failed","response":{"error":{"code":"server_error"}}});
+        assert_eq!(end(bad).fault.unwrap()["code"], "server_error");
+        let bad = end(json!({"type":"error","code":"rate_limit","message":"x"}));
+        assert!(bad.done() && bad.fault.unwrap()["code"] == "rate_limit");
+    }
+    #[test]
+    fn what_the_plan_accepts() {
+        let tool = Tool {
+            name: "x",
+            about: "y",
+            schema: json!({"type": "object"}),
+        };
+        let with = Extras {
+            tools: true,
+            plain: false,
+            fall: false,
+            keep: true,
+            web: false,
+        };
+        let v = body(Kind::Plan, "m", "s", &[user("hola")], &[tool], with);
+        let keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+        // Cualquier otra cosa la rechaza.
+        let mut want = [
+            "model",
+            "stream",
+            "store",
+            "instructions",
+            "input",
+            "tools",
+            "include",
+        ];
+        want.sort_unstable();
+        let mut keys: Vec<_> = keys.iter().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, want);
+        assert!(v["store"] == false && v["stream"] == true && v["instructions"] == "s");
+        assert_eq!(v["tools"][0]["type"], "namespace");
+        assert_eq!(v["tools"][0]["tools"][0]["parameters"]["type"], "object");
+        let one = Answer {
+            id: "c1".into(),
+            text: "hecho".into(),
+            bad: false,
+        };
+        let a = answers(Kind::Plan, &[one]);
+        assert_eq!(
+            a[0],
+            json!({"type":"function_call_output","call_id":"c1","output":"hecho"})
+        );
+    }
+    #[test]
+    fn claude_searches_and_cites() {
+        let line = |v: Value| format!("data: {v}\n\n");
+        let start = |i: usize, b: Value| {
+            line(json!({"type":"content_block_start","index":i,"content_block":b}))
+        };
+        let more =
+            |i: usize, d: Value| line(json!({"type":"content_block_delta","index":i,"delta":d}));
+        let stop = |i: usize| line(json!({"type":"content_block_stop","index":i}));
+        let from = |url: &str| {
+            json!({"type":"citations_delta","citation":{
+            "type":"web_search_result_location","url":url,"title":"Una\u{7} página","encrypted_index":"x","cited_text":"y"}})
+        };
+        let text = [
+            start(0, json!({"type":"server_tool_use","id":"s1","name":"web_search","input":{}})),
+            more(0, json!({"type":"input_json_delta","partial_json":"{\"query\":"})),
+            more(0, json!({"type":"input_json_delta","partial_json":"\"torre\"}"})),
+            stop(0),
+            start(1, json!({"type":"web_search_tool_result","tool_use_id":"s1","content":[{"type":"web_search_result","url":"https://a.com"}]})),
+            stop(1),
+            start(2, json!({"type":"text","text":"","citations":[]})),
+            more(2, from("https://a.com/x")),
+            more(2, json!({"type":"text_delta","text":"Mide 324 metros"})),
+            more(2, from("javascript:alert(1)")),
+            stop(2),
+            line(json!({"type":"message_delta","delta":{"stop_reason":"pause_turn"}})),
+            line(json!({"type":"message_stop"})),
+        ]
+        .concat();
+        for cut in [1, 7, 50, 900] {
+            let (steps, r) = read(Kind::Claude, &text, cut);
+            assert_eq!(said(&steps), "Mide 324 metros");
+            let own = Source {
+                url: "https://a.com/x".into(),
+                title: "Una página".into(),
+            };
+            assert_eq!(steps.last(), Some(&Step::Cited(vec![own])));
+            let round = r.finish().unwrap();
+            // Lo suyo no se contesta: se le devuelve igual para que siga.
+            assert_eq!((round.end, round.calls.len()), (End::Paused, 0));
+            let content = round.message["content"].as_array().unwrap();
+            assert_eq!(content[0]["input"]["query"], "torre");
+            assert_eq!(content[1]["content"][0]["url"], "https://a.com");
+            assert_eq!(content[2]["citations"].as_array().unwrap().len(), 2);
+        }
+    }
+    #[test]
+    fn openai_cites_too() {
+        let line = |v: Value| format!("data: {v}\n\n");
+        let text = [
+            line(json!({"type":"response.output_item.added","item":{"type":"web_search_call"}})),
+            line(json!({"type":"response.output_text.delta","delta":"Mide 324 metros"})),
+            line(json!({"type":"response.output_text.annotation.added","annotation":{"type":"file_citation","filename":"x"}})),
+            line(json!({"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","start_index":0,"end_index":4,"url":"https://a.com/x","title":""}})),
+            line(json!({"type":"response.completed","response":{}})),
+        ]
+        .concat();
+        let (steps, r) = read(Kind::Plan, &text, 40);
+        assert_eq!(steps[0], Step::Thinking);
+        // Sin título, el sitio.
+        let own = Source {
+            url: "https://a.com/x".into(),
+            title: "a.com".into(),
+        };
+        assert_eq!(steps.last(), Some(&Step::Cited(vec![own])));
+        assert_eq!(r.finish().unwrap().end, End::Done);
+    }
+    #[test]
+    fn who_searches() {
+        let with = Extras {
+            tools: false,
+            plain: false,
+            fall: false,
+            keep: false,
+            web: true,
+        };
+        let v = body(Kind::Claude, "m", "s", &[user("hola")], &[], with);
+        assert_eq!(v["tools"][0]["name"], "web_search");
+        assert_eq!(v["tools"][0]["max_uses"], SEARCHES);
+        let v = body(Kind::Plan, "m", "s", &[user("hola")], &[], with);
+        assert_eq!(v["tools"], json!([{"type": "web_search"}]));
+    }
+    #[test]
     fn drafts_stay_hidden() {
         let mut r = Reader::new(Kind::Chat);
         let mut out = String::new();
@@ -618,6 +946,8 @@ mod test {
             tools: true,
             plain: false,
             fall: true,
+            keep: false,
+            web: false,
         };
         let claude = body(Kind::Claude, "m", "s", &[user("hola")], &[tool], all);
         assert_eq!(claude["tools"][0]["input_schema"]["type"], "object");
@@ -630,6 +960,8 @@ mod test {
             tools: false,
             plain: true,
             fall: false,
+            keep: false,
+            web: false,
         };
         let chat = body(Kind::Chat, "m", "s", &[user("hola"), own("sí")], &[], none);
         assert_eq!(chat["messages"].as_array().unwrap().len(), 3);

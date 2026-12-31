@@ -45,7 +45,11 @@ pub enum Shape {
     Round(i32),
     /// Franja de este alto cuyas esquinas inferiores se curvan hacia los bordes.
     Hug(i32),
+    /// La isla: el radio de abajo y la curva con la que nace del borde de la pantalla.
+    Island([f32; 2]),
 }
+/// Una silueta dentro de la ventana, y con cuánta opacidad va lo que lleva debajo.
+pub type Cut = ([i32; 4], Shape, u8);
 /// Silueta de Direct2D para la composición.
 #[implement(IGeometrySource2D, IGeometrySource2DInterop)]
 struct Outline(ID2D1Geometry);
@@ -118,6 +122,23 @@ impl Studio {
             pen.AddArc(&arc(w - r, face));
             pen.AddLine(point(r, face));
             pen.AddArc(&arc(0., h));
+            pen.EndFigure(D2D1_FIGURE_END_CLOSED);
+            pen.Close()?;
+            let source: IGeometrySource2D = Outline(path.cast()?).into();
+            CompositionPath::Create(&source)
+        }
+    }
+}
+impl Studio {
+    /// Un contorno hecho de puntos.
+    fn along(&self, at: &[[f32; 2]]) -> Result<CompositionPath> {
+        let at: Vec<_> = at.iter().map(|[x, y]| Vector2 { X: *x, Y: *y }).collect();
+        let first = at.first().copied().unwrap_or_default();
+        unsafe {
+            let path = self.shapes.CreatePathGeometry()?;
+            let pen = path.Open()?;
+            pen.BeginFigure(first, D2D1_FIGURE_BEGIN_FILLED);
+            pen.AddLines(&at);
             pen.EndFigure(D2D1_FIGURE_END_CLOSED);
             pen.Close()?;
             let source: IGeometrySource2D = Outline(path.cast()?).into();
@@ -216,10 +237,18 @@ impl Pane {
                 self.sprite
                     .SetClip(&c.CreateGeometricClipWithGeometry(&path)?)?;
             }
+            Shape::Island([r, flare]) if h >= 2. => {
+                // Los mismos puntos que se pintan: el desenfoque no asoma ni falta en las curvas.
+                let own = w - 2. * flare.ceil();
+                let line = crate::island::outline(w / 2., 0., [own, h, r], flare);
+                let path = c.CreatePathGeometryWithPath(&s.along(&line)?)?;
+                self.sprite
+                    .SetClip(&c.CreateGeometricClipWithGeometry(&path)?)?;
+            }
             _ => {
                 let r = match shape {
                     Shape::Round(r) => (r as f32).min(w / 2.).min(h / 2.),
-                    Shape::Hug(_) => 0.,
+                    _ => 0.,
                 };
                 let r = Vector2 { X: r, Y: r };
                 self.sprite
@@ -272,12 +301,30 @@ pub fn active() -> bool {
 /// Coloca una ventana y su cristal justo debajo. `part` es la silueta dentro de `area`.
 /// Se llama antes de presentar el contenido: las dos se mueven a la vez y ninguna se adelanta.
 pub fn place(over: HWND, area: [i32; 4], part: [i32; 4], shape: Shape, alpha: u8) {
-    let shadow = shade::place(over, area, part, shape);
+    let cut = (part, shape, alpha);
+    cast(over, area, cut, Some(cut))
+}
+/// Lo mismo con una sombra que no sigue la misma silueta, o sin ninguna.
+pub fn cast(over: HWND, area: [i32; 4], (part, shape, alpha): Cut, dark: Option<Cut>) {
+    let shadow = dark.and_then(|(part, shape, _)| shade::place(over, area, part, shape));
     let pane = blur(over, area, part, shape, alpha, shadow);
     if let (None, Some((hwnd, at))) = (pane, shadow) {
         together(over, area, &[(hwnd, at)])
     }
-    shade::present(over, pane.unwrap_or(over), alpha)
+    let below = pane.unwrap_or(over);
+    match dark {
+        Some((_, _, alpha)) => shade::present(over, below, alpha),
+        None => shade::show(over, below, false),
+    }
+}
+/// Si una ventana tiene cristal debajo, para las comprobaciones.
+#[cfg(debug_assertions)]
+pub fn under(over: HWND) -> bool {
+    STATE.with_borrow(|s| s.panes.contains_key(&(over as usize)))
+}
+/// Saca el cristal de una ventana que pasó a ser opaca. La sombra queda.
+pub fn bare(over: HWND) {
+    STATE.with_borrow_mut(|s| s.panes.remove(&(over as usize)));
 }
 /// Mueve una ventana y lo que lleva debajo en un solo paso.
 fn together(over: HWND, [x, y, ..]: [i32; 4], under: &[(HWND, [i32; 2])]) {

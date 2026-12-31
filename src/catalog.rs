@@ -239,6 +239,13 @@ toggles! {
     AgendaAlerts "agenda.alerts" "Avisar antes de cada evento" agenda.alerts;
     AgendaWeeks "agenda.weeks" "Número de semana" agenda.weeks;
     MindTools "mind.tools" "Que pueda hacer cosas en VEIL" mind.tools;
+    MindNotes "mind.notes" "Que pueda leer tus notas y tareas" mind.notes;
+    MindAgenda "mind.agenda" "Que pueda leer tu calendario" mind.agenda;
+    MindMachine "mind.machine" "Que pueda mirar cómo está el equipo" mind.machine;
+    MindWeb "mind.web" "Que pueda buscar en internet" mind.web;
+    MindSpeak "mind.speak" "Contestar en voz cuando le hablás" mind.speak;
+    MindTalk "mind.talk" "Volver a escuchar después de contestar" mind.talk;
+    MindPin "mind.pin" "Dejarlo abierto al costado" mind.pin;
     Flows "hooks.flows" "Mirar los flujos de n8n" hooks.flows;
     Topics "hooks.topics" "Escuchar un tema de ntfy" hooks.topics;
     SceneDesk "scenes.desktop" "Escenas en el escritorio" scenes.desktop;
@@ -456,7 +463,7 @@ const STEPS: [(Knob, [&str; 2], [&str; 2]); 28] = [
     ),
 ];
 /// Interruptores sin más texto que el suyo.
-const FLIPS: [(Toggle, &str, &str, &str); 48] = [
+const FLIPS: [(Toggle, &str, &str, &str); 55] = [
     (
         Toggle::MenuHead,
         "menus.encabezado",
@@ -564,6 +571,48 @@ const FLIPS: [(Toggle, &str, &str, &str); 48] = [
         "asistente.acciones",
         "Que el asistente pueda hacer cosas en VEIL",
         "ia inteligencia artificial claude",
+    ),
+    (
+        Toggle::MindNotes,
+        "asistente.notas",
+        "Que el asistente pueda leer tus notas y tareas",
+        "ia inteligencia artificial permiso privacidad",
+    ),
+    (
+        Toggle::MindAgenda,
+        "asistente.calendario",
+        "Que el asistente pueda leer tu calendario",
+        "ia inteligencia artificial permiso privacidad agenda eventos",
+    ),
+    (
+        Toggle::MindMachine,
+        "asistente.equipo",
+        "Que el asistente pueda mirar cómo está el equipo",
+        "ia inteligencia artificial permiso privacidad memoria disco batería procesos",
+    ),
+    (
+        Toggle::MindWeb,
+        "asistente.internet",
+        "Que el asistente pueda buscar en internet",
+        "ia inteligencia artificial permiso privacidad web fuentes wikipedia",
+    ),
+    (
+        Toggle::MindSpeak,
+        "asistente.voz",
+        "Que el asistente conteste en voz",
+        "ia inteligencia artificial hablar leer escuchar",
+    ),
+    (
+        Toggle::MindTalk,
+        "asistente.conversar",
+        "Seguir la charla con el asistente sin tocar nada",
+        "ia inteligencia artificial hablar conversación voz micrófono",
+    ),
+    (
+        Toggle::MindPin,
+        "asistente.fijar",
+        "Dejar abierto el asistente al costado",
+        "ia inteligencia artificial panel lateral fijar siempre",
     ),
     (
         Toggle::Flows,
@@ -2116,11 +2165,32 @@ fn short() -> Vec<Item> {
             Action::Island(crate::island::Do::Show(crate::island::Tab::Mind)),
         ),
         own(
+            crate::hotkey::SPEAK,
+            tr!("Hablarle al asistente"),
+            tr!("voz micrófono dictar escuchar inteligencia artificial"),
+            crate::voice::MIC,
+            Action::Mind(crate::mind::Do::Voice(crate::voice::Do::Talk)),
+        ),
+        own(
             "isla.estante",
             tr!("Ver el estante de la isla"),
             tr!("notch archivos guardar arrastrar"),
             "\u{e7b8}",
             Action::Island(crate::island::Do::Show(crate::island::Tab::Shelf)),
+        ),
+        own(
+            "isla.opacidad.aumentar",
+            tr!("Isla más opaca"),
+            tr!("transparencia notch transparente cristal"),
+            "\u{e790}",
+            Action::Step(Knob::IslandTint, 5),
+        ),
+        own(
+            "isla.opacidad.reducir",
+            tr!("Isla más transparente"),
+            tr!("transparencia notch transparente cristal"),
+            "\u{e790}",
+            Action::Step(Knob::IslandTint, -5),
         ),
         own(
             "buscar.comandos",

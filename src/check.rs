@@ -2,12 +2,16 @@
 mod agenda;
 mod control;
 mod desk;
+mod hands;
 mod island;
 mod last;
 mod links;
 mod long;
 mod mono;
+mod web;
 pub use mono::refuses;
+mod side;
+mod voice;
 mod walls;
 use crate::{
     active, dock::Hit, modules, overview::Target, panel::section, theme::Config, visible, Action,

@@ -324,8 +324,10 @@ impl Ui {
     }
     /// Abrir de nuevo lo que ya está a la vista lo cierra.
     pub fn toggle_view(&mut self, page: Page) {
-        if self.showing(page) {
-            self.dismiss(true)
+        // Fijado y sin el teclado, el atajo lo trae adelante en vez de cerrarlo.
+        let mind = page == Page::Mind && self.on_page(page) && active() == self.popup as isize;
+        if self.showing(page) || mind {
+            self.close()
         } else {
             self.open(page)
         }

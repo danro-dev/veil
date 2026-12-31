@@ -27,6 +27,13 @@ fn migrate(mut data: toml::Table) -> Result<toml::Table, String> {
         keys.insert("veil.atajos".into(), "Ctrl+Alt+/".into());
         data.insert("hotkeys".into(), keys.into());
     }
+    // En la 1.2.0 el cristal era una tercera forma: una píldora con los colores de la barra.
+    if let Some(toml::Value::Table(island)) = data.get_mut("island") {
+        if island.get("style").and_then(toml::Value::as_str) == Some("glass") {
+            island.insert("style".into(), "pill".into());
+            island.entry("color").or_insert("bar".into());
+        }
+    }
     Ok(data)
 }
 fn line(s: &str, field: &str) -> usize {
@@ -124,7 +131,8 @@ pub fn parse(s: &str) -> Result<Config, String> {
         ("osd.place", &["bottom", "top", "corner"]),
         ("osd.style", &["bar", "circle", "number"]),
         ("weather.units", &["auto", "c", "f"]),
-        ("island.style", &["notch", "pill", "glass"]),
+        ("island.style", &["notch", "pill"]),
+        ("island.color", &["black", "bar", "glass"]),
         ("island.size", &["small", "normal", "large"]),
         ("island.screen", &["main", "pointer"]),
         ("island.open", &["click", "hover"]),
@@ -132,8 +140,10 @@ pub fn parse(s: &str) -> Result<Config, String> {
         ("agenda.view", &["month", "week", "agenda"]),
         (
             "mind.provider",
-            &["claude", "openai", "compatible", "ollama"],
+            &["claude", "chatgpt", "openai", "compatible", "ollama"],
         ),
+        ("mind.hear", &["auto", "en", "es", "it", "pt"]),
+        ("mind.side", &["left", "right", "center"]),
         ("rest.lock", &["never", "after", "now"]),
         (
             "rest.background",
@@ -198,6 +208,64 @@ pub fn copy_keys(from: &Config, to: &Config, keys: &[&str]) -> Option<Config> {
         };
     }
     data.try_into().ok()
+}
+/// Lo que cambió de una configuración a otra: la clave, cómo estaba y cómo quedó.
+pub type Trail = Vec<(String, Option<toml::Value>, Option<toml::Value>)>;
+pub fn trail(from: &Config, to: &Config) -> Trail {
+    let table = |c: &Config| toml::Table::try_from(c).unwrap_or_default();
+    // Una clave por renglón, también las de adentro de una tabla.
+    let flat = |t: toml::Table| {
+        let mut out = std::collections::BTreeMap::new();
+        for (key, v) in t {
+            match v {
+                toml::Value::Table(own) => {
+                    out.extend(own.into_iter().map(|(k, v)| (format!("{key}.{k}"), v)))
+                }
+                v => {
+                    out.insert(key, v);
+                }
+            }
+        }
+        out
+    };
+    let (mut old, new) = (flat(table(from)), flat(table(to)));
+    let mut out = vec![];
+    for (key, v) in new {
+        let before = old.remove(&key);
+        if before.as_ref() != Some(&v) {
+            out.push((key, before, Some(v)))
+        }
+    }
+    out.extend(old.into_iter().map(|(key, v)| (key, Some(v), None)));
+    out
+}
+/// Vuelve atrás esos cambios. Si alguno ya no está como quedó, no toca nada.
+pub fn back(c: &Config, trail: &Trail) -> Option<Config> {
+    let mut data = toml::Table::try_from(c).ok()?;
+    for (key, before, after) in trail {
+        if entry(&mut data, key).map(|v| &*v) != after.as_ref() {
+            return None;
+        }
+        let (table, name) = match key.split_once('.') {
+            Some((table, name)) => {
+                let own = data.entry(table).or_insert(toml::Table::new().into());
+                (own.as_table_mut()?, name)
+            }
+            None => (&mut data, key.as_str()),
+        };
+        match before {
+            Some(v) => table.insert(name.into(), v.clone()),
+            None => table.remove(name),
+        };
+    }
+    let c: Config = data.try_into().ok()?;
+    c.validate().ok()?;
+    Some(c)
+}
+/// El texto de una clave.
+pub fn read(c: &Config, key: &str) -> Option<String> {
+    let mut data = toml::Table::try_from(c).ok()?;
+    Some(entry(&mut data, key)?.as_str()?.to_owned())
 }
 /// Escribe un texto en una clave y vuelve a comprobar todo.
 pub fn put(c: &Config, key: &str, value: &str) -> Option<Config> {
@@ -396,4 +464,23 @@ fn recovery() {
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir.join("copias")).unwrap();
     fs::remove_dir(dir).unwrap();
+}
+#[test]
+fn the_glass_island_became_a_color() {
+    let own = |s: &str| parse(&format!("{}\n[island]\n{s}", bare())).unwrap().island;
+    fn bare() -> String {
+        let all = include_str!("../config.example.toml");
+        let at = all.find("[island]").unwrap();
+        let next = all[at..].find("\n\n").unwrap();
+        format!("{}{}", &all[..at], &all[at + next..])
+    }
+    let old = own("style = \"glass\"");
+    assert_eq!((old.style.as_str(), old.color.as_str()), ("pill", "bar"));
+    let new = own("style = \"notch\"");
+    assert_eq!((new.color.as_str(), new.tint), ("black", 1.));
+    let mut clear = own("color = \"glass\"");
+    clear.clear_up();
+    assert_eq!(clear.tint, 0.7);
+    let low = own("color = \"glass\"\ntint = 0.1");
+    assert_eq!(low.tint, 0.55);
 }
