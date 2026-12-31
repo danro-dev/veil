@@ -5,11 +5,11 @@
 <br><br>
 
 **A dock, a top bar, a smart island, a real calendar, widgets and living wallpapers that all share one style.**<br>
-A single 16 MB program that sits on top of Windows without replacing it.
+A single 18 MB program that sits on top of Windows without replacing it.
 
 **English** · [Español](README.es.md)
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11, 64-bit](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Made with Rust](https://img.shields.io/badge/Rust-native_Win32-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-4b5bdc?style=flat-square&labelColor=241a55)
@@ -110,7 +110,7 @@ There are two ways to use it:
 
 | | Installed | Portable |
 |---|---|---|
-| File | `VEIL-1.2.0.exe` | `VEIL-1.2.0-portable.zip` |
+| File | `VEIL-1.3.0.exe` | `VEIL-1.3.0-portable.zip` |
 | How to use it | Open it and choose **Install** | Extract it and open `veil.exe` |
 | Your data | `%LOCALAPPDATA%\VEIL` | The program’s own folder |
 | Removing it | Settings → Apps | Quit VEIL and delete the folder |
@@ -200,7 +200,7 @@ Six features use parts of Windows with no public contract: hiding its taskbar, r
 
 ## Status
 
-Version 1.2 passes 464 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, and the assistant, automations and calendar subscriptions against the real services: they were tested with stand-ins. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
+Version 1.3 passes 501 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, speaking to it through a real microphone, and internet search, Claude and OpenAI keys, automations and calendar subscriptions against the real services: they were tested with stand-ins. ChatGPT with a plan was tested with a real account. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
 
 Found a problem? [Open an issue](https://github.com/danro-dev/veil/issues), in English or Spanish, with the text from **Personalization → Advanced → Diagnostics**: it doesn’t include window titles or paths.
 

@@ -1,4 +1,4 @@
-# VEIL 1.2 · Contrato de uso
+# VEIL 1.3 · Contrato de uso
 
 **Condición de uso:** ocultamiento de la barra nativa opcional y reversible. [Funciones y pruebas de aceptación](BARRA-WINDOWS.md).
 

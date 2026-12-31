@@ -5,11 +5,11 @@
 <br><br>
 
 **Dock, barra, una isla inteligente, un calendario de verdad, widgets y fondos vivos, todo del mismo estilo.**<br>
-Un solo programa de 16 MB que va encima de Windows, sin reemplazarlo.
+Un solo programa de 18 MB que va encima de Windows, sin reemplazarlo.
 
 [English](README.md) · **Español**
 
-![Versión 1.2.0](https://img.shields.io/badge/versión-1.2.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Versión 1.3.0](https://img.shields.io/badge/versión-1.3.0-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11 de 64 bits](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-4b5bdc?style=flat-square&labelColor=241a55)
@@ -110,7 +110,7 @@ Hay dos formas de usarlo:
 
 | | Instalada | Portable |
 |---|---|---|
-| Archivo | `VEIL-1.2.0.exe` | `VEIL-1.2.0-portable.zip` |
+| Archivo | `VEIL-1.3.0.exe` | `VEIL-1.3.0-portable.zip` |
 | Cómo se usa | Abrilo y elegí **Instalar** | Descomprimila y abrí `veil.exe` |
 | Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
 | Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |
@@ -200,7 +200,7 @@ Seis funciones usan partes de Windows sin contrato público: ocultar su barra, l
 
 ## Estado
 
-La 1.2 pasa 464 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador, juegos en pantalla completa exclusiva, y el asistente, las automatizaciones y los calendarios suscritos contra los servicios reales: se probaron con sustitutos. [La lista entera](docs/desarrollo/ROADMAP.md).
+La 1.3 pasa 501 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador, juegos en pantalla completa exclusiva, hablarle con un micrófono de verdad, y la búsqueda en internet, las claves de Claude y OpenAI, las automatizaciones y los calendarios suscritos contra los servicios reales: se probaron con sustitutos. ChatGPT con un plan se probó con una cuenta real. [La lista entera](docs/desarrollo/ROADMAP.md).
 
 ¿Encontraste un fallo? [Abrí un aviso](https://github.com/danro-dev/veil/issues) con el texto de **Personalización → Avanzado → Diagnóstico**: no incluye títulos de ventanas ni rutas.
 
