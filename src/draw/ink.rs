@@ -268,6 +268,11 @@ impl Canvas {
         self.coat(&Track::round(real, r as f32), real, fill, t);
         self.frame(area, r, t, k)
     }
+    /// El fondo de una ventana entera: el de los paneles, sin nada que se vea detrás.
+    pub fn back(&self, area: [i32; 4], t: &Theme) {
+        let real = area.map(|v| v as f32);
+        self.coat(&Track::round(real, 0.), real, t.panel | 0xff00_0000, t)
+    }
     /// El fondo de una superficie con cualquier contorno, sin borde.
     pub fn skin(&self, line: &[[f32; 2]], area: [i32; 4], fill: u32, t: &Theme) {
         self.coat(&Track::points(line), area.map(|v| v as f32), fill, t)

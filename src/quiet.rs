@@ -1,7 +1,7 @@
 //! Juegos y presentaciones: mientras duran, VEIL no dibuja, no escucha y no despierta solo.
 use crate::{
-    active, control, events, extras, monitor, motion, osd, rest, shell, short, spaces, view,
-    visible, Config, Ui,
+    active, control, events, extras, monitor, motion, osd, rest, shell, short, spaces, update,
+    view, visible, Config, Ui,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -106,7 +106,7 @@ impl Ui {
             }
             // Uno que ya estaba en camino volvería a encender los demás. Quedan la alarma, el fin
             // de «mantener despierto» y el de una medición.
-            WM_TIMER if !matches!(msg.wParam, 9 | short::AWAKE | short::TEMPO) => unsafe {
+            WM_TIMER if !matches!(msg.wParam, 9 | short::AWAKE | short::TEMPO | update::TICK) => unsafe {
                 KillTimer(msg.hwnd, msg.wParam);
             },
             events::RESULT | events::LOOK | extras::CHANGED => {}

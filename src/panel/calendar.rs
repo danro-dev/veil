@@ -2,7 +2,7 @@
 //! página grande. Y la parte del calendario en Personalización.
 use super::{
     agenda::{act, day_label, lower, on_accent, side::color_name, tone, Look, Tones},
-    settings::{Kind, Row, CONTROL, EDGE, LEFT, TEXT, TOP},
+    settings::{Kind, Row, TOP},
     *,
 };
 use crate::{
@@ -269,8 +269,8 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let edit = tr!("Editar");
         let small = b.measure(edit, 13, false) + 32;
-        let right = EDGE - small - 8;
-        let area = [LEFT + 24, y, right - LEFT - 24, h];
+        let right = self.l.edge - small - 8;
+        let area = [self.l.left + 24, y, right - self.l.left - 24, h];
         self.glow(area, t.inner);
         let state = if on { tr!("sí") } else { "no" };
         let name = format!("{label}: {state}. {now}");
@@ -278,13 +278,13 @@ impl Painter<'_> {
         self.toggles(on, label, now);
         if show {
             let tint = tone(t, color).bar;
-            let dot = [TEXT, y + h / 2 - 6, 12, 12];
+            let dot = [self.l.text, y + h / 2 - 6, 12, 12];
             if on {
                 b.rect(dot[0], dot[1], 12, 12, 6, tint)
             } else {
                 b.stroke(dot, 6, 1.5, tint)
             }
-            let area = [TEXT + 22, y, CONTROL - TEXT - 30, h];
+            let area = [self.l.text + 22, y, self.l.control - self.l.text - 30, h];
             b.text(
                 label,
                 area,
@@ -293,12 +293,12 @@ impl Painter<'_> {
                 false,
                 false,
             );
-            let area = [CONTROL, y, right - CONTROL - 54, h];
+            let area = [self.l.control, y, right - self.l.control - 54, h];
             let col = if bad { t.alert } else { t.muted };
             b.text(now, area, 13, col, false, false);
             settings::pill(b, t, right - 46, y + (h - 20) / 2, on)
         }
-        let area = [EDGE - small, y + 1, small, h - 2];
+        let area = [self.l.edge - small, y + 1, small, h - 2];
         let name = format!("{label}: {edit}");
         self.named(area, edit, &name, own(Own::Edit(id)), false)
     }
@@ -313,7 +313,7 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let n = items.len() as i32;
         for (i, (color, name, action, on)) in items.into_iter().enumerate() {
-            let area = [EDGE - 44 * (n - i as i32), y + 1, 42, h - 2];
+            let area = [self.l.edge - 44 * (n - i as i32), y + 1, 42, h - 2];
             self.glow(area, 12);
             self.push(area, name, action);
             self.option(true, on);

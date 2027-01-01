@@ -10,10 +10,11 @@ use crate::{
 use std::{collections::HashMap, path::Path};
 use toml::Value;
 
-const CARD: [i32; 2] = [200, 112];
-const STEP: [i32; 2] = [215, 146];
+/// Alto de una tarjeta de 200 de ancho, y lo que lleva abajo.
+const CARD: i32 = 112;
+const UNDER: i32 = 34;
 /// Un video lleva debajo su nombre y otra línea con sus datos.
-const FILM: i32 = 168;
+const FILM: i32 = 56;
 const SHOT: [i32; 2] = [320, 180];
 /// Cuadros de tarjetas que se guardan dibujados.
 const KEPT: usize = 60;
@@ -757,12 +758,12 @@ impl Panel {
         out
     }
 }
-/// Alto de una galería de tarjetas, tres por fila.
-pub(super) fn cards_height(n: usize) -> i32 {
-    (n as i32 + 2) / 3 * STEP[1] + 8
+/// Alto de una galería de tarjetas.
+pub(super) fn cards_height(n: usize, l: Lay) -> i32 {
+    l.rows(n as i32) * (l.card(CARD)[1] + UNDER) + 8
 }
-pub(super) fn films_height(n: usize) -> i32 {
-    (n as i32 + 2) / 3 * FILM + 8
+pub(super) fn films_height(n: usize, l: Lay) -> i32 {
+    l.rows(n as i32) * (l.card(CARD)[1] + FILM) + 8
 }
 pub(super) const SHOT_HEIGHT: i32 = SHOT[1] + 14;
 impl Painter<'_> {
@@ -781,7 +782,7 @@ impl Painter<'_> {
     }
     fn fresh(&mut self) {
         let back = &mut self.p.back;
-        if back.wide != self.b.w {
+        if back.wide != self.b.w && !self.p.pulled {
             back.wide = self.b.w;
             back.cards.clear();
             back.soft = None
@@ -789,7 +790,8 @@ impl Painter<'_> {
     }
     /// Tarjeta de una galería. Devuelve si está a la vista.
     fn card(&mut self, i: usize, y: i32, key: &str, name: &str, on: bool) -> (Area, bool) {
-        self.framed(i, y, [STEP[1], CARD[1] + 26], key, name, on)
+        let tall = self.l.card(CARD)[1];
+        self.framed(i, y, [tall + UNDER, tall + 26], key, name, on)
     }
     /// `tall` es lo que baja cada fila y el alto de la zona que se toca.
     fn framed(
@@ -801,24 +803,25 @@ impl Painter<'_> {
         name: &str,
         on: bool,
     ) -> (Area, bool) {
-        let i = i as i32;
-        let (x, y) = (TEXT + i % 3 * STEP[0], y + 4 + i / 3 * tall[0]);
-        let area = [x, y, CARD[0], tall[1]];
+        let card = self.l.card(CARD);
+        let [col, row] = self.l.spot(i as i32);
+        let (x, y) = (self.l.text + col, y + 4 + row * tall[0]);
+        let area = [x, y, card[0], tall[1]];
         let shown = self.shown(y, area[3]);
         if shown {
             let (b, t) = (self.b, self.t);
             match self.p.back.cards.get(key) {
-                Some(card) => b.place(card, [x, y, CARD[0], CARD[1]]),
-                None => b.rect(x, y, CARD[0], CARD[1], 10, self.surface),
+                Some(shot) => b.place(shot, [x, y, card[0], card[1]]),
+                None => b.rect(x, y, card[0], card[1], 10, self.surface),
             }
-            let around = [x - 3, y - 3, CARD[0] + 6, CARD[1] + 6];
+            let around = [x - 3, y - 3, card[0] + 6, card[1] + 6];
             if on {
                 b.stroke(around, 13, 2., t.accent)
             } else if self.p.over.is_some_and(|o| o.0 == area) {
                 b.stroke(around, 13, 1., t.soft(0.5))
             }
             if !name.is_empty() {
-                b.text(name, [x, y + CARD[1] + 3, CARD[0], 24], 13, t.fg, on, true)
+                b.text(name, [x, y + card[1] + 3, card[0], 24], 13, t.fg, on, true)
             }
         }
         (area, shown)
@@ -841,11 +844,13 @@ impl Painter<'_> {
         if self.p.back.cards.len() > KEPT {
             self.p.back.cards.clear()
         }
+        let size = self.l.card(CARD);
+        let step = size[1] + UNDER;
         for (i, path) in lib.files.iter().enumerate() {
             let shot = lib.shots.get(path).cloned().flatten();
             let on = used.contains(&path.to_lowercase());
-            let row = y + 4 + i as i32 / 3 * STEP[1];
-            let visible = self.shown(row, STEP[1]);
+            let row = y + 4 + self.l.spot(i as i32)[1] * step;
+            let visible = self.shown(row, step);
             if visible {
                 self.p.back.seen.push(path.clone());
                 if let Some(shot) = shot
@@ -853,7 +858,7 @@ impl Painter<'_> {
                     .filter(|_| !self.p.back.cards.contains_key(path))
                 {
                     let card =
-                        self.picture(CARD, |c| c.pixels(&shot.pixels, SHOT, [0, 0, c.w, c.h]));
+                        self.picture(size, |c| c.pixels(&shot.pixels, SHOT, [0, 0, c.w, c.h]));
                     self.p.back.cards.insert(path.clone(), card);
                 }
             }
@@ -861,10 +866,10 @@ impl Painter<'_> {
             let [x, top, ..] = area;
             if visible {
                 match &shot {
-                    Some(s) => self.dots(x, top + CARD[1] + 14, CARD[0], &s.colors),
+                    Some(s) => self.dots(x, top + size[1] + 14, size[0], &s.colors),
                     // Ya se intentó y Windows no la pudo abrir.
                     None if lib.shots.contains_key(path) => {
-                        let area = [x, top, CARD[0], CARD[1]];
+                        let area = [x, top, size[0], size[1]];
                         self.b.text(
                             tr!("No se puede abrir"),
                             area,
@@ -936,12 +941,12 @@ impl Painter<'_> {
         }
         let (b, t) = (self.b, self.t);
         let [w, h] = SHOT;
-        let area = [TEXT, y + 4, w, h];
+        let area = [self.l.text, y + 4, w, h];
         let key = star.as_ref().and_then(|p| self.frame(p, SHOT));
         match key.and_then(|k| self.p.back.cards.get(&k)) {
             Some(card) => b.place(card, area),
             None => {
-                b.rect(TEXT, y + 4, w, h, 10, self.surface);
+                b.rect(self.l.text, y + 4, w, h, 10, self.surface);
                 b.glyph("\u{e714}", area, 34, t.muted)
             }
         }
@@ -1014,8 +1019,8 @@ impl Painter<'_> {
         };
         let lines: Vec<_> = lines.into_iter().filter(|l| !l.0.is_empty()).collect();
         self.beside(y, &lines);
-        let (left, top) = (TEXT + w + 16, y + 4 + h - 36);
-        let half = (EDGE - left - 8) / 2;
+        let (left, top) = (self.l.text + w + 16, y + 4 + h - 36);
+        let half = (self.l.edge - left - 8) / 2;
         let main = main.map(|m| (m, true));
         for (i, ((name, a), strong)) in main
             .into_iter()
@@ -1037,14 +1042,16 @@ impl Painter<'_> {
         }
         let (b, t) = (self.b, self.t);
         let playing = c.scenes.film().then(|| self.starring(c)).flatten();
+        let size = self.l.card(CARD);
+        let step = size[1] + FILM;
         for (i, path) in files.iter().enumerate() {
             let on = playing
                 .as_ref()
                 .is_some_and(|p| p.eq_ignore_ascii_case(path));
-            let row = y + 4 + i as i32 / 3 * FILM;
-            let visible = self.shown(row, FILM);
-            let key = visible.then(|| self.frame(path, CARD)).flatten();
-            let tall = [FILM, CARD[1] + 44];
+            let row = y + 4 + self.l.spot(i as i32)[1] * step;
+            let visible = self.shown(row, step);
+            let key = visible.then(|| self.frame(path, size)).flatten();
+            let tall = [step, size[1] + 44];
             let (area, _) = self.framed(i, y, tall, key.as_deref().unwrap_or(""), "", on);
             let about = self.facts(path);
             let why = self.p.back.skips.get(path).cloned();
@@ -1057,19 +1064,19 @@ impl Painter<'_> {
                 let tried = tried.is_some_and(|l| l.shots.contains_key(path));
                 // Mientras se lee, solo el recuadro. Si Windows no supo sacarle un cuadro, el signo.
                 if key.is_none() && tried {
-                    b.glyph("\u{e714}", [x, top, w, CARD[1]], 24, t.muted)
+                    b.glyph("\u{e714}", [x, top, w, size[1]], 24, t.muted)
                 }
                 let length = about.length();
                 if !length.is_empty() {
-                    self.badge(&length, [x + w - 6, top + CARD[1] - 26], true, false)
+                    self.badge(&length, [x + w - 6, top + size[1] - 26], true, false)
                 }
                 if on && self.p.back.clip.is_some() {
                     self.badge(tr!("En marcha"), [x + 6, top + 6], false, true)
                 } else if let Some(why) = &why {
                     self.badge(fault(why), [x + 6, top + 6], false, false)
                 }
-                b.text(&name, [x, top + CARD[1] + 4, w, 20], 13, t.fg, on, false);
-                let line = [x, top + CARD[1] + 24, w, 18];
+                b.text(&name, [x, top + size[1] + 4, w, 20], 13, t.fg, on, false);
+                let line = [x, top + size[1] + 24, w, 18];
                 b.text(&quality, line, 12, t.muted, false, false)
             }
             let mut said = vec![name, quality, about.length()];
@@ -1099,13 +1106,15 @@ impl Painter<'_> {
     }
     pub(super) fn scenes(&mut self, y: i32, c: &Config) {
         self.fresh();
+        let size = self.l.card(CARD);
+        let step = size[1] + UNDER;
         for i in 0..self.p.back.scenes.len() {
             let k = self.p.back.scenes[i].clone();
             let key = say!("escena {}", "scene {}", k.scene.id);
-            let row = y + 4 + i as i32 / 3 * STEP[1];
-            if self.shown(row, STEP[1]) && !self.p.back.cards.contains_key(&key) {
+            let row = y + 4 + self.l.spot(i as i32)[1] * step;
+            if self.shown(row, step) && !self.p.back.cards.contains_key(&key) {
                 let file = k.dir.join(scene::PICTURE);
-                let card = self.picture(CARD, |c| {
+                let card = self.picture(size, |c| {
                     c.picture(&file.to_string_lossy(), [0, 0, c.w, c.h]);
                 });
                 self.p.back.cards.insert(key.clone(), card);
@@ -1130,13 +1139,13 @@ impl Painter<'_> {
     /// Imagen grande a la izquierda y texto a la derecha.
     fn beside(&mut self, y: i32, lines: &[(String, bool)]) {
         let (b, t) = (self.b, self.t);
-        let (x, mut y) = (TEXT + SHOT[0] + 16, y + 4);
+        let (x, mut y) = (self.l.text + SHOT[0] + 16, y + 4);
         for (text, strong) in lines {
             let lines = if *strong { 1 } else { 3 };
             let col = if *strong { t.fg } else { t.muted };
             let wide = b.measure(text, 13, false);
-            let used = (wide / (EDGE - x - 8) + 1).min(lines);
-            b.paragraph(text, [x, y, EDGE - x, used * 19 + 2], used, 13, col);
+            let used = (wide / (self.l.edge - x - 8) + 1).min(lines);
+            b.paragraph(text, [x, y, self.l.edge - x, used * 19 + 2], used, 13, col);
             y += used * 19 + 8
         }
     }
@@ -1159,10 +1168,12 @@ impl Painter<'_> {
         if !self.shown(y, SHOT_HEIGHT) {
             return;
         }
-        let area = [TEXT, y + 4, SHOT[0], SHOT[1]];
+        let area = [self.l.text, y + 4, SHOT[0], SHOT[1]];
         match &self.p.back.soft {
             Some(s) => self.b.place(&s.3, area),
-            None => self.b.rect(TEXT, y + 4, SHOT[0], SHOT[1], 10, self.surface),
+            None => self
+                .b
+                .rect(self.l.text, y + 4, SHOT[0], SHOT[1], 10, self.surface),
         }
         let gray = shot.as_ref().is_some_and(|s| s.colors.is_empty());
         let note = match (w.colors, gray) {
@@ -1176,7 +1187,7 @@ impl Painter<'_> {
         );
         self.beside(y, &[(file_name(&path), true), (note, false)]);
         if let Some(s) = shot {
-            let x = TEXT + SHOT[0] + 16;
+            let x = self.l.text + SHOT[0] + 16;
             let n = s.colors.len().min(5) as i32;
             self.dots(x, y + 4 + SHOT[1] - 12, n * 18 - 6, &s.colors)
         }
@@ -1198,7 +1209,7 @@ impl Painter<'_> {
             self.p.back.cards.insert(key.clone(), card);
         }
         if let Some(card) = self.p.back.cards.get(&key) {
-            self.b.place(card, [TEXT, y + 4, SHOT[0], SHOT[1]])
+            self.b.place(card, [self.l.text, y + 4, SHOT[0], SHOT[1]])
         }
         let s = &k.scene;
         let author = match (s.author.as_str(), s.version.as_str()) {
@@ -1260,12 +1271,17 @@ impl Painter<'_> {
             },
         );
         self.b
-            .figures(&text, [EDGE - 54, y, 54, h], 13, self.t.fg, true)
+            .figures(&text, [self.l.edge - 54, y, 54, h], 13, self.t.fg, true)
     }
     pub(super) fn moment(&mut self, i: usize, y: i32, h: i32, c: &Config, show: bool) {
         let field = Field::Hour(i);
-        self.input([CONTROL, y + 1, 70, h - 2], "hora", field, c, show);
-        let area = [CONTROL + 76, y + 1, EDGE - CONTROL - 76 - 44, h - 2];
+        self.input([self.l.control, y + 1, 70, h - 2], "hora", field, c, show);
+        let area = [
+            self.l.control + 76,
+            y + 1,
+            self.l.edge - self.l.control - 76 - 44,
+            h - 2,
+        ];
         self.button(
             area,
             tr!("Cambiar imagen…"),
@@ -1273,7 +1289,7 @@ impl Painter<'_> {
             false,
         );
         self.icon(
-            [EDGE - 38, y + 1, 38, h - 2],
+            [self.l.edge - 38, y + 1, 38, h - 2],
             "\u{e74d}",
             tr!("Quitar este momento"),
             Action::Wall(Wall::DropMoment(i)),
@@ -1281,13 +1297,14 @@ impl Painter<'_> {
         )
     }
     pub(super) fn backgrounds(&mut self, c: &Config) {
-        let (b, t) = (self.b, self.t);
+        let (b, t, l) = (self.b, self.t, self.l);
         let unit = c.unit();
         let tall = self.p.tall;
+        let side = if l.slim { 40 } else { 184 };
         for (at, i) in ORDER.into_iter().enumerate() {
             let (name, icon) = TABS[i];
             let name = tr!(name);
-            let [x, y, w, h] = [12, TOP + at as i32 * (unit + 4), 184, unit + 2];
+            let [x, y, w, h] = [12, TOP + at as i32 * (unit + 4), side, unit + 2];
             let on = self.p.back.tab == i;
             if on {
                 b.rect(x, y, w, h, t.inner, t.tile);
@@ -1300,8 +1317,13 @@ impl Painter<'_> {
                 14,
                 if on { t.accent } else { t.fg },
             );
-            b.text(name, [x + 40, y, w - 44, h], 13, t.fg, on, false);
-            self.push([x, y, w, h], name, Action::Wall(Wall::Tab(i)));
+            let act = Action::Wall(Wall::Tab(i));
+            if l.slim {
+                self.tip([x, y, w, h], name, act.clone())
+            } else {
+                b.text(name, [x + 40, y, w - 44, h], 13, t.fg, on, false)
+            }
+            self.push([x, y, w, h], name, act);
             self.tab(on)
         }
         let state = &self.p.back.now.state;
@@ -1311,7 +1333,7 @@ impl Painter<'_> {
             (_, Some(s)) => stem(&s.file),
             _ => String::new(),
         };
-        if !now.is_empty() {
+        if !now.is_empty() && !l.slim {
             let y = TOP + ORDER.len() as i32 * (unit + 4) + 14;
             b.text(
                 tr!("En Windows ahora"),
@@ -1323,13 +1345,13 @@ impl Painter<'_> {
             );
             b.paragraph(&now, [18, y + 20, 178, 44], 2, 13, t.fg)
         }
-        self.button(
-            [12, tall - 46, 184, 34],
-            tr!("Volver al que tenía"),
-            Action::Wall(Wall::Restore),
-            false,
-        );
-        b.rect(202, TOP, 1, tall - TOP - 12, 0, t.soft(0.12));
+        let (name, act) = (tr!("Volver al que tenía"), Action::Wall(Wall::Restore));
+        if l.slim {
+            self.icon([12, tall - 46, 40, 34], "\u{e7a7}", name, act, false)
+        } else {
+            self.button([12, tall - 46, 184, 34], name, act, false)
+        }
+        b.rect(side + 18, TOP, 1, tall - TOP - 12, 0, t.soft(0.12));
         let title = match self.p.back.tab {
             0 => self.p.back.tried.as_deref().map(stem),
             1 => self.p.back.known().map(|k| k.scene.name.clone()),
@@ -1356,17 +1378,17 @@ impl Painter<'_> {
             }),
             _ => None,
         };
-        let wide = if main.is_some() { 360 } else { 500 };
+        let wide = l.edge - l.text - if main.is_some() { 144 } else { 10 };
         b.text(
             &self.p.status,
-            [TEXT - 6, tall - 47, wide, 34],
+            [self.l.text - 6, tall - 47, wide, 34],
             13,
             t.muted,
             false,
             false,
         );
         if let Some((name, a)) = main {
-            self.button([EDGE - 130, tall - 47, 130, 34], name, a, true)
+            self.button([self.l.edge - 130, tall - 47, 130, 34], name, a, true)
         }
     }
 }

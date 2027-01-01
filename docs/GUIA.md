@@ -20,7 +20,7 @@ Todo lo que podés hacer, con sus gestos y atajos. Si algo falla, empezá por la
 | Ctrl+rueda sobre el dock / Mayús+rueda | Tamaño de los iconos / subir o bajar el dock |
 | Ctrl+rueda sobre la barra superior / Mayús+rueda | Alto de la barra / tamaño de sus iconos |
 | Clic en Buscar | Vista general |
-| Clic en el reloj / clic derecho | Calendario / segundos, formato, fecha, segunda zona, temporizador y mantener despierto |
+| Clic en el reloj / clic derecho | Calendario / segundos, formato, fecha, segunda zona (se busca por país, ciudad o «+2»), temporizador y mantener despierto |
 | Ctrl+K en cualquier panel | Buscar entre las acciones de VEIL |
 | Clic en una aplicación | Abrir, minimizar, enfocar o alternar entre sus ventanas |
 | Clic derecho en una aplicación | Ventanas abiertas, recientes, nueva ventana, carpeta, monitor, anclado y cerrar |
@@ -64,6 +64,8 @@ Para medir durante un minuto usá el argumento --medir 60 --aislado target/prueb
 
 **Logo → clic derecho → Personalización**, o el engranaje de la barra, abre dieciséis secciones y un buscador. Escribí «cristal», «bordes» o «reloj» y Enter te lleva al ajuste. Los deslizadores muestran el cambio mientras los arrastrás y guardan al soltar; **Esc** cancela. Los botones − y + dan pasos exactos y la rueda también funciona sobre cada deslizador.
 
+Personalización es una ventana como las demás. Arrastrala por arriba, estirala desde un borde, minimizala o ampliala con doble clic en el título. Figura en el dock como **VEIL** y en la barra de Windows, queda abierta mientras usás otra cosa y vuelve al lugar y al tamaño en que la dejaste. Si la hacés angosta, la lista de secciones pasa a iconos. Con ella al frente, el engranaje la minimiza.
+
 Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctrl+Z** deshace y **Ctrl+Y** rehace los últimos 20 cambios.
 
 - **Inicio**: una vista de tu escritorio como está ahora, accesos a lo que más se cambia, idioma y perfiles. VEIL viene en inglés y cambia a español sin reiniciar. **Impulso**, **Cristal**, **Concentración** y **Táctil** cambian todo de una vez sin tocar anclados ni atajos. Podés guardar el tuyo con nombre y cambiarlo desde el clic derecho del logo.
@@ -74,15 +76,15 @@ Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctr
 - **Widgets**: agregarlos, moverlos, sus opciones y la vista de reposo.
 - **Isla**, **Calendario y clima** y **Conexiones** tienen su propia explicación más abajo.
 - **Controles**: mosaicos, indicador de volumen y brillo, espacios de trabajo, avisos, esquinas activas, juegos y reglas.
-- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta. Solo usan internet el clima, los calendarios suscritos, el asistente y las conexiones, si los encendés, y la descarga del reconocedor de voz, si la pedís.
-- **Música**, **Buscador**, **Atajos** y **Pantallas** reúnen el resto. En **Avanzado** están abrir VEIL con Windows, la bienvenida, el diagnóstico y **Acerca de VEIL**.
+- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta. De fábrica VEIL solo usa internet para saber si salió otra versión. El clima, los calendarios suscritos, el asistente y las conexiones lo usan si los encendés, y la descarga del reconocedor de voz, si la pedís.
+- **Música**, **Buscador**, **Atajos** y **Pantallas** reúnen el resto. En **Avanzado** están **Actualizar VEIL solo**, que se puede apagar, abrir VEIL con Windows, la bienvenida, el diagnóstico y **Acerca de VEIL**.
 
 **Editar barra** permite arrastrar los módulos entre izquierda, centro y derecha. Los que sueltes afuera quedan disponibles, junto a segunda hora, CPU y memoria, separador, espacio y texto fijo. Con teclado: flechas para elegir, Alt y flechas para mover, Supr para quitar y Enter para guardar.
 
-- **Expulsar USB** abre «Quitar hardware de forma segura». Seleccioná el dispositivo y esperá la confirmación de Windows antes de desconectarlo. Clic derecho abre la configuración USB.
+- **Expulsar USB** muestra tus pendrives, discos y tarjetas, cada uno con su botón **Expulsar**. Cuando dice «Ya lo podés sacar», desconectalo. Si está en uso, te dice qué programa lo usa: cerralo y tocá **Reintentar**. Clic derecho abre la configuración USB.
 - **Procesos** abre los iconos ocultos de Windows. Hacé clic o doble clic en un icono para abrir la aplicación, según cómo funcione. Con clic derecho sobre el icono podés elegir **Mostrar** o **Salir** si la aplicación lo ofrece. El clic derecho sobre **Procesos** abre la lista de procesos sin ventana principal visible, con PID, memoria residente, **Actualizar** y acceso al Administrador de tareas.
 
-Personalización y Fondos se mantienen centrados al pasar de uno a otro en el monitor elegido.
+**Fondos** se abre en la misma ventana que Personalización.
 
 **Desenfocar el fondo** difumina en vivo lo que hay detrás del dock, la barra y los paneles. **Tinte del cristal** decide cuánto color lleva encima: menos tinte deja ver más y resta contraste al texto. Si Windows tiene apagados los **Efectos de transparencia**, ahorra batería o usa contraste alto, los fondos son opacos y en Dock aparece **Opacidad** en su lugar.
 
@@ -215,9 +217,9 @@ Clic derecho en el sonido de la barra → **Controles**, o buscá «controles»:
 La barra superior va de borde a borde. Mide 22 unidades de alto, que se multiplican por la escala del monitor: 28 píxeles al 125 %. Dejá **Reservar espacio** encendido para que las aplicaciones maximizadas queden debajo. Con **Logo → Dock → Ocultar si lo tapan**, el dock se aparta solo cuando una ventana ocupa su sitio, esté maximizada o no, y vuelve al quedar libre. Para verlo antes, llevá el puntero al borde inferior y dejalo ahí un instante.
 
 - **Centro**: cada icono corresponde a una ventana. Dejá el puntero encima para ver su título. Clic para activarla. Clic derecho para ver todas. El reloj abre el calendario.
-- **Derecha**: red abre el panel Wi-Fi de VEIL. Para redes guardadas se puede solicitar conexión mediante Windows. Las nuevas usan Configuración. Windows puede exigir permiso de ubicación para listar redes. Rueda sobre sonido para cambiar volumen, clic para silenciar y clic derecho para controles. El engranaje abre Ajustes; clic derecho muestra el escritorio.
-- **Logo → Barra → Ocultar barra Windows** (`replace_taskbar`, apagado en la plantilla portable): mientras VEIL está abierto, un segundo proceso del mismo ejecutable guarda el estado anterior en `veil.taskbar.state`, solicita autoocultamiento y oculta las barras de tareas. Explorer sigue funcionando. La opción también afecta a pantallas secundarias.
-- **Recuperación**: `Ctrl + Alt + Mayús + T`, **Logo → Barra → Volver a mostrarla** o `Restaurar barra.cmd`. Si ambos procesos terminaron, ejecutá el archivo desde la misma carpeta antes de borrar el estado. Con VEIL activo, la recuperación desactiva la preferencia. Al salir normalmente se restaura la barra y se conserva la preferencia para el siguiente inicio.
+- **Derecha**: red abre el panel Wi-Fi de VEIL. Para redes guardadas se puede solicitar conexión mediante Windows. Las nuevas usan Configuración. Windows puede exigir permiso de ubicación para listar redes. Clic en el volumen abre Controles; la rueda encima lo cambia, y el clic derecho trae **Silencio**, el mezclador y la salida. Clic en la batería abre su menú: mantener despierto, energía y ahorro. El engranaje abre Ajustes; clic derecho muestra el escritorio.
+- **Logo → Barra → Ocultar barra Windows** (`replace_taskbar`, apagado en la plantilla portable): mientras VEIL está abierto, un segundo proceso del mismo ejecutable guarda el estado anterior en `veil.taskbar.state`, solicita autoocultamiento y oculta las barras de tareas. Explorer sigue funcionando. La opción también afecta a pantallas secundarias. Si no puede, lo intenta a los 2, 10 y 60 segundos y cada vez que Explorer vuelve a empezar; después lo cuenta en Avanzado. Un fallo nunca cambia la opción.
+- **Recuperación**: `Ctrl + Alt + Mayús + T`, **Logo → Barra → Volver a mostrarla** o `Restaurar barra.cmd`. Si ambos procesos terminaron, ejecutá el archivo desde la misma carpeta antes de borrar el estado. Si otro programa usa ese atajo, VEIL toma `Ctrl + Alt + Mayús + B`. Con VEIL activo, la recuperación desactiva la preferencia. Al salir normalmente se restaura la barra y se conserva la preferencia para el siguiente inicio.
 - **Bandeja** depende de los controles que expone Explorer. Si están ocultos, el panel ofrece accesos locales y una opción para recuperar los iconos de terceros. [Cobertura y límites](desarrollo/BARRA-WINDOWS.md).
 - Buscá «reservar», «agrupar», «alineación», «segundos», «táctil» o «pantallas» en la vista general para cambiar esos ajustes. Las opciones de reserva y múltiples pantallas son experimentales y se inician apagadas.
 

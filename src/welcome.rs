@@ -1,40 +1,43 @@
 //! El primer minuto: cuatro pasos que se pueden saltear, la pregunta del segundo día y lo nuevo
 //! tras actualizar. Nada cambia en Windows hasta aceptarlo.
 use crate::{
-    compat::Part, events, library, panel::Page, paths, profiles, setup, shell, system, taskbar,
-    Action, Ui,
+    compat::Part, events, library, logon, panel::Page, paths, profiles, setup, shell, system,
+    taskbar, Action, Ui,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::mpsc::{channel, Receiver};
+use std::{
+    cmp::Ordering,
+    sync::mpsc::{channel, Receiver},
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 
 pub const STEPS: usize = 4;
 /// Lo nuevo de esta versión: icono, título y explicación. Cinco como máximo.
 pub const NEWS: [(&str, &str, &str); 5] = [
     (
-        "\u{ea8f}",
-        "La isla, arriba en el centro",
-        "Tu música, tus avisos y tu próxima reunión. Tocala para abrirla.",
+        "\u{e7f4}",
+        "La barra de Windows queda oculta",
+        "VEIL insiste si algo se cruza, y si no puede te dice por qué en Avanzado.",
     ),
     (
-        "\u{e787}",
-        "Un calendario de verdad",
-        "Doble clic en un día para anotar algo, y suscribite a los que ya usás.",
+        "\u{e7e8}",
+        "Abre apenas entrás a Windows",
+        "Ya no espera a los demás programas. Se enciende en Personalización → Avanzado.",
     ),
     (
-        "\u{e80a}",
-        "Widgets que parecen objetos",
-        "Tocadiscos, clima, la luna y más, en Personalización → Widgets.",
-    ),
-    (
-        "\u{e790}",
-        "Temas de vidrio, y también los iconos",
-        "Veintiséis temas y nueve estilos de icono, en Personalización → Apariencia.",
+        "\u{e774}",
+        "Buscá la zona horaria",
+        "Por país, ciudad o «+2», en el segundo reloj y en los widgets.",
     ),
     (
         "\u{e945}",
-        "Tu IA y tus automatizaciones",
-        "Conectá Claude, Ollama o n8n en Personalización → Conexiones.",
+        "Un asistente al costado",
+        "Con tu plan de ChatGPT, tu clave o un modelo en tu equipo.",
+    ),
+    (
+        "\u{e895}",
+        "Se actualiza solo",
+        "Una vez por día le pregunta a GitHub. Se instala cuando no usás el equipo, y se apaga en Avanzado.",
     ),
 ];
 /// Los cuatro estilos del primer paso y cómo se cuentan.
@@ -52,7 +55,8 @@ pub enum Bar {
     Replace,
 }
 impl Bar {
-    pub const ALL: [Self; 3] = [Self::Leave, Self::Hide, Self::Replace];
+    /// Primero la recomendada. Ninguna se elige sola.
+    pub const ALL: [Self; 3] = [Self::Replace, Self::Hide, Self::Leave];
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Do {
@@ -69,6 +73,8 @@ pub enum Do {
     News,
     /// Respuesta a la pregunta del segundo día o el interruptor de Avanzado.
     Login(bool),
+    /// «Sí, ocultarla», en la tarjeta que pregunta por la barra de Windows.
+    Take,
 }
 /// Lo que muestra la tarjeta chica.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -76,6 +82,8 @@ pub enum Note {
     #[default]
     News,
     Login,
+    /// La barra de Windows sigue a la vista: se pregunta una vez.
+    Bar,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
@@ -114,6 +122,8 @@ struct Memory {
     version: String,
     /// El asistente ya se sumó a la barra: sacarlo es para siempre.
     mind: bool,
+    /// Ya se preguntó por la barra de Windows, acá o en la bienvenida.
+    bar: bool,
 }
 #[derive(Default)]
 pub struct Welcome {
@@ -139,14 +149,21 @@ enum Show {
     Steps,
     Card(Note),
 }
-/// Qué mostrar al abrir, a lo sumo una cosa por vez.
-fn first(m: &mut Memory, fresh: bool, day: i32, version: &str, login: bool) -> Show {
-    let updated = !fresh && m.version != version;
-    m.version = version.into();
+/// Qué mostrar al abrir, a lo sumo una cosa por vez. `login`: ya se abre con Windows. `bar`: la barra
+/// de Windows está a la vista y se puede ocultar.
+fn first(m: &mut Memory, fresh: bool, day: i32, version: &str, login: bool, bar: bool) -> Show {
     if m.first_day == 0 {
         m.first_day = day
     }
     m.pending |= fresh;
+    if !m.pending && bar && !m.bar {
+        // Dos barras es lo que peor se ve. Lo nuevo queda para la próxima.
+        m.bar = true;
+        return Show::Card(Note::Bar);
+    }
+    // Volver a la de antes, porque la nueva no anduvo, no es una novedad.
+    let updated = !fresh && setup::compare(version, &m.version) == Ordering::Greater;
+    m.version = version.into();
     if m.pending {
         Show::Steps
     } else if updated {
@@ -192,8 +209,14 @@ impl Ui {
                 self.save(c)
             }
         }
-        let login = setup::starts_with_windows();
-        let show = first(&mut m, fresh, today(), env!("CARGO_PKG_VERSION"), login);
+        // Solo importa mientras falte preguntarlo: no se lo consulta en cada apertura.
+        let login = m.asked || logon::way().is_some();
+        let bar = !m.bar
+            && !self.c.replace_taskbar
+            && self.compat.good(Part::Taskbar)
+            && taskbar::in_view();
+        let version = env!("CARGO_PKG_VERSION");
+        let show = first(&mut m, fresh, today(), version, login, bar);
         if m != before {
             keep(&m)
         }
@@ -236,6 +259,7 @@ impl Ui {
         }
         self.fill_candidates();
         self.panel.wall.clone_from(&self.wall);
+        self.swap_to(false);
         self.panel_screen = None;
         self.open(Page::Welcome)
     }
@@ -309,6 +333,7 @@ impl Ui {
                 return self.open(Page::News);
             }
             Do::Login(on) => return self.login(on),
+            Do::Take => return self.take_bar(),
             Do::Skip => return self.end_welcome(),
             Do::Next if step == 2 && !self.accept_bar() => {}
             Do::Next if step + 1 == STEPS => return self.end_welcome(),
@@ -354,8 +379,22 @@ impl Ui {
         }
         self.save(c)
     }
+    /// La respuesta a la tarjeta que pregunta por la barra de Windows.
+    fn take_bar(&mut self) {
+        if paths::isolated() {
+            self.panel.status = tr!("En modo de prueba no se cambia la barra de Windows").into();
+            return self.panel();
+        }
+        let mut c = self.c.clone();
+        c.replace_taskbar = true;
+        self.save(c);
+        self.dismiss(true)
+    }
     /// Recién acá cambia algo de Windows. Devuelve si se puede seguir.
     fn accept_bar(&mut self) -> bool {
+        // Ya contestó: no se le vuelve a preguntar.
+        self.welcome.memory.bar = true;
+        keep(&self.welcome.memory);
         let (bar, now) = (self.panel.welcome.bar, self.panel.welcome.now);
         if bar == now {
             return true;
@@ -383,12 +422,12 @@ impl Ui {
     fn login(&mut self, on: bool) {
         let done = if paths::isolated() {
             Err(tr!("En modo de prueba no se cambia").into())
-        } else if on == setup::starts_with_windows() {
+        } else if on == logon::way().is_some() {
             Ok(())
         } else {
-            setup::start_with_windows(on)
+            logon::set(on)
         };
-        self.panel.login = setup::starts_with_windows();
+        self.panel.login = logon::way().is_some();
         if self.panel.page == Page::News {
             match done {
                 Ok(()) => return self.dismiss(true),
@@ -403,13 +442,13 @@ impl Ui {
         }
         self.panel()
     }
-    /// Los cuatro pasos y las dos tarjetas, con datos inventados.
+    /// Los cuatro pasos y las tres tarjetas, con datos inventados.
     pub fn preview_welcome(&mut self) {
         let photo = library::softened(self.wall.as_ref(), 720, 0, 0);
         self.panel.wall.clone_from(&self.wall);
         self.panel.thumbs = Default::default();
         self.panel.welcome.photo = photo;
-        for i in 0..STEPS + 3 {
+        for i in 0..STEPS + 4 {
             self.panel.open(if i <= STEPS {
                 Page::Welcome
             } else {
@@ -422,7 +461,7 @@ impl Ui {
                 self.panel.welcome.bar = Bar::Replace
             }
             if i > STEPS {
-                self.panel.welcome.note = [Note::News, Note::Login][i - STEPS - 1]
+                self.panel.welcome.note = [Note::News, Note::Login, Note::Bar][i - STEPS - 1]
             }
             self.card_layout();
             self.panel();
@@ -457,38 +496,70 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Abre VEIL con la barra de Windows ya resuelta.
+    fn open(m: &mut Memory, fresh: bool, day: i32, version: &str, login: bool) -> Show {
+        first(m, fresh, day, version, login, false)
+    }
     #[test]
     fn one_thing_at_a_time() {
         let mut m = Memory::default();
         // Primer día: la bienvenida, y sigue pendiente si se cierra VEIL a la mitad.
-        assert_eq!(first(&mut m, true, 100, "1.0.0", false), Show::Steps);
-        assert_eq!(first(&mut m, false, 100, "1.0.0", false), Show::Steps);
+        assert_eq!(open(&mut m, true, 100, "1.0.0", false), Show::Steps);
+        assert_eq!(open(&mut m, false, 100, "1.0.0", false), Show::Steps);
         m.pending = false;
-        assert_eq!(first(&mut m, false, 100, "1.0.0", false), Show::Nothing);
+        assert_eq!(open(&mut m, false, 100, "1.0.0", false), Show::Nothing);
         // Segundo día: una sola pregunta, una sola vez.
-        assert_eq!(
-            first(&mut m, false, 101, "1.0.0", false),
-            Show::Card(Note::Login)
-        );
-        assert_eq!(first(&mut m, false, 102, "1.0.0", false), Show::Nothing);
+        let login = Show::Card(Note::Login);
+        assert_eq!(open(&mut m, false, 101, "1.0.0", false), login);
+        assert_eq!(open(&mut m, false, 102, "1.0.0", false), Show::Nothing);
         // Tras actualizar, lo nuevo se muestra una vez.
-        assert_eq!(
-            first(&mut m, false, 103, "1.1.0", false),
-            Show::Card(Note::News)
-        );
-        assert_eq!(first(&mut m, false, 103, "1.1.0", false), Show::Nothing);
+        let news = Show::Card(Note::News);
+        assert_eq!(open(&mut m, false, 103, "1.1.0", false), news);
+        assert_eq!(open(&mut m, false, 103, "1.1.0", false), Show::Nothing);
+        // La nueva no anduvo y volvió la de antes.
+        assert_eq!(open(&mut m, false, 104, "1.0.0", false), Show::Nothing);
     }
     #[test]
     fn those_who_already_use_it() {
         // Viene de una versión sin este archivo: nada de bienvenida.
         let mut m = Memory::default();
-        assert_eq!(
-            first(&mut m, false, 100, "1.0.0", true),
-            Show::Card(Note::News)
-        );
+        let news = Show::Card(Note::News);
+        assert_eq!(open(&mut m, false, 100, "1.0.0", true), news);
         // Ya empieza con Windows: no hay nada que preguntar.
-        assert_eq!(first(&mut m, false, 101, "1.0.0", true), Show::Nothing);
+        assert_eq!(open(&mut m, false, 101, "1.0.0", true), Show::Nothing);
         assert!(!m.asked);
+    }
+    #[test]
+    fn two_bars_are_asked_about_once() {
+        let (news, bar) = (Show::Card(Note::News), Show::Card(Note::Bar));
+        // Actualizó con la de Windows a la vista: primero eso, y lo nuevo la próxima vez.
+        let mut m = Memory {
+            version: "1.3.0".into(),
+            first_day: 90,
+            ..Default::default()
+        };
+        assert_eq!(first(&mut m, false, 100, "1.3.1", true, true), bar);
+        assert_eq!(first(&mut m, false, 100, "1.3.1", true, true), news);
+        assert_eq!(
+            first(&mut m, false, 101, "1.3.1", true, true),
+            Show::Nothing
+        );
+        // Recién instalado, la bienvenida ya lo pregunta. Si se la salteó, la próxima vez.
+        let mut m = Memory::default();
+        assert_eq!(first(&mut m, true, 100, "1.3.1", true, true), Show::Steps);
+        m.pending = false;
+        assert_eq!(first(&mut m, false, 100, "1.3.1", true, true), bar);
+        // Y si ahí contestó, nunca.
+        let mut m = Memory {
+            bar: true,
+            version: "1.3.1".into(),
+            first_day: 90,
+            ..Default::default()
+        };
+        assert_eq!(
+            first(&mut m, false, 100, "1.3.1", true, true),
+            Show::Nothing
+        );
     }
     #[test]
     fn styles_exist() {

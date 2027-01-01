@@ -1120,6 +1120,7 @@ impl Ui {
                 if !self.on_page(Page::Mind) {
                     self.open(Page::Mind)
                 }
+                self.swap_to(false);
                 let text = crate::clips::paste(self.popup).unwrap_or_default();
                 let piece = Piece::new(None, text.replace("\r\n", "\n"));
                 self.panel.talk.bring(piece);
@@ -1394,8 +1395,12 @@ impl Ui {
         };
         self.links_changed();
         let here = self.on_page(Page::Settings) && self.panel.section == section::LINKS;
-        if choose && here && self.panel.view == View::Rows && self.panel.editing.is_none() {
-            self.show(View::Pick(Pick::Model))
+        if choose && here {
+            self.on(true, |ui| {
+                if ui.panel.view == View::Rows && ui.panel.editing.is_none() {
+                    ui.show(View::Pick(Pick::Model))
+                }
+            })
         }
         false
     }

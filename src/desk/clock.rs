@@ -130,14 +130,7 @@ impl Clock {
     fn time(d: &Data) -> (u16, u16, Option<String>) {
         let zone = d.text("zone");
         match system::zone_time(zone) {
-            Some((h, m)) => {
-                let name = system::zones().into_iter().find(|z| z.0 == zone);
-                (
-                    h,
-                    m,
-                    Some(name.map_or_else(|| zone.into(), |z| short(&z.1))),
-                )
-            }
+            Some((h, m)) => (h, m, Some(crate::zones::label(zone))),
             None => (d.now.wHour, d.now.wMinute, None),
         }
     }
@@ -178,10 +171,6 @@ impl Clock {
             t.accent,
         )
     }
-}
-/// «Tokio · UTC+9» queda en «Tokio».
-pub fn short(name: &str) -> String {
-    name.split(" · ").next().unwrap_or(name).into()
 }
 impl Widget for Clock {
     fn every(&self, d: &Data) -> Option<Duration> {

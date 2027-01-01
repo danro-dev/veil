@@ -50,7 +50,7 @@ fn crashes() -> usize {
     }
     n
 }
-fn log(msg: &str) {
+pub fn log(msg: &str) {
     let path = paths::root().join("veil.log");
     let full = fs::metadata(&path).is_ok_and(|m| m.len() + msg.len() as u64 + 1 > 262144);
     if let Ok(mut file) = fs::OpenOptions::new()
@@ -75,6 +75,8 @@ pub fn install(restarting: bool) -> bool {
         }
     }
     let ui = std::thread::current().id();
+    let born = std::time::Instant::now();
+    let watched = std::env::args().any(|a| a == crate::setup::FRESH);
     std::panic::set_hook(Box::new(move |info| {
         let location = info
             .location()
@@ -102,8 +104,11 @@ pub fn install(restarting: bool) -> bool {
             "VEIL {} {location} {message}",
             env!("CARGO_PKG_VERSION")
         ));
+        // Recién actualizada la mira el instalador, que pone la versión de antes.
+        let watched = watched && born.elapsed() < crate::setup::TRIAL;
         // Una copia de prueba no vuelve: abriría la de verdad.
-        if std::thread::current().id() == ui && !held && !crate::paths::isolated() {
+        let own = std::thread::current().id() == ui && !held;
+        if own && !watched && !crate::paths::isolated() {
             if let Ok(exe) = std::env::current_exe() {
                 let _ = std::process::Command::new(exe).arg("--tras-fallo").spawn();
             }
@@ -128,14 +133,19 @@ pub fn diagnostic(ui: &crate::Ui) -> String {
     );
     for (i, d) in crate::displays().iter().enumerate() {
         text.push_str(&say!(
-            "\nPantalla {} · {} × {} · {:.0} %",
-            "\nDisplay {} · {} × {} · {:.0}%",
+            "\nPantalla {} · {} × {} · {:.0} % · ocupado arriba {} y abajo {}; para VEIL, abajo {}",
+            "\nDisplay {} · {} × {} · {:.0}% · taken at top {} and bottom {}; for VEIL, bottom {}",
             i + 1,
             d.bounds.right - d.bounds.left,
             d.bounds.bottom - d.bounds.top,
-            d.scale * 100.
+            d.scale * 100.,
+            d.free.top - d.bounds.top,
+            d.bounds.bottom - d.free.bottom,
+            d.bounds.bottom - d.work.bottom
         ))
     }
+    text.push_str(&format!("\n{}", taskbar(ui)));
+    text.push_str(&format!("\n{}", opening()));
     text.push_str(&format!("\n{}", ui.compat.summary()));
     let taken: Vec<_> = ui.binding.taken().collect();
     if !taken.is_empty() {
@@ -144,6 +154,49 @@ pub fn diagnostic(ui: &crate::Ui) -> String {
             "\nShortcuts taken: {}",
             taken.join(", ")
         ))
+    }
+    text
+}
+/// Lo que hace falta para entender a distancia por qué se ve la barra de Windows.
+fn taskbar(ui: &crate::Ui) -> String {
+    let yes = |v: bool| if v { tr!("sí") } else { tr!("no") };
+    let (bars, state, hidden) = crate::taskbar::look();
+    let mut text = say!(
+        "Ocultar la barra de Windows {} · acompañante {} · barras {bars} · oculta {} · se oculta sola {}",
+        "Hide the Windows taskbar {} · helper {} · bars {bars} · hidden {} · hides itself {}",
+        yes(ui.c.replace_taskbar),
+        yes(ui.guard.is_some()),
+        yes(hidden),
+        // Uno es «ocultar automáticamente».
+        yes(state.is_some_and(|f| f & 1 != 0))
+    );
+    if let Some(last) = ui.keeper.summary() {
+        text.push_str(&say!(" · último fallo {last}", " · last failure {last}"))
+    }
+    let key = ui.compat.key().map(crate::hotkey::shown);
+    text.push_str(&say!(
+        " · para volver {}",
+        " · to get it back {}",
+        key.as_deref().unwrap_or(tr!("sin atajo"))
+    ));
+    text
+}
+/// Cómo se abre VEIL y cuánto tardó esta vez.
+fn opening() -> String {
+    let way = match crate::logon::way() {
+        Some(crate::logon::Way::Task) => tr!("con una tarea"),
+        Some(crate::logon::Way::Link) => tr!("con un acceso directo"),
+        None => tr!("no"),
+    };
+    let mut text = say!("Se abre con Windows: {way}", "Opens with Windows: {way}");
+    if let Some(o) = crate::logon::opened() {
+        text.push_str(&say!(" · listo en {} ms", " · ready in {} ms", o.took));
+        if let Some(s) = o.after {
+            text.push_str(&say!(
+                " · a los {s} s de entrar",
+                " · {s} s after signing in"
+            ))
+        }
     }
     text
 }

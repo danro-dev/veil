@@ -1,12 +1,12 @@
 //! Lo que hace la aplicación con los controles: abrirlos, obedecerlos y contar lo que cambió.
 use crate::{
     audio::{self, Audio},
-    blue, light, mixer,
+    blue, drives, light, mixer,
     osd::Show,
     output,
     panel::{self, Action, Page, Slider, Tap},
     quick::{Draft, Order, Quick, Tile, Way, Worker, PATIENCE},
-    shell, short, system, Ui,
+    shell, short, system, uia, Ui,
 };
 use std::{
     sync::{
@@ -64,6 +64,7 @@ pub struct Control {
     glare: Option<Glare>,
     pub blue: Option<blue::Blue>,
     outputs: Option<output::Watch>,
+    drives: Option<drives::Drives>,
     /// Último brillo cambiado desde VEIL: el aviso de Windows llega después.
     dimmed: Option<Instant>,
     /// Hay que mostrar el brillo cuando el hilo lo diga.
@@ -125,6 +126,12 @@ impl Ui {
             let own = &mut self.control.outputs;
             own.get_or_insert_with(|| output::Watch::new(dock));
         }
+        if page == Page::Eject {
+            let own = self.control.drives.take();
+            let own = own.unwrap_or_else(|| drives::Drives::new(dock));
+            self.panel.drives = self.named_drives(own.state());
+            self.control.drives = Some(own)
+        }
         if page == Page::Mixer {
             self.control
                 .mixer
@@ -147,8 +154,10 @@ impl Ui {
         self.panel.settle(&self.c)
     }
     pub fn leave_page(&mut self, next: Option<Page>) {
-        // Cerrar el panel con el editor de colores abierto también guarda.
-        self.keep_draft();
+        // Cerrar la ventana con el editor de colores abierto también guarda. Lo demás es de los paneles.
+        if self.framed {
+            return self.keep_draft();
+        }
         if self.panel.page == Page::Processes {
             self.panel.processes.clear();
             if next != Some(Page::Processes) {
@@ -175,6 +184,11 @@ impl Ui {
             self.control.outputs = None;
             self.panel.outputs = Default::default()
         }
+        // Mientras saca uno, sigue: avisa al terminar.
+        if next != Some(Page::Eject) && self.panel.drives.busy.is_none() {
+            self.control.drives = None;
+            self.panel.drives = Default::default()
+        }
         if next != Some(Page::Controls) {
             self.panel.quick.draft = None;
             self.panel.quick.ask = None
@@ -193,8 +207,12 @@ impl Ui {
         }
         self.panel()
     }
+    /// Está abierta, aunque lo de ahora sea otra cosa. Personalización vive en su ventana.
     pub fn on_page(&self, page: Page) -> bool {
-        self.opened() && !self.in_view() && self.panel.page == page
+        if page.rows() {
+            return self.window_up() && self.page_at(true) == page;
+        }
+        self.float_on() && !self.view_on() && self.page_at(false) == page
     }
     /// Lo que dejaron listo los hilos.
     pub fn control_ready(&mut self) {
@@ -254,6 +272,19 @@ impl Ui {
                 }
             }
         }
+        if let Some(now) = self.control.drives.as_ref().map(drives::Drives::state) {
+            let now = self.named_drives(now);
+            if now != self.panel.drives {
+                let old = std::mem::replace(&mut self.panel.drives, now);
+                let page = self.on_page(Page::Eject);
+                if page {
+                    self.refit()
+                }
+                if old.busy.is_some() && self.panel.drives.busy.is_none() {
+                    self.ejected(page)
+                }
+            }
+        }
         if let Some(rows) = self.control.mixer.as_ref().map(mixer::Watch::rows) {
             let rows: Vec<_> = rows.into_iter().map(|r| (self.voice(&r), r)).collect();
             let rows: Vec<_> = rows.into_iter().map(|(name, r)| (r, name)).collect();
@@ -303,11 +334,15 @@ impl Ui {
         if r.path.is_empty() {
             return tr!("Sonidos de Windows").into();
         }
-        let path = r.path.to_lowercase();
-        let known = self.apps.iter().find(|a| a.key == r.key || a.key == path);
+        self.called(&r.key, &r.path)
+    }
+    /// Cómo se llama el programa de esta ruta.
+    fn called(&self, key: &str, path: &str) -> String {
+        let low = path.to_lowercase();
+        let known = self.apps.iter().find(|a| a.key == key || a.key == low);
         known.map_or_else(
             || {
-                let name = shell::stem(&r.path);
+                let name = shell::stem(path);
                 let mut letters = name.chars();
                 let first = letters.next().map(|c| c.to_uppercase().to_string());
                 first.unwrap_or_default() + letters.as_str()
@@ -477,6 +512,47 @@ impl Ui {
             }
         }
         self.refit()
+    }
+    /// Con los nombres de los programas en lugar de sus rutas.
+    fn named_drives(&self, mut s: drives::State) -> drives::State {
+        if let Some(h) = &mut s.held {
+            for by in &mut h.by {
+                *by = self.called(by, by)
+            }
+        }
+        s
+    }
+    pub fn eject(&mut self, id: &str) {
+        let Some(own) = &self.control.drives else {
+            return;
+        };
+        if self.panel.drives.busy.is_none() {
+            own.eject(id);
+            self.panel.drives.busy = Some(id.into());
+            self.panel.drives.held = None;
+            self.refit()
+        }
+    }
+    /// Terminó de sacar uno. Con la página a la vista, solo lo dice un lector de pantalla.
+    fn ejected(&mut self, page: bool) {
+        let s = self.panel.drives.clone();
+        if !page {
+            self.control.drives = None;
+            self.panel.drives = Default::default()
+        }
+        let text = if let Some(h) = &s.held {
+            let d = s.drives.iter().find(|d| d.id == h.id);
+            format!("{}: {}", d.map_or(String::new(), |d| d.title()), h.text())
+        } else if let Some(o) = s.out.last() {
+            say!("Ya podés sacar {}", "You can unplug {}", o.title)
+        } else {
+            return;
+        };
+        if page {
+            uia::say(self.popup as isize, text)
+        } else {
+            self.tell("\u{e88e}", &text, None)
+        }
     }
     pub fn choose_output(&mut self, id: &str) {
         if let Some(own) = &self.control.outputs {
@@ -678,6 +754,13 @@ impl Ui {
             self.card_layout();
             self.panel();
             self.card.save(&format!("{page:?}.preview.png"))
+        }
+        self.panel.open(Page::Eject);
+        for (i, name) in ["", "-vacio", "-sacando", "-en-uso"].iter().enumerate() {
+            self.panel.sample_drives(i);
+            self.card_layout();
+            self.panel();
+            self.card.save(&format!("Eject{name}.preview.png"))
         }
         self.preview_rules()
     }

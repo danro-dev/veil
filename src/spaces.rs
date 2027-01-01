@@ -529,7 +529,8 @@ impl Ui {
         for d in displays() {
             let key = monitor_key(d.id);
             let gap = (self.c.tiling.gap as f32 * d.scale).round() as i32;
-            for a in &self.apps {
+            // La ventana de VEIL no es parte del lugar de trabajo de nadie.
+            for a in self.apps.iter().filter(|a| !shell::own(&a.path)) {
                 for w in &a.windows {
                     if w.minimized || w.id.monitor() != d.id {
                         continue;

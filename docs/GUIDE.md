@@ -20,7 +20,7 @@ Everything you can do, with its gestures and shortcuts. If something fails, star
 | Ctrl + wheel over the dock / Shift + wheel | Icon size / move the dock up or down |
 | Ctrl + wheel over the top bar / Shift + wheel | Bar height / size of its icons |
 | Click Search | Overview |
-| Click the clock / right-click it | Calendar / seconds, format, date, second time zone, timer and keep awake |
+| Click the clock / right-click it | Calendar / seconds, format, date, second time zone (search by country, city or “+2”), timer and keep awake |
 | Ctrl + K in any panel | Search VEIL’s actions |
 | Click an app | Open, minimize, focus or switch between its windows |
 | Right-click an app | Open windows, recent files, new window, folder, display, pin and close |
@@ -64,6 +64,8 @@ To measure for a minute, use the argument --medir 60 --aislado target/prueba. Th
 
 **Right-click the logo → Personalization**, or the gear in the bar, opens sixteen sections and a search. Type “glass”, “borders” or “clock” and Enter takes you to the setting. Sliders show the change while you drag them and save when you let go; **Esc** cancels. The − and + buttons take exact steps, and the wheel works over every slider too.
 
+Personalization is a window like any other. Drag it by the top, stretch it from an edge, minimize it, or maximize it by double-clicking the title. It shows up in the dock as **VEIL** and in the Windows taskbar, stays open while you use something else, and comes back where you left it, at the same size. If you make it narrow, the list of sections turns into icons. When it’s in front, the gear minimizes it.
+
 A dot marks what you changed; click it to go back to the factory value. **Ctrl + Z** undoes and **Ctrl + Y** redoes the last 20 changes.
 
 - **Home**: a view of your desktop as it is now, shortcuts to what people change most, language and profiles. **Boost**, **Glass**, **Focus** and **Touch** change everything at once without touching pinned apps or shortcuts. You can save your own with a name and switch from the logo’s right-click menu.
@@ -74,15 +76,15 @@ A dot marks what you changed; click it to go back to the factory value. **Ctrl +
 - **Widgets**: add them, move them, their options and the idle view.
 - **Island**, **Calendar and weather** and **Connections** are explained further down.
 - **Controls**: tiles, volume and brightness indicator, workspaces, notifications, hot corners, games and rules.
-- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder. Only weather, subscribed calendars, the assistant and connections use the internet, if you turn them on, and the speech recognizer download, if you ask for it.
-- **Music**, **Search**, **Shortcuts** and **Displays** hold the rest. **Advanced** has opening VEIL with Windows, the welcome, the diagnostics and **About VEIL**.
+- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder. Out of the box VEIL uses the internet only to know whether there’s a new version. Weather, subscribed calendars, the assistant and connections use it if you turn them on, and so does the speech recognizer download, if you ask for it.
+- **Music**, **Search**, **Shortcuts** and **Displays** hold the rest. **Advanced** has **Update VEIL automatically**, which you can turn off, opening VEIL with Windows, the welcome, the diagnostics and **About VEIL**.
 
 **Edit bar** lets you drag the modules between left, center and right. The ones you drop outside stay available, along with a second clock, CPU and memory, separator, space and fixed text. With the keyboard: arrow keys to choose, Alt and arrow keys to move, Delete to remove and Enter to save.
 
-- **Safely eject USB** opens Safely Remove Hardware. Select the device and wait for Windows to confirm before unplugging it. Right-click for USB settings.
+- **Safely eject USB** shows your USB sticks, drives and cards, each with its own **Eject** button. When it says “You can unplug it now”, unplug it. If it’s in use, it tells you which program is using it: close it and press **Retry**. Right-click for USB settings.
 - **Processes** opens hidden Windows tray icons. Click or double-click an icon to open the app, depending on the app. Right-click its icon for options like **Show** or **Exit** when available. Right-click **Processes** to see processes without a visible main window, their PIDs and working sets, **Update**, and a shortcut to Task Manager.
 
-Personalization and Wallpapers stay centered on the same display as you switch between them.
+**Wallpapers** opens in the same window as Personalization.
 
 **Blur the background** blurs live what’s behind the dock, the bar and the panels. **Glass tint** sets how much color goes on top: less tint lets more through and takes contrast away from the text. If Windows has **Transparency effects** turned off, is saving battery or uses high contrast, the backgrounds are solid and Dock shows **Opacity** instead.
 
@@ -215,9 +217,9 @@ Arranging windows with `Ctrl + Alt` and the arrow keys is off by default, becaus
 The top bar goes from edge to edge. It’s 22 units tall, multiplied by the display scale: 28 pixels at 125%. Leave **Reserve space** on so that maximized apps sit under it. With **Hide when covered**, in the dock menu, the dock steps aside only when a window takes its place, maximized or not, and comes back once it’s free. To see it sooner, move the pointer to the bottom edge and leave it there for a moment.
 
 - **Center**: each icon is a window. Leave the pointer over it to see its title. Click to activate it. Right-click to see them all. The clock opens the calendar.
-- **Right**: network opens VEIL’s Wi-Fi panel. For saved networks you can ask Windows to connect. New ones go through Settings. Windows may require location permission to list networks. Wheel over the sound icon to change the volume, click to mute and right-click for the controls. The gear opens the settings; right-click shows the desktop.
-- **Hide the Windows taskbar** (`replace_taskbar`, off by default): while VEIL is open, a second process of the same program saves the earlier state in `veil.taskbar.state`, asks for auto-hide and hides the taskbars. Explorer keeps running. This also affects secondary displays.
-- **Recovery**: `Ctrl + Alt + Shift + T`, right-click the logo → **Bar → Show it again**, or `Restore taskbar.cmd`. If both processes ended, run the file from the same folder before deleting the state. While VEIL is running, recovery turns the preference off. On a normal exit the taskbar is restored and the preference is kept for next time.
+- **Right**: network opens VEIL’s Wi-Fi panel. For saved networks you can ask Windows to connect. New ones go through Settings. Windows may require location permission to list networks. Click the volume to open Controls; the wheel over it changes it, and right-click has **Mute**, the mixer and the output. Click the battery for its menu: keep awake, power and battery saver. The gear opens the settings; right-click shows the desktop.
+- **Hide the Windows taskbar** (`replace_taskbar`, off by default): while VEIL is open, a second process of the same program saves the earlier state in `veil.taskbar.state`, asks for auto-hide and hides the taskbars. Explorer keeps running. This also affects secondary displays. If it can’t, it tries again after 2, 10 and 60 seconds and every time Explorer restarts; after that, Advanced tells you why. A failure never changes the option.
+- **Recovery**: `Ctrl + Alt + Shift + T`, right-click the logo → **Bar → Show it again**, or `Restore taskbar.cmd`. If both processes ended, run the file from the same folder before deleting the state. If another app uses that shortcut, VEIL takes `Ctrl + Alt + Shift + B`. While VEIL is running, recovery turns the preference off. On a normal exit the taskbar is restored and the preference is kept for next time.
 - **Tray** depends on the controls Explorer exposes. If they’re hidden, the panel offers local shortcuts and an option to recover other programs’ icons. [Coverage and limits, in Spanish](desarrollo/BARRA-WINDOWS.md).
 - Search for “reserve”, “group”, “alignment”, “seconds”, “touch” or “displays” in the overview to change those settings. Reserved space and multiple displays are experimental and start turned off.
 

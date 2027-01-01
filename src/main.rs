@@ -28,11 +28,13 @@ mod dodge;
 mod drag;
 mod draw;
 mod dress;
+mod drives;
 mod editor;
 mod events;
 mod extras;
 mod files;
 mod films;
+mod frame;
 mod glass;
 mod hints;
 mod hooks;
@@ -40,6 +42,7 @@ mod hotkey;
 mod icons;
 mod island;
 mod job;
+mod keeper;
 mod knob;
 #[cfg(test)]
 #[path = "lang/test.rs"]
@@ -48,6 +51,7 @@ mod launcher;
 mod leave;
 mod library;
 mod light;
+mod logon;
 mod measure;
 mod media;
 mod menu;
@@ -99,6 +103,7 @@ mod themes;
 mod tone;
 mod tray;
 mod uia;
+mod update;
 mod vault;
 mod view;
 mod voice;
@@ -106,6 +111,7 @@ mod wallpaper;
 mod weather;
 mod welcome;
 mod wifi;
+mod zones;
 use compat::Part;
 use dock::{Edge, Hit, Layout, Motion};
 use dodge::{Dodge, Scene};
@@ -137,6 +143,8 @@ use windows_sys::Win32::{
 struct Display {
     id: isize,
     work: RECT,
+    /// Lo que Windows dice que está libre, con el lugar de su barra aunque esté oculta.
+    free: RECT,
     bounds: RECT,
     scale: f32,
 }
@@ -148,6 +156,8 @@ impl Display {
 }
 /// Otra vez abierto: alcanza con mostrarse.
 const HELLO: u32 = WM_APP + 16;
+/// Además de asomar el dock, abre la ventana de VEIL.
+const SHOW: usize = 1;
 /// Lo que se queda el dock al arrancar aunque una ventana ocupe su lugar.
 const GREETING: std::time::Duration = std::time::Duration::from_secs(5);
 /// Pantalla inventada de las capturas: con ella salen iguales en cualquier equipo.
@@ -170,6 +180,7 @@ fn displays() -> Vec<Display> {
             let monitor = Display {
                 id: h as isize,
                 work: info.rcWork,
+                free: info.rcWork,
                 bounds: info.rcMonitor,
                 scale: dpi as f32 / 96.,
             };
@@ -191,6 +202,10 @@ fn displays() -> Vec<Display> {
             (&mut list as *mut Vec<Display>) as isize,
         );
     }
+    let hidden = taskbar::hidden();
+    for d in &mut list {
+        d.work = taskbar::reclaim(d.work, d.bounds, &hidden)
+    }
     if list.is_empty() {
         let mut work = RECT::default();
         unsafe {
@@ -199,6 +214,7 @@ fn displays() -> Vec<Display> {
         list.push(Display {
             id: 0,
             work,
+            free: work,
             bounds: work,
             scale: 1.,
         });
@@ -210,6 +226,7 @@ fn neighbours_share_an_edge() {
     let at = |left, top| Display {
         id: 0,
         work: RECT::default(),
+        free: RECT::default(),
         bounds: RECT {
             left,
             top,
@@ -365,10 +382,10 @@ fn surfaces(c: &Config) -> bool {
     shade::refresh(c.shadow);
     glass::refresh(c.blur, c.saturation)
 }
-/// El aspecto anterior de dock, barra y panel mientras se funde con el nuevo.
+/// El aspecto anterior de dock, barra, panel y ventana mientras se funde con el nuevo.
 struct Fade {
     start: Instant,
-    old: [Vec<u8>; 3],
+    old: [Vec<u8>; 4],
 }
 impl Fade {
     const TIME: f32 = 0.17;
@@ -396,8 +413,10 @@ fn stamp(path: &str) -> Option<std::time::SystemTime> {
 }
 struct Ui {
     guard: Option<taskbar::Guard>,
+    keeper: keeper::Keeper,
     /// Si las partes de Windows que usa VEIL siguen como las conoce.
     compat: compat::Compat,
+    update: update::Update,
     welcome: welcome::Welcome,
     player: Option<media::Player>,
     /// Borrado en curso: lo que no se pudo borrar.
@@ -459,7 +478,19 @@ struct Ui {
     dock: HWND,
     top: HWND,
     fold: HWND,
+    /// El panel del que se habla ahora: el que sale de la barra o la ventana. Lo elige `swap_to`.
     popup: HWND,
+    float: HWND,
+    /// Personalización.
+    window: HWND,
+    framed: bool,
+    away: frame::Away,
+    /// Dónde quedó la ventana la última vez.
+    place: Option<frame::Place>,
+    /// Se la minimizó para dejar ver el escritorio, y vuelve al terminar.
+    aside: bool,
+    /// Medida que se le da sin abrirla, para las capturas.
+    room: Option<[i32; 2]>,
     view: Overview,
     binding: hotkey::Bindings,
     origin: Option<WindowId>,
@@ -534,6 +565,8 @@ struct Ui {
 impl Ui {
     fn new(c: Config) -> Self {
         let Display { work, scale, .. } = display(c.monitor);
+        let float = window("VEIL · Panel", true, true);
+        let settings = frame::window();
         let data = compat::favorites();
         hooks::remember(&c.hooks.list);
         let pins = pins(&c, &data);
@@ -552,6 +585,7 @@ impl Ui {
         );
         let mut ui = Self {
             guard: None,
+            keeper: Default::default(),
             compat: compat::Compat::load(),
             welcome: Default::default(),
             player: None,
@@ -603,7 +637,14 @@ impl Ui {
             dock: window("VEIL", false, true),
             top: window(tr!("VEIL · Barra"), false, true),
             fold: overlay(tr!("VEIL · Curva")),
-            popup: window("VEIL · Panel", true, true),
+            popup: float,
+            float,
+            window: settings,
+            framed: false,
+            away: frame::Away::new(settings),
+            place: None,
+            aside: false,
+            room: None,
             view: Overview::new(window(tr!("VEIL · Vista general"), true, true)),
             binding: hotkey::Bindings::default(),
             origin: None,
@@ -631,6 +672,7 @@ impl Ui {
             mind: Default::default(),
             voice: Default::default(),
             hooks: Default::default(),
+            update: Default::default(),
             control: Default::default(),
             notices: None,
             spaces: Default::default(),
@@ -669,7 +711,8 @@ impl Ui {
         for h in [
             ui.dock,
             ui.top,
-            ui.popup,
+            ui.float,
+            ui.window,
             ui.view.hwnd,
             ui.menu.hwnd,
             ui.menu.sub,
@@ -742,6 +785,9 @@ impl Ui {
     }
     fn card_layout(&mut self) {
         self.panel.settle(&self.c);
+        if self.framed || self.panel.page.rows() {
+            return self.window_layout();
+        }
         let screen = self
             .panel_screen
             .and_then(|id| displays().into_iter().find(|d| d.id == id));
@@ -855,6 +901,7 @@ impl Ui {
             .reach
             .filter(|r| r.0 == self.dock as isize)
             .and_then(|r| self.dock_stops().get(r.1).copied());
+        let marked = self.invalid || self.marked();
         self.l.paint(
             &self.canvas,
             &mut self.dock_icons,
@@ -863,7 +910,7 @@ impl Ui {
             &self.c,
             &self.t,
             self.active,
-            self.invalid || self.compat.marked(),
+            marked,
         );
         self.melt(0, &self.canvas);
         self.present_dock();
@@ -890,6 +937,9 @@ impl Ui {
         self.canvas.present(self.dock, x, y, alpha);
     }
     fn present_panel(&self) {
+        if self.framed {
+            return self.present_window();
+        }
         let [dx, dy] = self.panel_from.map(|v| self.panel_in.offset(v));
         let (x, y) = (self.pos.x + dx, self.pos.y + dy);
         let alpha = self.panel_in.alpha();
@@ -1173,13 +1223,16 @@ impl Ui {
         self.panel.binding = self.binding.label();
         self.panel.active_keys = self.binding.active();
     }
+    /// Cierra el panel o la vista que haya. La ventana de Personalización no es asunto suyo.
     fn dismiss(&mut self, restore: bool) {
+        self.on(false, |ui| ui.dismiss_float(restore))
+    }
+    fn dismiss_float(&mut self, restore: bool) {
         self.mind_hold();
         self.leave_page(None);
         self.menu.hide(restore);
         self.end_slide(false);
         self.untry(true);
-        self.leave_walls();
         self.panel.moving = None;
         self.commit_text();
         self.commit_name();
@@ -1191,7 +1244,6 @@ impl Ui {
         self.panel.networks.clear();
         self.tray = None;
         self.panel.rows.clear();
-        self.panel.samples.clear();
         let origin = self.origin.take();
         let had_focus = [self.popup as isize, self.view.hwnd as isize].contains(&active());
         visible(self.popup, false);
@@ -1208,11 +1260,16 @@ impl Ui {
         self.mind_light()
     }
     fn panel(&mut self) {
-        let _timing = measure::scope(2);
         if self.in_view() {
-            self.refill(false);
-            return;
+            self.refill(false)
+        } else {
+            self.paint_panel()
         }
+        self.echo()
+    }
+    /// Dibuja el de ahora, y solo ese.
+    fn paint_panel(&mut self) {
+        let _timing = measure::scope(2);
         self.panel.undo = self.history.can();
         if self.panel.page == Page::Settings && self.panel.section == section::ADVANCED {
             self.compat_seen()
@@ -1220,7 +1277,7 @@ impl Ui {
         self.panel.paint(&self.card, &self.t, &self.c);
         self.more_thumbs();
         self.more_images();
-        self.melt(2, &self.card);
+        self.melt(if self.framed { 3 } else { 2 }, &self.card);
         self.present_panel();
     }
     fn mix(&self, change: mixer::Change) {
@@ -1245,6 +1302,12 @@ impl Ui {
     /// `front`: se lleva el teclado.
     fn open_as(&mut self, page: Page, front: bool) {
         let _timing = measure::scope(4);
+        if page.rows() {
+            return self.open_window(page);
+        }
+        // Lo que se pide desde la ventana sale en su pantalla y a su altura.
+        let from = (self.framed && active() == self.window as isize).then(|| self.window_spot());
+        self.swap_to(false);
         if page == Page::Mind {
             self.mind.side.away = false
         } else {
@@ -1252,7 +1315,6 @@ impl Ui {
         }
         self.end_slide(false);
         self.untry(true);
-        self.leave_walls();
         self.commit_text();
         self.commit_name();
         self.hide_hint();
@@ -1260,7 +1322,10 @@ impl Ui {
         let animate = motion::allowed(&self.c);
         if self.panel_screen.is_none() && fresh && page != Page::Folder {
             let p = reader::anchor(self);
-            self.panel_anchor = if self.l.edge.tall() { p.y } else { p.x }
+            self.panel_anchor = if self.l.edge.tall() { p.y } else { p.x };
+            if let Some((screen, middle)) = from.filter(|f| f.0 != self.screen.0) {
+                (self.panel_screen, self.panel_anchor) = (Some(screen), middle)
+            }
         }
         self.peek.hide();
         let reads = page == Page::Tray && self.c.tray && self.compat.good(Part::Tray);
@@ -1284,15 +1349,6 @@ impl Ui {
         if page == Page::Mind {
             self.fill_mind()
         }
-        if page == Page::Settings {
-            self.fill_settings();
-            if self.panel.section == section::ADVANCED {
-                self.compat_seen()
-            }
-        }
-        if page == Page::Backgrounds {
-            self.enter_walls()
-        }
         if matches!(page, Page::Calendar | Page::Agenda) {
             self.board_fill()
         }
@@ -1306,9 +1362,6 @@ impl Ui {
         self.enter_page(page);
         self.card_layout();
         self.networks = None;
-        if page == Page::Settings && !self.invalid {
-            self.panel.status = config::warning()
-        }
         if page == Page::Network {
             self.scan();
         }
@@ -1411,12 +1464,14 @@ impl Ui {
             g.2 = (g.2 + dt / 0.09).min(1.);
             self.topbar()
         }
-        if let Some(o) = self.panel.over.as_mut().filter(|o| o.1 < 1.) {
-            o.1 = (o.1 + dt / 0.09).min(1.);
-            if unsafe { IsWindowVisible(self.popup) } != 0 {
-                self.panel()
+        let mut lighting = false;
+        self.each(|ui| {
+            if let Some(o) = ui.panel.over.as_mut().filter(|o| o.1 < 1.) {
+                o.1 = (o.1 + dt / 0.09).min(1.);
+                lighting |= o.1 < 1.;
+                ui.paint_panel()
             }
-        }
+        });
         if self.fade.is_some() {
             if self.fade.as_ref().is_some_and(|f| f.left() == 0.) {
                 self.fade = None
@@ -1433,7 +1488,7 @@ impl Ui {
             || self.fade.is_some()
             || editing
             || resting
-            || self.panel.over.is_some_and(|o| o.1 < 1.)
+            || lighting
             || self.media_in.moving()
             || self.dock_in.moving()
             || self.panel_in.moving()
@@ -1453,19 +1508,19 @@ impl Ui {
     fn repaint(&mut self) {
         self.render();
         self.topbar();
-        if unsafe { IsWindowVisible(self.popup) } != 0 {
-            self.panel()
-        }
+        self.each(Self::paint_panel)
     }
     /// Vuelve a calcular los colores y funde del aspecto anterior al nuevo.
     fn recolor(&mut self) {
         let animate = motion::allowed(&self.c) && unsafe { IsWindowVisible(self.dock) } != 0;
         let old = animate.then(|| {
-            [
-                self.canvas.snapshot(),
-                self.bar.snapshot(),
-                self.card.snapshot(),
-            ]
+            let (now, other) = (self.card.snapshot(), self.away.card().snapshot());
+            let [float, window] = if self.framed {
+                [other, now]
+            } else {
+                [now, other]
+            };
+            [self.canvas.snapshot(), self.bar.snapshot(), float, window]
         });
         surfaces(&self.c);
         let own = self.painted();
@@ -1479,6 +1534,7 @@ impl Ui {
         if self.fade.is_some() {
             self.animate()
         }
+        self.dress_window();
         self.desk_repaint()
     }
     /// Windows o la hora pueden pedir otro modo u otro tamaño de texto.
@@ -1488,7 +1544,7 @@ impl Ui {
         }
         self.recolor();
         self.layout();
-        self.card_layout();
+        self.each(Self::card_layout);
         if self.in_view() {
             self.place_view();
             self.refill(false)
@@ -1535,8 +1591,8 @@ impl Ui {
         self.render();
         self.topbar();
         // Cambiar el tamaño del panel bajo el puntero movería el propio deslizador.
-        if self.sliding.is_none() && self.opened() {
-            self.card_layout()
+        if self.sliding.is_none() {
+            self.each(Self::card_layout)
         }
     }
     fn end_slide(&mut self, keep: bool) {
@@ -1592,6 +1648,10 @@ impl Ui {
     fn launch(&mut self, app: &Entry, elevated: bool) {
         if extras::is(&app.path) {
             return self.open_extra(&app.path);
+        }
+        // VEIL ya está abierto: lo que falta es su ventana.
+        if shell::own(&app.path) {
+            return self.open(Page::Settings);
         }
         if motion::allowed(&self.c) {
             self.m.hop = Some((app.key.clone(), 0.));
@@ -1662,8 +1722,8 @@ impl Ui {
         self.look = (self.c.dark(), self.c.text());
         self.update_bars(display(self.c.monitor));
         self.layout();
-        if resize && self.opened() {
-            self.card_layout()
+        if resize {
+            self.each(Self::card_layout)
         }
         self.render();
         self.island_start();
@@ -1697,6 +1757,9 @@ impl Ui {
         if self.c.hooks != before.hooks {
             self.hooks_changed()
         }
+        if self.c.updates != before.updates {
+            self.update_changed()
+        }
         if self.c.mind != before.mind {
             self.mind_settings(&before.mind)
         }
@@ -1707,33 +1770,12 @@ impl Ui {
     /// Vuelve a leer lo que guarda textos ya escritos en el otro idioma.
     fn reword(&mut self) {
         self.fill_settings();
+        self.dress_window();
         if !self.panel.back.scenes.is_empty() {
             self.find_scenes()
         }
         self.panel.status.clear();
         self.read_status()
-    }
-    fn manage_taskbar(&mut self) {
-        // Tras una actualización de Windows se espera la comprobación antes de ocultar nada.
-        let wanted = self.c.replace_taskbar && !paths::tame();
-        if wanted && self.compat.good(Part::Taskbar) {
-            self.guard = taskbar::Guard::start(self.dock as isize).ok();
-            if self.guard.is_none() {
-                self.restore_windows()
-            }
-        } else {
-            self.guard = None
-        }
-    }
-    fn restore_windows(&mut self) {
-        self.guard = None;
-        taskbar::restore();
-        let unchanged = Config::load().as_ref() == Ok(&self.rules.plain(&self.c));
-        self.c.replace_taskbar = false;
-        if unchanged {
-            let _ = self.rules.plain(&self.c).save();
-        }
-        self.panel.status = tr!("Barra de Windows restaurada").into();
     }
     fn set(&mut self, key: &str) {
         let mut c = self.c.clone();
@@ -1979,8 +2021,8 @@ impl Ui {
             Action::Preference(key) => self.set(key),
             Action::Step(k, delta) => self.nudge(k, delta),
             Action::Shortcuts => {
-                let already = self.opened()
-                    && self.panel.page == Page::Settings
+                let already = self.window_on()
+                    && self.on_page(Page::Settings)
                     && self.panel.section == section::KEYS;
                 self.panel.help_keys = !already || !self.panel.help_keys;
                 self.panel.section = section::KEYS;
@@ -2036,6 +2078,11 @@ impl Ui {
                 c.alignment = side.into();
                 self.save(c)
             }
+            Action::Margin(air) => {
+                let mut c = self.c.clone();
+                c.margin = air;
+                self.save(c)
+            }
             Action::Shape(shape) => {
                 let mut c = self.c.clone();
                 c.bar_shape = shape.into();
@@ -2045,12 +2092,14 @@ impl Ui {
             Action::Island(what) => self.island(what),
             Action::Space(what) => self.space(what),
             Action::Blue(what) => self.blue(what),
+            Action::Eject(id) => self.eject(&id),
             Action::Output(id) => self.choose_output(&id),
             Action::Rule(what) => self.rule(what),
             Action::Extra(what) => self.extra(what),
             Action::Short(what) => self.short(what),
             Action::Unquiet(i) => self.unquiet(i),
             Action::Windows(what) => self.compat_do(what),
+            Action::Update(what) => self.update_do(what),
             Action::Agenda(what) => self.agenda_do(what),
             Action::Welcome(what) => self.welcome_do(what),
             Action::Light(delta) => self.brighten(delta),
@@ -2073,6 +2122,7 @@ impl Ui {
             },
             Action::Exit => unsafe { PostQuitMessage(0) },
             Action::Close => self.close(),
+            Action::Window(what) => self.window_do(what),
             Action::Focus(id) if !id.valid() => {
                 self.apps = icons::named(shell::running(&self.pins, self.c.group_windows), &self.c);
                 self.layout();
@@ -2083,11 +2133,6 @@ impl Ui {
                 self.give_way(false);
                 match a {
                     Action::Launch(path) => shell::launch(&path),
-                    Action::Eject if !paths::tame() && !paths::isolated() => {
-                        if system::eject_dialog().is_err() {
-                            self.announce(tr!("Windows no pudo abrir este elemento."))
-                        }
-                    }
                     Action::Focus(id) => shell::focus(id, false),
                     Action::Edit if !paths::tame() => {
                         let _ = std::process::Command::new("notepad.exe")
@@ -2116,7 +2161,7 @@ impl Ui {
     fn dock_menu(&mut self, hit: Hit) {
         let (kind, rows, app) = match hit {
             Hit::Logo => ("flower", menus::flower(&self.c, &profiles::list()), None),
-            Hit::Clock => ("clock", menus::clock(&self.c, &system::zones()), None),
+            Hit::Clock => ("clock", menus::clock(&self.c), None),
             Hit::None => ("dock_back", menus::dock_back(&self.c), None),
             Hit::App(i) => {
                 let Some(app) = self.apps.get(i).cloned() else {
@@ -2147,6 +2192,7 @@ impl Ui {
         self.open_menu(kind, rows, app, from)
     }
     fn click(&mut self, hit: Hit, right: bool) {
+        self.swap_to(false);
         self.panel_screen = None;
         self.peek.hide();
         if right {
@@ -2182,7 +2228,7 @@ impl Ui {
     /// Un clic en un lugar vacío del dock o de la barra. Esas ventanas no toman el foco: sin esto,
     /// lo abierto seguiría ahí.
     fn click_away(&mut self) {
-        if self.opened() && !self.stays() {
+        if self.floating() && !self.stays() {
             self.close()
         }
     }
@@ -2197,7 +2243,7 @@ impl Ui {
             WM_MBUTTONUP => own(|o| &o.middle),
             _ => own(|o| &o.right),
         };
-        if button == WM_RBUTTONUP && action.is_none() {
+        if button == WM_RBUTTONUP && action.is_none() || action == Some(Action::Menu) {
             return self.bar_menu(h, target, p);
         }
         if let Some(a) = action {
@@ -2215,9 +2261,14 @@ impl Ui {
     }
     fn bar_run(&mut self, h: HWND, a: Action, center: i32) {
         let screen = Some(self.bar_monitor(h));
+        self.swap_to(false);
         if let Action::Page(page) = a {
+            if page.rows() {
+                self.panel_screen = screen;
+                return self.toggle_window(page);
+            }
             // El mismo botón cierra lo que abrió, aunque adentro se haya pasado a otra página.
-            let shown = unsafe { IsWindowVisible(self.popup) } != 0;
+            let shown = self.float_on();
             let same = (self.panel_anchor, self.panel_screen) == (center, screen);
             if self.showing(page) || shown && (page == self.panel.page || same) {
                 self.close();
@@ -2234,9 +2285,7 @@ impl Ui {
         };
         let monitor = self.bar_monitor(h);
         let (kind, rows) = match target.as_ref().map(|t| t.module) {
-            Some(Module::Clock | Module::Zone) => {
-                ("clock", menus::clock(&self.c, &system::zones()))
-            }
+            Some(Module::Clock | Module::Zone) => ("clock", menus::clock(&self.c)),
             Some(Module::Sound) => ("sound", menus::sound()),
             Some(Module::Music) => ("media", menus::media(&self.c, &self.media)),
             Some(Module::Network) => ("net", menus::net()),
@@ -2374,15 +2423,12 @@ impl Ui {
         let mut dirty = false;
         if let Some(ok) = self.overflow.as_ref().and_then(|r| r.try_recv().ok()) {
             self.overflow = None;
-            if !ok && !self.opened() {
+            if !ok && !self.floating() {
                 self.open(Page::Tray);
                 self.announce(tr!("Windows no pudo abrir los iconos de la bandeja"));
             }
         }
-        if self.guard.as_mut().is_some_and(taskbar::Guard::ended) {
-            self.restore_windows();
-            dirty = true
-        }
+        dirty |= self.guard_ended();
         if let Some(result) = self.networks.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.networks = None;
             self.panel.pressed = None;
@@ -2422,6 +2468,7 @@ impl Ui {
         dirty |= self.mind_ready();
         self.voice_ready();
         dirty |= self.hooks_ready();
+        dirty |= self.update_ready();
         self.island_ready();
         self.spaces_ready();
         self.extras_ready();
@@ -2437,6 +2484,7 @@ impl Ui {
         self.ticks = self.ticks.wrapping_add(1);
         let mut dirty = false;
         dirty |= self.results();
+        self.taskbar_tick();
         self.sources.apps.tick(self.dock as isize);
         let monitor = display(self.c.monitor);
         dirty |= self.update_bars(monitor);
@@ -2510,6 +2558,7 @@ impl Ui {
         self.rules_tick();
         self.agenda_tick();
         self.weather_tick();
+        self.update_pulse();
         self.island_pulse();
         let fg = active();
         if fg == self.view.hwnd as isize && self.view.pending_focus.take().is_some() {
@@ -2521,7 +2570,7 @@ impl Ui {
             .is_some_and(|start| start.elapsed().as_secs() < 6)
             && self.origin.is_some_and(|id| id.hwnd == fg);
         if !waiting
-            && self.opened()
+            && self.floating()
             && !self.stays()
             && !self.own_window(fg)
             && fg != self.view.hwnd as isize
@@ -2567,9 +2616,11 @@ impl Ui {
         self.quiet_look()
     }
     fn fast_tick(&mut self) {
-        if self.panel.fading() && self.opened() {
-            self.panel()
-        }
+        self.each(|ui| {
+            if ui.panel.fading() {
+                ui.paint_panel()
+            }
+        });
         self.show_hint();
         self.island_blur();
         self.desk_fast();
@@ -2663,10 +2714,14 @@ impl Ui {
                 || (dock.left - near..dock.right + near).contains(&x)
                     && (dock.top - near..end).contains(&y));
         // Un panel de la barra no necesita el dock, salvo para verlo mientras se ajusta.
+        let screen = if self.framed {
+            self.away.screen()
+        } else {
+            self.panel_screen
+        };
         let panel = self.menu.opened()
-            || self.opened()
-                && !self.mind_docked()
-                && (self.panel_screen.is_none() || self.panel.page.rows());
+            || self.floating() && !self.mind_docked() && screen.is_none()
+            || self.window_shows_dock();
         Scene {
             full,
             covered: self.c.auto_hide
@@ -2801,7 +2856,40 @@ impl Ui {
             }
         }
     }
+    /// Atiende un mensaje en el panel que le toca y deja elegido el que corresponde después.
     fn handle(&mut self, msg: &MSG) -> bool {
+        if msg.hwnd != self.window {
+            let float = [self.float, self.view.hwnd].contains(&msg.hwnd);
+            self.swap_to(!float && self.resting());
+            let done = self.receive(msg);
+            self.swap_to(self.resting());
+            return done;
+        }
+        let own = match frame::plain(msg) {
+            Ok(own) => own,
+            Err(done) => return done,
+        };
+        self.swap_to(true);
+        let done = match own.message {
+            frame::SIZED => {
+                self.window_sized();
+                true
+            }
+            frame::CLOSED => {
+                self.shut_window();
+                true
+            }
+            frame::TURNED => {
+                self.window_turned();
+                true
+            }
+            _ => self.receive(&own),
+        };
+        self.swap_to(self.resting());
+        // Que el puntero pase también le interesa a Windows: ofrece sus mosaicos sobre «Ampliar».
+        done && !frame::passing(msg.message)
+    }
+    fn receive(&mut self, msg: &MSG) -> bool {
         if self.rest_input(msg)
             || self.menu_input(msg)
             || self.editor_input(msg)
@@ -2887,7 +2975,7 @@ impl Ui {
         }
         if self.sleep_mask != 0
             && msg.message != WM_CLOSE
-            && !(msg.message == WM_TIMER && matches!(msg.wParam, 9 | short::AWAKE))
+            && !(msg.message == WM_TIMER && matches!(msg.wParam, 9 | short::AWAKE | update::TICK))
         {
             return true;
         }
@@ -2925,6 +3013,10 @@ impl Ui {
         if msg.message == HELLO {
             self.hello = Some(Instant::now());
             self.edge_tick();
+            // Abrir VEIL otra vez, con VEIL en marcha, es querer ver su ventana.
+            if msg.wParam == SHOW {
+                self.open(Page::Settings)
+            }
             return true;
         }
         if msg.message == events::APPS {
@@ -2943,6 +3035,10 @@ impl Ui {
             self.look_again();
             return true;
         }
+        if msg.message == taskbar::KEY && msg.hwnd == self.dock {
+            self.taskbar_key(msg.wParam);
+            return true;
+        }
         if msg.message == events::SHELL {
             unsafe {
                 DeregisterShellHookWindow(self.dock);
@@ -2955,6 +3051,7 @@ impl Ui {
             }
             self.data = compat::favorites();
             self.pins = pins(&self.c, &self.data);
+            self.taskbar_again();
             self.compat_start();
             self.watch_apps();
             self.refresh();
@@ -3075,7 +3172,7 @@ impl Ui {
                     let load = self.needs_load();
                     worker.sample(&self.pins, self.c.group_windows, self.active, load)
                 }
-                if self.opened()
+                if self.floating()
                     && !self.stays()
                     && !self.own_window(active())
                     && self.view.pending_focus.is_none()
@@ -3105,6 +3202,7 @@ impl Ui {
             WM_TIMER if msg.wParam == spaces::TICK => self.space_tick(),
             WM_TIMER if msg.wParam == corners::TICK => self.corner_tick(),
             WM_TIMER if msg.wParam == short::AWAKE => self.awake_tick(),
+            WM_TIMER if msg.wParam == update::TICK => self.update_tick(),
             WM_TIMER if msg.wParam == short::TEMPO => self.tempo_tick(),
             WM_TIMER if msg.wParam == weather::TICK => self.sky_tick(),
             WM_TIMER if msg.wParam == weather::TYPED => self.place_typed(),
@@ -3121,10 +3219,9 @@ impl Ui {
                 unsafe {
                     KillTimer(self.dock, dress::THUMBS);
                 }
-                if unsafe { IsWindowVisible(self.popup) } != 0 {
-                    self.panel()
-                }
+                self.each(Self::paint_panel)
             }
+            WM_TIMER if msg.wParam == frame::ECHO => self.echoed(),
             WM_MOUSEMOVE if msg.hwnd == self.dock => {
                 track_leave(self.dock);
                 self.hover(self.pointer().1);
@@ -3189,9 +3286,14 @@ impl Ui {
             }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN if self.is_bar(msg.hwnd) => {
                 self.hide_hint();
-                let slot = self.bar_target(msg.hwnd, p).map_or(-1, |t| t.x);
+                let target = self.bar_target(msg.hwnd, p);
+                let slot = target.as_ref().map_or(-1, |t| t.x);
+                // El mismo botón cierra el menú que abrió.
+                let again = self.menu.shut == "battery"
+                    && msg.message == WM_LBUTTONDOWN
+                    && target.is_some_and(|t| t.left == Action::Menu);
                 // El mensaje de soltar es siempre el siguiente al de apretar.
-                self.bar_pressed = Some((msg.hwnd, slot, msg.message + 1));
+                self.bar_pressed = (!again).then_some((msg.hwnd, slot, msg.message + 1));
                 self.glow_at(msg.hwnd, Some(p))
             }
             WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP if self.is_bar(msg.hwnd) => {
@@ -3222,7 +3324,11 @@ impl Ui {
             WM_LBUTTONUP if panel && self.mind_touch(desk::Touch::Up, at) => {}
             WM_LBUTTONDOWN if panel && self.mind_touch(desk::Touch::Down, at) => {}
             WM_MOUSEMOVE if panel => {
-                track_leave(self.popup);
+                if self.framed {
+                    frame::track(self.window, p)
+                } else {
+                    track_leave(self.popup)
+                }
                 self.hover_theme(Some(at));
                 self.hover_panel(Some(at), msg.wParam & 1 != 0);
                 self.queue_hint()
@@ -3341,6 +3447,9 @@ impl Ui {
                     self.action(Action::Scroll(2 * d))
                 } else if panel && self.panel.page == Page::Note {
                     self.note_wheel(d)
+                } else if panel && self.panel.over_side(at) {
+                    self.panel.scroll_side(d * 72);
+                    self.panel()
                 } else if panel && self.panel.page.scrolls() {
                     self.action(Action::Scroll(d))
                 } else if msg.hwnd == self.dock {
@@ -3362,6 +3471,8 @@ impl Ui {
             WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize && self.pinned() => {
                 self.mind_unfocus()
             }
+            // Una ventana no se cierra con Escape: para eso están su botón y Alt+F4.
+            WM_KEYDOWN if self.framed && msg.wParam == VK_ESCAPE as usize => {}
             WM_KEYDOWN if panel && msg.wParam == VK_ESCAPE as usize => self.close(),
             WM_KEYDOWN if panel && msg.wParam == VK_SPACE as usize && self.typing() => {
                 return false
@@ -3447,12 +3558,47 @@ impl Ui {
         self.render();
     }
     /// Con algo apagado, preguntando antes de borrar y sin permiso para ver música ni ventanas.
+    /// La ventana de Personalización angosta, ancha y del ancho de la pantalla.
+    fn preview_window(&mut self, whole: bool) {
+        self.panel.open(Page::Settings);
+        self.fill_settings();
+        self.panel.binding = tr!("Buscar · Ctrl+Alt+O").into();
+        for size in [[748, 560], [820, 900], [1100, 720], [1700, 940]] {
+            self.room = Some(size);
+            self.panel.zoomed = size[0] > 1600;
+            self.panel.dim = size[0] == 820;
+            for i in 0..section::NAMES.len() + 2 {
+                let last = section::NAMES.len() - 1;
+                // Las que se reparten distinto según el ancho; las demás, si se piden todas.
+                let varies = [section::HOME, section::LOOK, section::DESK, last + 1];
+                if !whole && !varies.contains(&i) {
+                    continue;
+                }
+                self.panel.section = i.min(last);
+                (self.panel.scroll, self.panel.view) = (0, View::Rows);
+                self.panel.find.clear();
+                match i - i.min(last) {
+                    1 => self.panel.find = "color".into(),
+                    2 => self.panel.view = View::Pick(Pick::Zone),
+                    _ => {}
+                }
+                self.card_layout();
+                self.paint_panel();
+                while self.panel.thumbs.pending {
+                    self.paint_panel()
+                }
+                self.card
+                    .save(&format!("ventana-{}-{i}.preview.png", size[0]));
+            }
+        }
+        (self.room, self.panel.dim, self.panel.zoomed) = (None, false, false);
+    }
     fn preview_settings(&mut self) {
         self.panel.open(Page::Settings);
         self.fill_settings();
         self.panel.binding = tr!("Buscar · Ctrl+Alt+O").into();
         // Una imagen por sección; las miniaturas de temas se dibujan de a dos.
-        for i in 0..section::NAMES.len() + 8 {
+        for i in 0..section::NAMES.len() + 10 {
             let last = section::NAMES.len() - 1;
             self.panel.section = i.min(last);
             self.panel.scroll = 0;
@@ -3485,6 +3631,24 @@ impl Ui {
                     self.panel.view = View::App(0)
                 }
                 8 => self.panel.view = View::About,
+                9 => {
+                    self.panel.view = View::Pick(Pick::Zone);
+                    self.panel.find = "esp".into()
+                }
+                10 => {
+                    // La barra de Windows que no se pudo ocultar.
+                    self.panel.section = section::ADVANCED;
+                    self.panel.compat.stuck = Some(taskbar::Why::Stubborn);
+                    self.c.replace_taskbar = true;
+                    self.panel.update = update::View {
+                        text: say!(
+                            "La {} está lista: se instala cuando no uses el equipo",
+                            "{} is ready: it installs when you’re not using the computer",
+                            "1.4.0"
+                        ),
+                        button: Some((tr!("Instalar ahora"), update::Do::Install)),
+                    }
+                }
                 _ => {}
             }
             self.card_layout();
@@ -3645,6 +3809,10 @@ impl Ui {
             return self.take_shots();
         }
         #[cfg(debug_assertions)]
+        if std::env::args().any(|a| a == "--solo-ventana") {
+            return self.preview_window(true);
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|a| a == "--solo-ajustes") {
             menu::preview(&self.c, &self.t, "");
             return self.preview_settings();
@@ -3709,6 +3877,7 @@ impl Ui {
         self.canvas.save("rust.preview.png");
         self.preview_docks();
         self.preview_settings();
+        self.preview_window(false);
         self.preview_editor("");
         self.preview_control();
         self.preview_welcome();
@@ -3927,6 +4096,9 @@ impl Ui {
 unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     appbar::notify(msg, w);
     events::notify(h, msg, w, l);
+    if frame::meanwhile(h, msg, w, l) {
+        return 0;
+    }
     if msg == WM_SETCURSOR && picker::covers(h) {
         SetCursor(LoadCursorW(null_mut(), IDC_CROSS));
         return 1;
@@ -3975,7 +4147,10 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--guard-taskbar") if !taskbar::barred() => {
             if let Some(pid) = std::env::args().nth(2).and_then(|s| s.parse().ok()) {
-                let _ = taskbar::run(pid);
+                unsafe {
+                    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+                }
+                std::process::exit(taskbar::run(pid) as i32)
             }
             return;
         }
@@ -4032,7 +4207,9 @@ fn main() {
                 CloseHandle(lock);
                 if !patient {
                     if !setup::other_open() {
-                        setup::call_open(HELLO);
+                        // La tarea de inicio no: quien la abre es Windows.
+                        let asked = !std::env::args().any(|a| a == logon::ARG);
+                        setup::call_open(HELLO, if asked { SHOW } else { 0 });
                         return;
                     }
                     // Otra versión abierta: sale ella y sigue esta. Si no, abrir la nueva no haría nada.
@@ -4200,6 +4377,16 @@ fn main() {
             return;
         }
         #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-ventana") {
+            ui.check_window();
+            return;
+        }
+        #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-version") {
+            ui.check_version();
+            return;
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|arg| arg == "--check-aguante") {
             ui.check_long();
             return;
@@ -4215,7 +4402,10 @@ fn main() {
         }
         let _events = events::Hooks::new(ui.dock);
         ambient::watch(ui.dock);
+        // El primer dibujo pide los iconos, que se leen mientras arranca lo demás.
+        ui.dock_icons.hold();
         ui.look_again();
+        ui.dock_icons.lazy(ui.dock as isize);
         ui.bind();
         taskbar::restore();
         ui.manage_taskbar();
@@ -4233,15 +4423,18 @@ fn main() {
         ui.island_start();
         ui.dock_in.set(true, motion::allowed(&ui.c));
         ui.hello = Some(Instant::now());
+        // El dock aparece completo. Recién encendido el equipo un icono puede tardar segundos: con eso
+        // se abre igual y el que falta llega después.
+        ui.dock_icons.wait(std::time::Duration::from_millis(400));
         ui.render();
-        // El dock aparece completo. Desde acá, un icono nuevo ya no detiene la ventana.
-        ui.dock_icons.lazy(ui.dock as isize);
         ui.topbar();
         visible(ui.dock, true);
+        logon::shown();
         ui.animate();
         ui.refresh();
         SetTimer(ui.dock, 1, 2000, None);
         ui.schedule_clock();
+        ui.update_start();
         SetTimer(ui.dock, 5, 500, None);
         if let Some(ms) = measure::start() {
             SetTimer(ui.dock, 9, ms, None);
@@ -4249,15 +4442,18 @@ fn main() {
         }
         let restarted = std::env::args_os().any(|s| s == "--tras-fallo");
         if !ui.invalid && !restarted && !recovery::safe() && !paths::isolated() {
+            logon::later();
             ui.greet(newcomer)
         }
         let mut msg = MSG::default();
+        frame::lend(&mut ui);
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-            if !ui.handle(&msg) {
+            if frame::handle(&msg) != Some(true) {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
         }
+        frame::lend(null_mut());
         #[cfg(debug_assertions)]
         if paths::isolated() {
             println!("Repintados por avisos de música: {}", ui.music_paints);

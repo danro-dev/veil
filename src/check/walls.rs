@@ -58,7 +58,7 @@ impl Ui {
         self.check_scenes();
         self.check_films();
         POINTER.set(None);
-        self.dismiss(false)
+        self.shut()
     }
     fn check_images(&mut self, photos: &std::path::Path) {
         self.open(Page::Backgrounds);
@@ -88,7 +88,7 @@ impl Ui {
         self.wall_button(Wall::Apply);
         self.until("Aplicar", 10, |ui| ui.panel.status.contains("prueba"));
         assert!(self.c == own, "un cambio que no se hizo no se guarda");
-        self.dismiss(false);
+        self.shut();
         assert_eq!(self.t.accent, before, "cerrar vuelve a lo guardado")
     }
     /// Con `VEIL_VIDEOS`, videos de verdad: se eligen, se pasan, se detienen y vuelven.

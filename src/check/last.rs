@@ -80,7 +80,12 @@ fn children(a: &IUIAutomation, h: isize) -> Vec<IUIAutomationElement> {
             .FindAll(TreeScope_Children, &a.CreateTrueCondition().unwrap())
             .unwrap();
         let n = all.Length().unwrap();
-        (0..n).map(|i| all.GetElement(i).unwrap()).collect()
+        let all = (0..n).map(|i| all.GetElement(i).unwrap());
+        // El título que Windows le agrega por su cuenta a una ventana con borde.
+        let bar = |e: &IUIAutomationElement| {
+            e.CurrentControlType().unwrap_or_default() == UIA_TitleBarControlTypeId
+        };
+        all.filter(|e| !bar(e)).collect()
     }
 }
 fn has(e: &IUIAutomationElement, id: UIA_PATTERN_ID) -> bool {
@@ -296,23 +301,25 @@ impl Ui {
         // La bandeja no se lee y ofrece otra cosa.
         self.open(Page::Tray);
         assert!(self.tray.is_none());
-        self.dismiss(false);
+        self.shut();
         self.click(Hit::Logo, false);
         assert!(self.on_page(Page::Settings) && self.panel.section == section::ADVANCED);
         assert!(!self.compat.marked());
-        self.dismiss(false);
+        self.shut();
         self.compat = Default::default();
         self.compat_view();
         println!("Windows cambiado: 5 casos con reserva y aviso")
     }
     fn check_panel(&mut self, ear: &Receiver<String>) {
-        let h = self.popup as isize;
+        let h = self.window as isize;
         FRONT.set(Some(h));
         for i in 0..section::NAMES.len() {
             self.panel.section = i;
             self.open(Page::Settings);
             self.audit(section::NAMES[i].0, self.popup);
         }
+        // Con la ventana al frente, un panel se cerraría.
+        FRONT.set(Some(self.float as isize));
         for page in [
             Page::Controls,
             Page::Mixer,
@@ -330,6 +337,7 @@ impl Ui {
             self.open(page);
             self.audit(&format!("{page:?}"), self.popup);
         }
+        FRONT.set(Some(h));
         self.panel.section = section::LOOK;
         for (i, name) in crate::panel::tab::NAMES.into_iter().enumerate() {
             self.panel.tab = i;
@@ -388,7 +396,7 @@ impl Ui {
         self.hear(ear, "dice ");
         assert_eq!(self.panel.find, "sombra");
         self.audit("Ajustes encontrados", self.popup);
-        self.dismiss(false);
+        self.shut();
         FRONT.set(None)
     }
     fn check_view(&mut self, ear: &Receiver<String>) {
@@ -427,7 +435,7 @@ impl Ui {
         self.wait("Resultado abierto por el lector", 3, |ui| {
             ui.on_page(Page::Settings)
         });
-        self.dismiss(false);
+        self.shut();
         FRONT.set(None)
     }
     fn check_read_menus(&mut self, ear: &Receiver<String>) {
@@ -504,7 +512,7 @@ impl Ui {
         assert!(self.on_page(Page::Calendar) && self.reach.is_none());
         let middle = self.work.left + t.x + t.w / 2;
         assert_eq!(self.panel_anchor, middle);
-        self.dismiss(false);
+        self.shut();
         FRONT.set(None);
         println!("Teclado: {n} controles en la barra, dock, menú y vuelta")
     }
@@ -587,7 +595,7 @@ impl Ui {
         for name in ["temas/mío.toml", "ajeno.txt"] {
             std::fs::remove_file(root.join(name)).unwrap()
         }
-        self.dismiss(false);
+        self.shut();
         self.sampler = None;
         self.player = None;
         self.save(before);

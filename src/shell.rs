@@ -323,8 +323,13 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
         return 1;
     };
     let pid = id.pid;
+    // De VEIL, solo Personalización es una ventana como las demás.
     if pid == GetCurrentProcessId() {
-        return 1;
+        let mut class = [0; 64];
+        GetClassNameW(h, class.as_mut_ptr(), 64);
+        if string(&class) != crate::frame::CLASS {
+            return 1;
+        }
     }
     let mut title = [0; 512];
     if GetWindowTextW(h, title.as_mut_ptr(), 512) == 0 {
@@ -374,6 +379,7 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
     {
         app.windows.push(win);
     } else {
+        let name = if own(&path) { "VEIL".into() } else { name };
         apps.push(Entry {
             name,
             path,
@@ -383,6 +389,15 @@ unsafe extern "system" fn collect(h: HWND, param: LPARAM) -> i32 {
         })
     }
     1
+}
+/// Es el programa de VEIL que está en marcha.
+pub fn own(path: &str) -> bool {
+    static OWN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let own = OWN.get_or_init(|| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        exe.to_string_lossy().to_lowercase()
+    });
+    !own.is_empty() && path.to_lowercase() == *own
 }
 /// «Privacidad» la apaga: entonces no se piden la lista, los títulos ni los programas.
 static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);

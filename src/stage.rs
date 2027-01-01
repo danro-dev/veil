@@ -742,6 +742,8 @@ pub struct Stage {
     mark: Option<Mark>,
     retry: Option<Instant>,
     looked: Option<Instant>,
+    /// Desde cuándo falta el escritorio de Windows.
+    bare: Option<Instant>,
 }
 impl Stage {
     pub fn running(&self) -> bool {
@@ -1063,6 +1065,16 @@ impl Stage {
                 h.say(option(id, v))
             }
         }
+    }
+    /// VEIL se abre antes que el escritorio: una escena debajo de los iconos espera a que estén, en
+    /// lugar de fallar tres veces y quedar apagada. Con otro escritorio no se espera para siempre.
+    pub fn early(&mut self, ready: bool) -> bool {
+        const ARRIVES: Duration = Duration::from_secs(90);
+        if ready {
+            self.bare = None;
+            return false;
+        }
+        self.bare.get_or_insert_with(Instant::now).elapsed() < ARRIVES
     }
     /// Mirar qué tapa cada ventana cuesta: con dos veces por segundo alcanza.
     pub fn due(&mut self) -> bool {

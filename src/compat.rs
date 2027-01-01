@@ -7,7 +7,7 @@ use std::{
     fs,
     ptr::{null, null_mut},
     sync::mpsc::{channel, Receiver},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::HWND,
@@ -90,6 +90,8 @@ pub enum Do {
     Again,
     /// Que Windows oculte su barra sola: esto sí está documentado.
     AutoHide,
+    /// Volver a probar lo que no se pudo: ocultar la barra.
+    Hide,
 }
 /// Lo que contestó Windows, sin interpretar.
 #[derive(Clone, Debug, Default)]
@@ -137,7 +139,7 @@ unsafe fn child(parent: HWND, after: HWND, class: &str) -> HWND {
     FindWindowExW(parent, after, wide(class).as_ptr(), null())
 }
 /// Si está el escritorio y si los iconos cuelgan de donde VEIL los busca.
-fn desk() -> (bool, bool) {
+pub fn desk() -> (bool, bool) {
     unsafe {
         let desk = FindWindowW(wide("Progman").as_ptr(), null());
         if desk.is_null() {
@@ -206,6 +208,8 @@ struct Known {
     /// Lo que ya se explicó y si la persona lo vio en Avanzado.
     told: Vec<String>,
     seen: bool,
+    /// Con qué atajo se recupera la barra de Windows: el lugar en `taskbar::KEYS`.
+    key: usize,
     parts: BTreeMap<String, State>,
 }
 fn file() -> std::path::PathBuf {
@@ -301,6 +305,10 @@ impl Compat {
     pub fn marked(&self) -> bool {
         !self.known.told.is_empty() && !self.known.seen
     }
+    /// El atajo que recupera la barra de Windows, o nada si otros programas usan los dos.
+    pub fn key(&self) -> Option<&'static str> {
+        taskbar::KEYS.get(self.known.key).copied()
+    }
 }
 /// Lo que Avanzado necesita saber.
 #[derive(Clone, Debug, Default)]
@@ -309,7 +317,13 @@ pub struct View {
     pub trouble: [bool; 4],
     pub auto: bool,
     pub checking: bool,
+    /// Por qué no se pudo ocultar la barra, después de insistir.
+    pub stuck: Option<taskbar::Why>,
+    /// El atajo para recuperarla.
+    pub key: Option<&'static str>,
 }
+/// Cuánto se espera a que Explorer ponga su barra antes de decir que no está.
+const ARRIVES: Duration = Duration::from_secs(90);
 impl Ui {
     pub fn compat_view(&mut self) {
         let c = &self.compat;
@@ -318,7 +332,31 @@ impl Ui {
             trouble: Part::ALL.map(|p| c.trouble(p)),
             auto: c.auto,
             checking: c.waiting.is_some(),
+            stuck: self.keeper.stuck(),
+            key: c.key(),
         }
+    }
+    /// Hay algo que explicar en Avanzado: el logo lleva la marca.
+    pub fn marked(&self) -> bool {
+        self.compat.marked() || self.keeper.marked()
+    }
+    /// El acompañante contó con qué atajo se lo detiene. Si cambió, se dice una vez.
+    pub fn taskbar_key(&mut self, key: usize) {
+        if self.compat.known.key == key {
+            return;
+        }
+        self.compat.known.key = key;
+        self.compat.save();
+        let text = match self.compat.key() {
+            Some(keys) => say!(
+                "Para volver a la barra de Windows: {}",
+                "To get the Windows taskbar back: {}",
+                crate::hotkey::shown(keys)
+            ),
+            None => tr!("Otro programa usa el atajo para volver a la barra de Windows. Hacelo con clic derecho en el logo").into(),
+        };
+        self.tell("\u{e765}", &text, None);
+        self.compat_view()
     }
     /// Mira en un hilo aparte. Explorer puede tardar en armarse: insiste seis veces y nada más.
     pub fn compat_start(&mut self) {
@@ -329,6 +367,11 @@ impl Ui {
         let dock = self.dock as isize;
         std::thread::spawn(move || unsafe {
             CoInitializeEx(null(), COINIT_MULTITHREADED as u32);
+            // Abierto apenas se entra a Windows, VEIL llega antes que Explorer.
+            let start = Instant::now();
+            while taskbar::look().0 == 0 && start.elapsed() < ARRIVES {
+                std::thread::sleep(Duration::from_millis(200))
+            }
             let mut seen = look();
             for _ in 0..5 {
                 let states = judge(&seen);
@@ -393,15 +436,19 @@ impl Ui {
     }
     /// Se abrió Avanzado: ya no hace falta la marca.
     pub fn compat_seen(&mut self) {
+        let stuck = self.keeper.seen();
         if self.compat.marked() {
             self.compat.known.seen = true;
             self.compat.save();
-            self.render()
+        } else if !stuck {
+            return;
         }
+        self.render()
     }
     pub fn compat_do(&mut self, what: Do) {
         match what {
             Do::Again => self.compat_start(),
+            Do::Hide => self.taskbar_again(),
             Do::AutoHide => {
                 let on = !self.compat.auto;
                 if !crate::paths::tame() && taskbar::auto_hide(on) {

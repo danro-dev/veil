@@ -2,7 +2,17 @@
 
 ## No veo Expulsar USB o Procesos
 
-Hacé clic derecho en un hueco de la barra y elegí **Editar barra**. Arrastrá los módulos disponibles hacia la barra y guardá. Si hay poco espacio, también podés buscarlos por nombre. Para retirar un dispositivo esperá la confirmación de Windows.
+Hacé clic derecho en un hueco de la barra y elegí **Editar barra**. Arrastrá los módulos disponibles hacia la barra y guardá. Si hay poco espacio, también podés buscarlos por nombre.
+
+## Un pendrive dice que está en uso
+
+Algún programa tiene abierto un archivo de ahí, y sacarlo así puede arruinarlo. VEIL muestra cuál cuando Windows lo dice. Guardá, cerralo y tocá **Reintentar**. Si no aparece ningún nombre, cerrá también las ventanas del Explorador que estén en ese dispositivo y esperá unos segundos: a veces es el antivirus, que lo está revisando.
+
+Si no aparece en la lista, es que Windows no lo considera un disco para sacar. Los teléfonos, teclados y ratones no están: se desconectan sin más.
+
+## ¿Cómo silencio desde la barra?
+
+Clic derecho en el volumen → **Silencio**. Si querés que un clic silencie, como antes, abrí **Personalización → Barra**, tocá el botón de los clics en la fila de **Sonido** y elegí **Silenciar o activar sonido** en **Clic izquierdo**.
 
 ## ¿Cómo cierro una aplicación desde Procesos?
 
@@ -12,11 +22,25 @@ Abrí **Procesos**, hacé clic derecho en su icono y elegí **Salir** si aparece
 
 Abrí **Fondos → Videos**. Si dice «En pausa», ahí mismo está el motivo: una ventana que lo tapa, la batería, una sesión remota. Si un archivo aparece en «No se pudieron ver», también dice por qué. Cuando falta un códec, instalá desde Microsoft Store el que indica (HEVC, AV1 o VP9) o convertí el archivo a H.264. VEIL debe quedar abierto.
 
+## Sigo viendo la barra de Windows
+
+Clic derecho en el logo → **Barra → Ocultar barra Windows**. VEIL no la oculta hasta que se lo pedís.
+
+Si ya lo pediste y sigue ahí, abrí **Personalización → Avanzado**: dice por qué no se pudo, y **Volver a probar** lo intenta de nuevo. VEIL insiste solo varias veces y tu elección no se pierde.
+
+## Queda un espacio debajo del dock
+
+Es la separación del dock. En **Personalización → Dock → Contra el borde** elegí **Pegado**. Si el espacio mide lo mismo que la barra de Windows, copiá el diagnóstico de **Avanzado** y [abrí un aviso](https://github.com/danro-dev/veil/issues).
+
+## VEIL no se abre al prender la computadora
+
+Encendé **Personalización → Avanzado → Abrir VEIL con Windows**. VEIL se abre apenas entrás, con una tarea de Windows que es solo de tu usuario. No figura en la solapa de inicio del Administrador de tareas: se apaga desde el mismo interruptor.
+
 ## Quiero volver a la barra de Windows
 
 VEIL no toca tu barra de Windows hasta que elijas ocultarla. Para recuperarla, cualquiera de estas:
 
-1. **Ctrl + Alt + Mayús + T**. Funciona aunque VEIL no responda.
+1. **Ctrl + Alt + Mayús + T**. Funciona aunque VEIL no responda. Si otro programa ya usa ese atajo, es **Ctrl + Alt + Mayús + B**; Avanzado dice cuál te tocó.
 2. Clic derecho en el logo → **Barra → Volver a mostrarla**.
 3. Doble clic en `Restaurar barra.cmd`, en la carpeta del programa.
 4. Salir de VEIL: la barra vuelve sola.
@@ -45,13 +69,14 @@ Pegá esa ruta en el Explorador para abrirla.
 | `cache` | Miniaturas y listas que se pueden volver a hacer |
 | `veil.log` | Fallos, si los hubo |
 
-VEIL no tiene cuenta ni envía estadísticas, y de fábrica no se conecta a internet. El clima, los calendarios suscritos, el asistente y las automatizaciones lo hacen solo si los encendés. El reconocedor de voz se descarga una vez, si lo pedís, y después funciona sin conexión. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
+VEIL no tiene cuenta ni envía estadísticas. De fábrica se conecta para una sola cosa: preguntarle a GitHub, una vez por día, si salió otra versión. No manda nada tuyo y se apaga en **Personalización → Avanzado**. El clima, los calendarios suscritos, el asistente y las automatizaciones se conectan solo si los encendés. El reconocedor de voz se descarga una vez, si lo pedís, y después funciona sin conexión. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
 
 ## Algo falla
 
 - **Quiero otro idioma.** **Personalización → Inicio → Language · Idioma**: English o Español. Cambia en el momento.
 - **No abre.** Abrilo de nuevo desde el menú Inicio. Al segundo fallo en un minuto entra en modo seguro, con los ajustes de fábrica y sin tocar los tuyos. Al tercero deja de intentarlo.
 - **Un cambio quedó mal.** `Ctrl + Z` en Personalización. Si el archivo de ajustes se dañó, el logo muestra **!**: pulsalo para recuperar la última copia válida.
+- **No encuentro la ventana de Personalización.** Tocá **VEIL** en el dock o el engranaje de la barra: vuelve aunque esté minimizada. Si la dejaste en una pantalla que ya no está conectada, aparece en otra.
 - **El logo muestra ! después de actualizar Windows.** Una parte de Windows cambió y VEIL dejó de usarla. En **Personalización → Avanzado** dice cuál es y qué usa en su lugar.
 - **El dock no se ve.** Con **Ocultar si lo tapan** se aparta cuando una ventana ocupa su lugar: llevá el puntero al borde inferior y dejalo un instante. Volver a abrir VEIL también lo muestra unos segundos.
 - **Abrí una versión nueva.** Reemplaza a la que estaba abierta. En **Acerca de VEIL** ves cuál tenés.
@@ -72,7 +97,9 @@ VEIL no tiene cuenta ni envía estadísticas, y de fábrica no se conecta a inte
 
 ## Actualizar y quitar
 
-- **Actualizar:** abrí el instalador nuevo encima. Tus ajustes se conservan. En la portable, reemplazá `veil.exe` y `veil-scene.exe` con VEIL cerrado.
+- **Actualizar:** VEIL lo hace solo. Una vez por día busca la versión nueva, la baja y la instala cuando no usás el equipo: se cierra y vuelve en unos segundos, con tus ajustes. Espera si hay un temporizador, una charla con el asistente o algo a medio editar. Para hacerlo en el momento, **Personalización → Avanzado → Versión nueva**; el interruptor de al lado lo apaga. Con una conexión de uso medido no baja nada si no se lo pedís.
+- **Si la versión nueva no abre,** VEIL vuelve solo a la que tenías, te dice por qué en **Avanzado** y no la vuelve a instalar por su cuenta.
+- **Actualizar a mano:** abrí el instalador nuevo encima. En la portable, reemplazá `veil.exe` y `veil-scene.exe` con VEIL cerrado. Hace falta una vez si tenés la 1.3.0 o una anterior, que no se actualizan solas.
 - **Quitar:** Configuración de Windows → Aplicaciones → Aplicaciones instaladas → VEIL. Primero vuelve la barra de Windows. Tus ajustes se conservan si no decís lo contrario. La portable se quita borrando su carpeta después de salir de VEIL.
 
 VEIL no está firmado. Si lo descargaste, Windows puede avisar que no reconoce el programa: comprobá que el archivo coincida con `SHA256.txt`.

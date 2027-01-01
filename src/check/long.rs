@@ -129,7 +129,7 @@ impl Ui {
     }
     /// En reposo y con lo de siempre abierto, para comparar igual con igual.
     fn settle_down(&mut self) -> Held {
-        self.dismiss(false);
+        self.shut();
         self.breathe(1500);
         Held::now()
     }
@@ -257,6 +257,7 @@ impl Ui {
         for page in [
             Page::Controls,
             Page::Mixer,
+            Page::Eject,
             Page::Sidebar,
             Page::System,
             Page::Calendar,
@@ -267,7 +268,7 @@ impl Ui {
         ] {
             self.open(page);
             self.breathe(3);
-            self.dismiss(false);
+            self.shut();
             n += 1
         }
         self.panel.section = i % section::NAMES.len();
@@ -281,7 +282,7 @@ impl Ui {
             assert!(Instant::now() < end, "la galería de temas no termina");
             self.breathe(5)
         }
-        self.dismiss(false);
+        self.shut();
         for page in [Page::Launcher, Page::Overview] {
             self.open(page);
             for text in ["c", "co", "con", ""] {
@@ -299,7 +300,7 @@ impl Ui {
                     ..Default::default()
                 });
             }
-            self.dismiss(false);
+            self.shut();
             n += 1
         }
         for tab in crate::island::Tab::ALL {

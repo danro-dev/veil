@@ -1,7 +1,9 @@
 use crate::{paths, shell};
 use windows::{
     core::Result,
-    Networking::Connectivity::{NetworkConnectivityLevel as Level, NetworkInformation},
+    Networking::Connectivity::{
+        NetworkConnectivityLevel as Level, NetworkCostType as Cost, NetworkInformation,
+    },
     Win32::{
         Media::Audio::{Endpoints::IAudioEndpointVolume, *},
         System::Com::*,
@@ -13,26 +15,6 @@ use windows_sys::Win32::{
     System::{Power::*, SystemInformation::*, Threading::GetSystemTimes, Time::*},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::GetWindowThreadProcessId},
 };
-
-/// Windows elige el dispositivo, comprueba si está en uso y pide confirmación.
-/// Tanto el ejecutable como las dos bibliotecas salen del directorio de sistema.
-pub fn eject_dialog() -> std::io::Result<()> {
-    use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
-    let mut buf = [0u16; 32768];
-    let n = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
-    if n == 0 || n >= buf.len() {
-        return Err(std::io::Error::last_os_error());
-    }
-    let dir = PathBuf::from(OsString::from_wide(&buf[..n]));
-    let mut entry = dir.join("shell32.dll").into_os_string();
-    entry.push(",Control_RunDLL");
-    std::process::Command::new(dir.join("rundll32.exe"))
-        .current_dir(&dir)
-        .arg(entry)
-        .arg(dir.join("hotplug.dll"))
-        .spawn()?;
-    Ok(())
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
@@ -183,6 +165,13 @@ fn network() -> (&'static str, String) {
         Err(_) => tr!("Red"),
     };
     (state, name.unwrap_or_default())
+}
+/// La conexión se cobra por lo que se baja, o la persona le pidió a Windows que la cuide.
+pub fn metered() -> bool {
+    let cost = NetworkInformation::GetInternetConnectionProfile()
+        .and_then(|p| p.GetConnectionCost())
+        .and_then(|c| c.NetworkCostType());
+    matches!(cost, Ok(Cost::Fixed | Cost::Variable))
 }
 /// Carga y si está enchufado. Nada en un equipo sin batería.
 pub fn battery() -> Option<(u8, bool)> {
@@ -353,8 +342,22 @@ pub fn zones() -> Vec<(String, String)> {
         .map(|z| (z.key.clone(), z.name.clone()))
         .collect()
 }
+/// Minutos que una zona le lleva a la hora universal: los de siempre y los de verano.
+pub fn zone_shifts(key: &str) -> [i32; 2] {
+    all_zones()
+        .iter()
+        .find(|z| z.key == key)
+        .map_or([i32::MAX; 2], |z| {
+            let summer = match z.data.DaylightDate.wMonth {
+                0 => z.data.StandardBias,
+                _ => z.data.DaylightBias,
+            };
+            [z.data.StandardBias, summer].map(|own| -(z.data.Bias + own))
+        })
+}
 /// Hora y minuto en otra zona. Nada si la clave está vacía o Windows no la conoce.
 pub fn zone_time(key: &str) -> Option<(u16, u16)> {
+    let key = crate::zones::base(key);
     if key.is_empty() {
         return None;
     }

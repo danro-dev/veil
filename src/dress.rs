@@ -138,9 +138,7 @@ impl Ui {
             }
             Action::Tab(i) => {
                 // También se llega desde el dock y desde el menú.
-                if !self.opened() || self.panel.page != Page::Settings {
-                    self.open(Page::Settings)
-                }
+                self.settle_on(Page::Settings);
                 self.panel.section = panel::section::LOOK;
                 self.panel.tab = i.min(panel::tab::NAMES.len() - 1);
                 self.show(View::Rows)
@@ -218,10 +216,10 @@ impl Ui {
                 let what = profiles::changes(&c, &next);
                 let name = profiles::find(&id).map_or(id, |f| f.name);
                 // Desde el menú o con un atajo, el panel muestra qué cambió y cómo volver.
-                if !self.opened() || self.panel.page != Page::Settings {
-                    self.panel.section = panel::section::HOME;
-                    self.open(Page::Settings)
+                if !self.on_page(Page::Settings) {
+                    self.panel.section = panel::section::HOME
                 }
+                self.settle_on(Page::Settings);
                 self.replace(next);
                 self.panel.status = format!("{name}: {what}");
                 self.panel()
@@ -237,9 +235,7 @@ impl Ui {
             Action::App(key) => {
                 self.panel.section = panel::section::LOOK;
                 self.panel.tab = panel::tab::ICONS;
-                if !self.opened() || self.panel.page != Page::Settings {
-                    self.open(Page::Settings)
-                }
+                self.settle_on(Page::Settings);
                 self.show_app(&key)
             }
             Action::PickIcon(key) => self.ask_file(Purpose::Icon(key)),
@@ -436,7 +432,7 @@ impl Ui {
     }
     /// Los colores que llegaron. Devuelve si hay que volver a dibujar.
     pub fn colors_ready(&mut self) -> bool {
-        if !self.opened() || self.panel.page != Page::Settings || !self.panel.swatches.is_empty() {
+        if !self.on_page(Page::Settings) || !self.panel.swatches.is_empty() {
             return false;
         }
         self.panel.swatches = draw::known_swatches(&self.wall).unwrap_or_default();

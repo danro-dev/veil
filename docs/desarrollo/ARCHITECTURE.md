@@ -25,6 +25,8 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `knob.rs` | Medidas editables: nombre, límites, paso y conversión. Lo usan la validación, el panel, la rueda y la búsqueda |
 | `motion.rs` | Entrada y salida reversibles y respeto a las animaciones de Windows |
 | `panel/mod.rs` | Paneles, objetivos, realces, ayudas y acciones compartidas |
+| `frame.rs` | La ventana de Personalización: marco, lugar guardado y cambio de superficie con los paneles |
+| `update.rs` | Buscar, bajar y comprobar la versión nueva, y decidir cuándo instalarla |
 | `panel/settings.rs` | Personalización: secciones, filas declarativas, buscador y marcas de cambio |
 | `panel/look.rs` | Galería, miniaturas dibujadas con el código real e importación con antes y después |
 | `adjust.rs` | Guardar, deshacer, restablecer, escribir y reordenar desde Personalización |
@@ -33,6 +35,9 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `menus.rs` | Contenido de cada menú y preferencias de la persona. Sin ventanas |
 | `menu.rs` | Ventana de menú y submenú: lugar, teclado, triángulo, confirmación y deslizadores |
 | `recent.rs` | Documentos recientes por aplicación en un hilo propio |
+| `keeper.rs` | Que la barra de Windows siga oculta: reintentos, motivos y avisos |
+| `logon.rs` | Abrir con Windows: la tarea al entrar y cuánto tardó en verse |
+| `zones.rs` | Encontrar una zona horaria por país, ciudad o diferencia |
 | `modules.rs` | Módulos de la barra, zonas, listas por pantalla y reparto del ancho |
 | `editor.rs` | Modo de edición de la barra: huecos, arrastre, bandeja y teclado |
 | `hints.rs` | Ayudas breves de la barra y de los botones con icono |
@@ -81,6 +86,7 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `light.rs` | Brillo: WMI para el panel y DDC/CI para monitores externos |
 | `quick.rs`, `control.rs` | Mosaicos, radios de WinRT en su hilo, estado leído, confirmaciones y edición |
 | `blue.rs` | Bluetooth en su hilo: vinculados, búsqueda, vinculación con número y batería |
+| `drives.rs` | Discos y tarjetas que se pueden sacar, en su hilo: cuáles son, cómo se expulsan y quién los tiene en uso |
 | `output.rs` | Salida y micrófono predeterminados, y conectar un audio Bluetooth |
 | `night.rs` | Luz nocturna: lectura y cambio estrictos del dato de Windows |
 | `panel/devices.rs` | Páginas Bluetooth y Salida y micrófono |
@@ -114,6 +120,40 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `monitor.rs` | Hilo COM con canales acotados para el estado de audio, energía, conectividad y ventanas |
 | `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
 | `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
+
+## Decisión 031 · Actualizarse solo, sin servidor propio y con vuelta atrás
+
+Danro pidió que VEIL se actualizara solo, con un interruptor. Es la primera conexión encendida de fábrica, y la primera vez que VEIL reemplaza su propio programa sin que nadie mire.
+
+- **La lista publicada es el servidor.** `SHA256.txt` ya dice qué versión hay y qué suma tiene. Pedirlo por `releases/latest/download` no gasta el límite de la API de GitHub, no manda ningún dato y deja afuera las versiones previas. El formato lo escribe `empaquetar.cmd`: si cambia, las copias instaladas dejan de enterarse.
+- **Reemplaza el instalador nuevo, no el VEIL viejo.** Un programa abierto no puede cambiarse entero a sí mismo, y el instalador ya sabía hacerlo sin dejar la carpeta a medias. `--actualizar` usa ese mismo `swap`, sin ventanas.
+- **Qué se confía.** La suma y el archivo vienen del mismo lugar, por https: protege de una descarga cortada o cambiada en el disco, no de alguien con acceso al proyecto en GitHub. Es lo mismo que bajarla a mano. Una firma propia lo mejoraría y queda pendiente.
+- **Una versión rota no deja a nadie sin dock.** `setup::install::renew` guarda en memoria los archivos de antes, abre la nueva con `--recien-puesta` y la mira treinta segundos. Mientras tanto, el reinicio tras un fallo queda apagado: si no, los dos correrían a la vez. Una que se traba sin cerrarse no se detecta.
+- **Nunca cierra a la fuerza.** Si VEIL no contesta, no cambia nada y lo dice en Avanzado.
+- **Un reloj aparte.** Con la pantalla apagada o la sesión bloqueada VEIL ignora sus relojes, y ese es el mejor momento para instalar. `update::TICK` es la excepción.
+- **Prueba:** un servidor de mentira en las pruebas y en `--check-version`; el relevo, con el instalador de desarrollo, `--probar` y `--partes <carpeta>` en carpetas de prueba. `the_real_list_is_understood` lee la lista publicada de verdad, solo con `VEIL_RED=1`.
+
+## Decisión 030 · Una ventana de verdad, dibujada por VEIL
+
+Personalización era un panel: tapaba todo, no se movía y se cerraba al tocar afuera. Danro pidió que fuera un programa como cualquiera.
+
+- **El marco es de Windows, el dibujo es de VEIL.** `VeilWindow` es una ventana común, con borde y botones, a la que `WM_NCCALCSIZE` le quita el título. `WM_NCHITTEST` dice qué parte es título, borde o botón ampliar. Mover, estirar, minimizar, acomodar contra un costado, la sombra y las esquinas los hace Windows: no hay una imitación que mantener.
+- **Dos superficies, un solo `Panel`.** La ventana convive con los paneles. En lugar de duplicar el estado, `panel::Face` guarda lo que es de cada superficie (página, lista, foco, objetivos) y `Ui::swap_to` las cambia antes de atender un mensaje. El resto del código sigue hablando con un solo panel.
+- **Mientras se la arrastra, VEIL sigue.** Windows corre su propio bucle mientras dura el arrastre. `frame::lend` le presta la interfaz al procedimiento de la ventana, que reparte relojes y mensajes. Sin eso, el reloj, la música y el dock se congelaban con la mano apoyada.
+- **Sin icono ni lugar especial en el dock.** `shell::collect` deja pasar esa clase aunque sea del mismo proceso, y la agrupa como «VEIL». El menú no ofrece otra ventana ni abrirla como administrador.
+- **El lugar es un dato de la persona.** `ventana.toml` guarda la medida sin ampliar. Al abrir se ajusta a las pantallas que haya. «Borrar datos…» y el instalador lo conocen. Los espacios de trabajo no la mueven.
+- **Prueba:** `--check-ventana` la mueve, estira, amplía, minimiza y cierra en un escritorio oculto; `--check-mono` la agarra de los bordes al azar; `--preview --solo-ventana` la dibuja en cuatro tamaños.
+
+## Decisión 029 · Lo que se quiere no es lo que se pudo
+
+Hasta la 1.3.0, un fallo del auxiliar guardaba `replace_taskbar = false`. En dos equipos ajenos la barra de Windows quedó a la vista para siempre y nadie supo por qué.
+
+- **El ajuste es de la persona.** `keeper.rs` lleva la cuenta de los fallos y nunca escribe la configuración. Solo la cambian la persona, el atajo de recuperación y `Restaurar barra.cmd`.
+- **El auxiliar dice por qué termina.** `taskbar::run` devuelve un `Why`, que es su código de salida: insistió y otro programa la muestra, hay otra copia, Windows contestó algo desconocido, no se pudo anotar el estado. Va al registro, al diagnóstico y a Avanzado.
+- **Esperar en lugar de rendirse.** VEIL abre antes que Explorer, así que no encontrar la barra es lo normal. No se toca nada hasta tener una barra a la vista y haber anotado cómo estaba. Sin el atajo libre se la oculta igual: también vuelve desde el logo.
+- **La franja que Explorer no suelta.** `reclaim` devuelve al área útil solo un espacio que mide lo mismo que una barra de Windows que VEIL ocultó. Lo que apartó otro programa queda apartado.
+- **Abrir al entrar, con una tarea.** La carpeta de Inicio se atiende después de todo lo anotado en el registro: en el equipo de Danro, dos minutos y cuarenta segundos después de Explorer. `logon.rs` crea una tarea del propio usuario con prioridad 4 y sin demora. Lleva el nombre de la persona porque las tareas son de todo el equipo. Las pruebas la validan con `TASK_VALIDATE_ONLY` y no guardan ninguna.
+- **Lo que depende de Explorer, después.** Las escenas debajo de los iconos esperan el escritorio hasta 90 segundos en lugar de fallar tres veces y apagarse.
 
 ## Decisión 028 · Buscar aparte y mirar sin tocar
 
@@ -182,7 +222,7 @@ Un video de fondo pasaba por una página HTML dentro de WebView2: dependía de l
 
 Hasta la 1.1, VEIL no se conectaba nunca. El clima, los calendarios suscritos, la IA y las automatizaciones necesitan hacerlo. La regla nueva: apagado de fábrica, un interruptor por función y a la vista qué sale y hacia dónde.
 
-- **Una sola puerta.** Todo pasa por `net.rs`: WinHTTP, que valida certificados y respeta el proxy del equipo, salvo para la red propia. No sigue redirecciones, no acepta `http` fuera de la red propia y corta por tiempo y por tamaño. En las pruebas y con `--aislado` solo habla con el propio equipo.
+- **Una sola puerta.** Todo pasa por `net.rs`: WinHTTP, que valida certificados y respeta el proxy del equipo, salvo para la red propia. Con una clave en el pedido no sigue redirecciones, no acepta `http` fuera de la red propia y corta por tiempo y por tamaño. En las pruebas y con `--aislado` solo habla con el propio equipo.
 - **Las claves, en Windows.** `vault.rs` las guarda en el Administrador de credenciales. No aparecen en `config.toml`, en un perfil, en una copia ni en un registro, y la pantalla muestra apenas las últimas cuatro letras. Borrar todo y desinstalar las quitan.
 - **La IA elige de una lista cerrada.** `mind/tools.rs` ofrece temporizador, no molestar, aspecto, abrir una aplicación, buscar, crear un evento y correr una automatización propia. No hay herramienta que borre, escriba en otros programas ni corra comandos. Lo que pide se revisa como cualquier dato ajeno, y crear un evento o correr algo muestra antes una tarjeta para aceptar.
 - **El buzón escucha en el propio equipo.** `hooks/serve.rs` atiende en `127.0.0.1`, pide una clave, revisa de dónde viene cada pedido y limita tamaño y frecuencia. Lo que llega es texto para mostrar: nunca se ejecuta.

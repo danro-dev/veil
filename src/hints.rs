@@ -105,7 +105,7 @@ impl Ui {
                         .map(|w| w.title.clone())?,
                     // Hasta la primera lectura no hay nada que decir del volumen.
                     (Module::Sound, _) if s.sound.is_empty() => t.module.name().into(),
-                    (Module::Sound, _) => s.sound.clone(),
+                    (Module::Sound, a) => named(s.sound.clone(), a),
                     (Module::Network, a) => named(say!("Red · {}", "Network · {}", s.net), a),
                     (Module::Battery, _) => say!("Batería · {}", "Battery · {}", s.power),
                     (Module::Load, _) => say!(
@@ -122,8 +122,8 @@ impl Ui {
                         say!("Próximo: {}", "Next: {}", e.text)
                     }
                     (Module::Zone, _) => {
-                        let zones = system::zones();
-                        zones.into_iter().find(|z| z.0 == self.c.second_zone)?.1
+                        system::zone_time(&self.c.second_zone)?;
+                        crate::zones::label(&self.c.second_zone)
                     }
                     (m, a) => {
                         let name = catalog::title(a).unwrap_or(m.name());
@@ -136,6 +136,11 @@ impl Ui {
         }
     }
     pub fn show_hint(&mut self) {
+        // El puntero puede estar en la ventana mientras hay otro panel a la vista.
+        let window = unsafe { WindowFromPoint(cursor()) } == self.window;
+        self.on(window, Self::show_own_hint)
+    }
+    fn show_own_hint(&mut self) {
         let Some((spot, since)) = self.hovering else {
             return;
         };

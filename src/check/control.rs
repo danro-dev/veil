@@ -141,7 +141,7 @@ impl Ui {
             assert_eq!(self.panel.quick.reading.lights.first(), Some(l))
         }
         println!("Pantallas con brillo: {}", lights.len());
-        self.dismiss(false)
+        self.shut()
     }
     /// Se leen y se cuentan. Nunca se quita uno ni se muestra lo que dice.
     fn check_notices(&mut self) {
@@ -322,7 +322,7 @@ impl Ui {
         assert!(!self.opened(), "el segundo clic la cierra");
         self.press_dock(i(self, &list[2]), false);
         assert!(self.on_page(Page::Timer));
-        self.dismiss(false);
+        self.shut();
         // Un separador no abre nada, pero se puede quitar.
         self.press_dock(i(self, &list[1]), false);
         assert!(!self.opened());
@@ -382,7 +382,7 @@ impl Ui {
         self.save(c);
         self.short(short::Do::Commands);
         assert!(self.showing(Page::Overview) && self.view.search.query == ">");
-        self.dismiss(false);
+        self.shut();
         println!("Notas y comandos listos")
     }
     /// La lupa se abre, lee un color de una ventana propia y se va. No copia nada.

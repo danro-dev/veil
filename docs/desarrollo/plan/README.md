@@ -20,6 +20,8 @@ Escrito el 28 de diciembre de 2026 sobre la 0.7.0. **Las nueve entregas están i
 
 La 1 va primero porque es lo que hoy molesta y no depende de nada.
 
+Después de la 1.3, el trabajo sigue en [lo que pidieron quienes ya lo usan](10-lo-que-pidieron-los-usuarios.md): la 1.3.1 y la 1.4.
+
 **Una sola edición, completa.** VEIL no va a la Microsoft Store: decidido el 28 de diciembre de 2026. Ninguna función se recorta ni se compila aparte.
 
 ## Dónde está cada cosa que pediste

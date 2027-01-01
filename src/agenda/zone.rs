@@ -352,6 +352,10 @@ enum Way {
     Windows,
     World,
 }
+/// La clave de Windows de «America/Bogota».
+pub fn windows(name: &str) -> Option<String> {
+    translate(name, Way::Windows)
+}
 /// Cambia el nombre de una zona con `icu.dll`, que viene con Windows. Se carga recién la primera vez.
 fn translate(name: &str, way: Way) -> Option<String> {
     type ToWindows = unsafe extern "C" fn(*const u16, i32, *mut u16, i32, *mut i32) -> i32;

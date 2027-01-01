@@ -11,11 +11,13 @@ mod mono;
 mod web;
 pub use mono::refuses;
 mod side;
+mod update;
 mod voice;
 mod walls;
+mod window;
 use crate::{
-    active, dock::Hit, modules, overview::Target, panel::section, theme::Config, visible, Action,
-    Knob, Page, Ui, WindowId,
+    active, display, dock::Hit, menus, modules, modules::Module, overview::Target, panel::section,
+    theme::Config, visible, Action, Knob, Page, Pick, Ui, View, WindowId,
 };
 use std::cell::Cell;
 use windows_sys::Win32::{
@@ -99,6 +101,13 @@ fn middle([x, y, w, h]: [i32; 4]) -> (i32, i32) {
     (x + w / 2, y + h / 2)
 }
 impl Ui {
+    /// Deja todo cerrado, también la ventana de Personalización.
+    fn shut(&mut self) {
+        if self.window_up() {
+            self.shut_window()
+        }
+        self.dismiss(false)
+    }
     fn send(&mut self, hwnd: HWND, message: u32, key: usize) -> bool {
         self.handle(&MSG {
             hwnd,
@@ -162,8 +171,11 @@ impl Ui {
         crate::show_bar(&self.metrics(self.scale), bars, true);
         self.check_menus();
         self.check_bar();
+        // Antes que los clics: esa prueba termina sin dejar salir nada de VEIL.
+        self.check_quick_ones();
         self.check_clicks();
         self.check_settings();
+        self.check_zone();
         self.check_editor();
         self.check_edges();
         self.check_shadow();
@@ -186,7 +198,7 @@ impl Ui {
             assert_eq!(self.c.language, id);
             assert_eq!(Config::load().unwrap().language, id);
             assert_eq!(crate::lang::spanish(), id == "es");
-            self.dismiss(false);
+            self.shut();
             let (o, [x, y, w, h]) = (self.dock_origin, logo);
             self.right(self.dock, middle([o.x + x, o.y + y, w, h]));
             self.menu_row(quit);
@@ -278,7 +290,7 @@ impl Ui {
             let area = [self.pos.x, self.pos.y, self.card.w, self.card.h];
             assert!(apart(area), "{edge}: el calendario tapa el dock");
             self.play();
-            self.dismiss(false);
+            self.shut();
             // Sale por su borde y vuelve al mismo lugar.
             for shown in [false, true] {
                 self.dock_in.set(shown, true);
@@ -312,12 +324,20 @@ impl Ui {
                 (r.left - 6, level),
                 (r.right + 6, level),
             ] {
-                let mut pid = 0;
+                let (mut pid, mut name) = (0, [0u16; 64]);
                 unsafe {
                     let under = WindowFromPoint(POINT { x, y });
                     GetWindowThreadProcessId(under, &mut pid);
+                    GetClassNameW(under, name.as_mut_ptr(), name.len() as i32);
                 }
-                assert_ne!(pid, std::process::id(), "la sombra {shadow} recibe clics");
+                let name = String::from_utf16_lossy(&name);
+                let name = name.trim_end_matches('\0');
+                // El idioma del teclado: Windows lo pone en el programa si el escritorio no tiene barra.
+                let own = pid == std::process::id() && name != "UAC_InputIndicatorOverlayWnd";
+                assert!(
+                    !own,
+                    "con sombra {shadow}, «{name}» recibe los clics de {x}, {y}"
+                );
             }
             // El relleno entre el logo y los iconos: solo cristal.
             let [x, _, w, _] = self.l.slot(&self.m, Hit::Logo).unwrap();
@@ -365,7 +385,7 @@ impl Ui {
         assert!(self.c.profile == "concentracion" && self.c.pinned == before.pinned);
         self.play();
         self.undo_to(&before);
-        self.dismiss(false);
+        self.shut();
         println!("Temas, medidas rápidas y perfiles: aplicar y deshacer correctos");
     }
     fn check_bar(&mut self) {
@@ -380,7 +400,12 @@ impl Ui {
         self.play();
         let rect = |ui: &Ui| (ui.pos.x, ui.pos.y, ui.card.w, ui.card.h);
         let centered = rect(self);
-        assert!(self.on_page(Page::Settings) && self.panel_screen.is_some());
+        assert!(self.on_page(Page::Settings) && self.framed);
+        assert_eq!(
+            self.window_spot().0,
+            self.screen.0,
+            "se abrió en otra pantalla"
+        );
         self.press_panel(&Action::Page(Page::Backgrounds));
         assert!(self.on_page(Page::Backgrounds));
         assert_eq!(
@@ -390,7 +415,7 @@ impl Ui {
         );
         self.press_panel(&Action::Page(Page::Settings));
         assert_eq!(rect(self), centered);
-        self.dismiss(false);
+        self.shut();
         self.play();
         println!("Personalización y Fondos: {centered:?}");
         if let Some(t) = self
@@ -399,7 +424,7 @@ impl Ui {
             .iter()
             .find(|t| t.module == modules::Module::Usb)
         {
-            assert_eq!(t.left, Action::Eject);
+            assert_eq!(t.left, Action::Page(Page::Eject));
             assert_eq!(t.right, Action::Launch("ms-settings:usb".into()));
         }
         if self
@@ -424,7 +449,7 @@ impl Ui {
             self.until("Actualizar procesos", 10, |ui| {
                 !ui.panel.processes.is_empty()
             });
-            self.dismiss(false);
+            self.shut();
             self.play();
             assert!(self.panel.processes.is_empty());
         }
@@ -515,6 +540,109 @@ impl Ui {
         assert!(self.c == before);
         println!("Clics: abrir y cerrar con el mismo botón, afuera, y espera de la tecla");
     }
+    /// El volumen abre Controles sin silenciar, la batería su menú, y expulsar es una lista con
+    /// botones. Los dispositivos son inventados: no se saca nada de verdad.
+    fn check_quick_ones(&mut self) {
+        let before = self.c.clone();
+        let mut c = before.clone();
+        c.bar_right = ["usb", "sonido", "bateria", "reloj"]
+            .map(String::from)
+            .into();
+        self.apply(c);
+        pump();
+        let (at, _) = self.bar_place(self.top).unwrap();
+        let y = at.y + self.metrics(self.scale).face() / 2;
+        let spot = |ui: &Ui, m: modules::Module| {
+            let t = ui.targets.list.iter().find(|t| t.module == m);
+            t.map(|t| (at.x + t.x + t.w / 2, y))
+        };
+        let sound = spot(self, modules::Module::Sound).expect("falta el volumen");
+        for _ in 0..2 {
+            self.press(self.top, sound);
+            self.play();
+            assert!(self.on_page(Page::Controls), "el volumen abre Controles");
+            self.press(self.top, sound);
+            self.play();
+            assert!(!self.opened(), "y los cierra");
+        }
+        // Un equipo de escritorio no la tiene.
+        if let Some(battery) = spot(self, modules::Module::Battery) {
+            for _ in 0..2 {
+                self.press(self.top, battery);
+                assert!(
+                    self.menu.opened() && !self.opened(),
+                    "la batería abre su menú"
+                );
+                self.menu_row(tr!("Mantener despierto"));
+                self.press(self.top, battery);
+                assert!(!self.menu.opened(), "y lo cierra");
+            }
+            self.press(self.top, battery);
+            self.press(self.top, sound);
+            assert!(!self.menu.opened() && self.on_page(Page::Controls));
+            self.press(self.top, battery);
+            assert!(self.menu.opened(), "cerrar otra cosa no le saca el clic");
+            self.menu.hide(false);
+            self.shut();
+            self.play();
+        }
+        let usb = spot(self, modules::Module::Usb).expect("falta expulsar");
+        self.press(self.top, usb);
+        self.play();
+        assert!(self.on_page(Page::Eject));
+        let all = crate::drives::sample().drives;
+        assert_eq!(
+            self.panel.drives.drives, all,
+            "la lista está desde que se abre"
+        );
+        // El segundo está en uso: dice quién, y al reintentar sale.
+        self.press_panel(&Action::Eject(all[1].id.clone()));
+        assert!(self.panel.drives.busy.is_some());
+        self.until("En uso", 5, |ui| ui.panel.drives.held.is_some());
+        assert_eq!(self.panel.drives.held.as_ref().unwrap().by, ["Word"]);
+        for (i, d) in [&all[1], &all[0]].into_iter().enumerate() {
+            self.press_panel(&Action::Eject(d.id.clone()));
+            self.until("Afuera", 5, |ui| ui.panel.drives.out.len() > i);
+            assert!(!self.panel.drives.drives.iter().any(|o| o.id == d.id));
+        }
+        assert_eq!(self.panel.drives.out[1].title, all[0].title());
+        // Cerrar la página mientras saca uno no lo corta: avisa al terminar.
+        self.press_panel(&Action::Eject(all[2].id.clone()));
+        self.press(self.top, usb);
+        self.play();
+        assert!(!self.opened() && self.panel.drives.busy.is_some());
+        self.until("Aviso", 5, |ui| ui.panel.drives == Default::default());
+        self.apply(before.clone());
+        assert!(self.c == before);
+        println!("Volumen, batería y expulsar: cada clic abre lo suyo")
+    }
+    /// Del menú del reloj a la hora de Lima, escribiendo el país y eligiendo con Enter.
+    fn check_zone(&mut self) {
+        let before = self.c.clone();
+        self.shut();
+        let rows = menus::clock(&self.c);
+        let row = rows.into_iter().find(|r| r.id == "reloj.zona").unwrap();
+        self.run_menu(row.command, None, display(0).id);
+        assert!(self.on_page(Page::Settings) && self.panel.view == View::Pick(Pick::Zone));
+        let all = self.panel.hits.len();
+        self.type_here("perú");
+        assert!(self.panel.hits.len() < all, "no filtró");
+        self.key_here(VK_RETURN);
+        assert_eq!(self.c.second_zone, "SA Pacific Standard Time|Lima");
+        let lists = modules::lists(&self.c, "");
+        assert!(lists.iter().flatten().any(|id| id == Module::Zone.id()));
+        assert_eq!(crate::zones::label(&self.c.second_zone), "Lima");
+        // Y «Ninguna» la saca de la barra.
+        self.action(Action::Pick(Pick::Zone));
+        self.type_here("ninguna");
+        self.key_here(VK_RETURN);
+        assert!(self.c.second_zone.is_empty());
+        let lists = modules::lists(&self.c, "");
+        assert!(!lists.iter().flatten().any(|id| id == Module::Zone.id()));
+        self.shut();
+        self.save(before);
+        println!("Segunda zona: buscada por país desde el menú del reloj")
+    }
     fn check_settings(&mut self) {
         let before = self.c.clone();
         self.panel.section = section::DOCK;
@@ -540,7 +668,7 @@ impl Ui {
         self.send(self.popup, WM_KEYDOWN, VK_RETURN as usize);
         assert_eq!(self.panel.section, section::DOCK);
         assert!(self.panel.find.is_empty());
-        self.dismiss(false);
+        self.shut();
         println!("Personalización: secciones, deshacer, rehacer y buscador correctos");
     }
     fn check_editor(&mut self) {
@@ -591,7 +719,7 @@ impl Ui {
     fn check_motion(&mut self) {
         self.play();
         let start = std::time::Instant::now();
-        self.open(Page::Settings);
+        self.open(Page::Controls);
         let first = self.panel_in.alpha();
         let frames = self.play();
         println!(
@@ -611,7 +739,7 @@ impl Ui {
         let frames = self.play();
         println!("Dock: se oculta en {frames} cuadros");
         assert!(self.dock_in.gone());
-        self.dismiss(false);
+        self.shut();
     }
     /// Arrastra la distancia al borde y cancela: no debe quedar nada cambiado.
     fn check_slider(&mut self) {
@@ -632,7 +760,7 @@ impl Ui {
         assert!(self.dock_origin.y < origin);
         self.end_slide(false);
         assert!(self.c == saved && self.dock_origin.y == origin);
-        self.dismiss(false);
+        self.shut();
     }
     /// Mensaje de ratón sobre la vista, en unidades lógicas.
     fn at_view(&mut self, message: u32, key: usize, target: &Target) {
@@ -820,7 +948,9 @@ impl Ui {
         assert_eq!(self.panel.keyboard, Some(0));
         self.handle(&key(VK_RIGHT));
         self.handle(&key(VK_RETURN));
-        assert_eq!(self.panel.page, Page::Settings);
+        // Personalización tiene su ventana, y el panel del que salió se cierra.
+        assert!(self.framed && self.panel.page == Page::Settings && !self.float_on());
+        self.shut();
         self.action(Action::Page(Page::Calendar));
         self.action(Action::Month(-1));
         assert_eq!(self.panel.month, -1);

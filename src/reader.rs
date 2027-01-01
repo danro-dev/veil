@@ -64,8 +64,12 @@ impl Ui {
             None => uia::forget(h as isize),
         };
         if what & uia::PANEL != 0 {
-            let open = !self.in_view();
-            send(self.popup, open.then(|| self.panel_surface()))
+            for window in [true, false] {
+                self.on(window, |ui| {
+                    let open = ui.opened() && !ui.in_view();
+                    send(ui.popup, open.then(|| ui.panel_surface()))
+                })
+            }
         }
         if what & uia::BAR != 0 {
             for h in self.all_bars() {
@@ -156,7 +160,7 @@ impl Ui {
             let area = if p.page == Page::Welcome {
                 [30, 90, 700, 34]
             } else {
-                [12, 56, 150, 34]
+                p.finder
             };
             let mut n = Node::new(Kind::Edit, tr!("Buscar"), area, FIND);
             n.state = State::Text(p.find.clone());
@@ -326,6 +330,10 @@ impl Ui {
     }
     pub fn dock_name(&self, hit: Hit) -> String {
         let app = match hit {
+            Hit::Logo if self.keeper.marked() => {
+                return tr!("Logo de VEIL. No pude ocultar la barra de Windows: abre Avanzado")
+                    .into()
+            }
             Hit::Logo if self.compat.marked() => {
                 return tr!("Logo de VEIL. Windows cambió algo que VEIL usa: abre Avanzado").into()
             }
@@ -509,10 +517,12 @@ impl Ui {
     fn obey(&mut self, order: Order) {
         let h = order.hwnd as HWND;
         let find = |s: Surface| s.find(order.id);
-        if h == self.popup {
-            if let Some(n) = find(self.panel_surface()) {
-                self.panel_order(n, order.what)
-            }
+        if h == self.float || h == self.window {
+            self.on(h == self.window, |ui| {
+                if let Some(n) = find(ui.panel_surface()) {
+                    ui.panel_order(n, order.what)
+                }
+            })
         } else if h == self.view.hwnd {
             if let Some(n) = find(self.view_surface()) {
                 self.view_order(n, order.what)

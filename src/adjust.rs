@@ -5,7 +5,7 @@ use crate::{
     modules::{self, Module},
     motion,
     panel::{self, Action, Page, Pick, View},
-    profiles, system, themes, Config, Ui,
+    profiles, themes, Config, Ui,
 };
 use std::time::Instant;
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
@@ -111,10 +111,9 @@ impl Ui {
         self.panel.wall.clone_from(&self.wall);
         self.ask_colors();
         self.ask_hero();
-        self.panel.zones = system::zones();
         self.panel.samples.dock = self.dock as isize;
         self.panel.samples.out = Some(self.desk.out.clone());
-        self.panel.login = crate::setup::starts_with_windows();
+        self.panel.login = crate::logon::way().is_some();
         self.fill_links();
         self.fill_screens()
     }
@@ -180,10 +179,8 @@ impl Ui {
             }
             Action::Clicks(m) => self.show(View::Clicks(m)),
             Action::About => {
-                // También se pide desde el menú del logo, con el panel cerrado.
-                if !self.on_page(Page::Settings) {
-                    self.open(Page::Settings)
-                }
+                // También se pide desde el menú del logo, con la ventana cerrada.
+                self.settle_on(Page::Settings);
                 self.show(View::About)
             }
             Action::RulePick(i, part) => {
@@ -191,6 +188,14 @@ impl Ui {
                 self.show(View::Pick(Pick::Rule(i)))
             }
             Action::Pick(pick) => {
+                // La zona también se pide desde el menú del reloj, con la ventana cerrada.
+                if pick == Pick::Zone {
+                    if !self.on_page(Page::Settings) {
+                        self.panel.section = crate::panel::section::BAR
+                    }
+                    self.settle_on(Page::Settings)
+                }
+                self.panel.zone_screen.clear();
                 if matches!(pick, Pick::Menu | Pick::Widget) {
                     let apps = self.view.search.known.iter().map(|k| &k.app);
                     let known = apps.filter(|a| menus::program(&a.path));
@@ -228,11 +233,12 @@ impl Ui {
                     }
                     Pick::Model => c.mind.choose(&value),
                     Pick::Zone => {
-                        let mut lists = modules::lists(&c, "");
+                        let screen = std::mem::take(&mut self.panel.zone_screen);
+                        let mut lists = modules::lists(&c, &screen);
                         let used = lists.iter().flatten().any(|id| id == Module::Zone.id());
                         if used == value.is_empty() {
                             modules::flip(&mut lists, Module::Zone);
-                            modules::store(&mut c, "", lists)
+                            modules::store(&mut c, &screen, lists)
                         }
                         c.second_zone = value
                     }
@@ -340,8 +346,10 @@ impl Ui {
                 }
             }
             Action::EditBar => {
+                // La barra de la pantalla en la que se lo pidió.
+                let own = self.framed.then(|| self.window_spot().0);
                 let main = crate::display(self.c.monitor).id;
-                self.edit_bar(self.panel_screen.unwrap_or(main))
+                self.edit_bar(own.or(self.panel_screen).unwrap_or(main))
             }
             other => return self.dress(other),
         }

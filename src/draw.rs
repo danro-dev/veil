@@ -7,8 +7,11 @@ use std::{
     collections::HashMap,
     mem::size_of,
     ptr::*,
-    sync::mpsc::{channel, Receiver, Sender},
-    time::Instant,
+    sync::{
+        mpsc::{channel, Receiver, Sender},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::*,
@@ -227,9 +230,25 @@ struct Held {
     turn: u64,
 }
 type Pixels = Option<(i32, i32, Vec<u8>)>;
+type Asked = (String, u64, IconLook);
+type Done = (String, u64, Pixels);
 struct Worker {
-    ask: Sender<(String, u64, IconLook)>,
-    done: Receiver<(String, u64, Pixels)>,
+    ask: Sender<Asked>,
+    done: Receiver<Done>,
+}
+/// Windows da los iconos a hilos preparados para eso.
+fn ready_to_read() {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+        );
+    }
+}
+fn read((path, turn, look): Asked) -> Done {
+    let file = path.split_once(STYLED).map_or(path.as_str(), |v| v.1);
+    let pixels = look.wear(file, Icon::windows(file), false);
+    (path, turn, pixels)
 }
 /// Iconos ya leídos. Al llenarse se descarta el que hace más que no se usa.
 #[derive(Default)]
@@ -243,6 +262,8 @@ pub struct Cache {
     uses: u64,
     /// Con un hilo que lee, dibujar no espera a ningún icono.
     worker: Option<Worker>,
+    /// Lo que se fue pidiendo y todavía no lee nadie.
+    held: Option<(Receiver<Asked>, Sender<Done>)>,
 }
 impl Cache {
     /// Con otro estilo u otros archivos se vuelve a leer todo. Los colores del tema solo cuentan
@@ -276,18 +297,41 @@ impl Cache {
             None => (self.look.just(key), key.into()),
         }
     }
-    /// Lee desde ahora en otro hilo. Los iconos llegan con un aviso `RESULT`.
-    pub fn lazy(&mut self, dock: isize) {
-        let (ask, asks) = channel::<(String, u64, IconLook)>();
+    /// Junta los pedidos sin leer ninguno, hasta `lazy`. Así el primer dibujo los pide a todos.
+    pub fn hold(&mut self) {
+        let (ask, asks) = channel();
         let (reply, done) = channel();
         self.worker = Some(Worker { ask, done });
+        self.held = Some((asks, reply))
+    }
+    /// Lee desde ahora en otro hilo. Los iconos llegan con un aviso `RESULT`. Los que ya se habían
+    /// juntado se leen de a cuatro: uno por vez, el dock tardaba más de un segundo en aparecer.
+    pub fn lazy(&mut self, dock: isize) {
+        if self.held.is_none() {
+            self.hold()
+        }
+        let Some((asks, reply)) = self.held.take() else {
+            return;
+        };
+        let first: Vec<_> = asks.try_iter().collect();
+        let hands = first.len().min(4);
+        let first = Arc::new(Mutex::new(first.into_iter()));
+        for _ in 0..hands {
+            let (first, reply) = (first.clone(), reply.clone());
+            std::thread::spawn(move || {
+                ready_to_read();
+                loop {
+                    let next = first.lock().ok().and_then(|mut l| l.next());
+                    let Some(one) = next else { break };
+                    if reply.send(read(one)).is_err() {
+                        break;
+                    }
+                    crate::events::ready(dock)
+                }
+            });
+        }
         std::thread::spawn(move || {
-            unsafe {
-                let _ = windows::Win32::System::Com::CoInitializeEx(
-                    None,
-                    windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
-                );
-            }
+            ready_to_read();
             let (mut queue, mut told) = (vec![], Instant::now());
             loop {
                 // Lo último que se pidió es lo que está a la vista: va primero.
@@ -299,12 +343,10 @@ impl Cache {
                     }
                 }
                 queue.extend(new.into_iter().rev());
-                let Some((path, turn, look)) = queue.pop() else {
+                let Some(one) = queue.pop() else {
                     continue;
                 };
-                let file = path.split_once(STYLED).map_or(path.as_str(), |v| v.1);
-                let pixels = look.wear(file, Icon::windows(file), false);
-                if reply.send((path, turn, pixels)).is_err() {
+                if reply.send(read(one)).is_err() {
                     break;
                 }
                 if queue.is_empty() || told.elapsed().as_millis() > 40 {
@@ -329,6 +371,17 @@ impl Cache {
             }
         }
         new
+    }
+    /// Espera a los que se están leyendo, pero no más que `most`.
+    pub fn wait(&mut self, most: Duration) {
+        let start = Instant::now();
+        loop {
+            self.settle();
+            if start.elapsed() >= most || !self.icons.values().any(|h| h.waiting) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(4))
+        }
     }
     /// El icono de esta ruta cambió: se vuelve a leer cuando haga falta.
     pub fn forget(&mut self, path: &str) {
@@ -400,6 +453,34 @@ fn old_icons_leave_first() {
     cache.get(&path(ICONS));
     assert_eq!(cache.icons.len(), ICONS);
     assert!(cache.icons.contains_key(&path(0)) && !cache.icons.contains_key(&path(1)));
+}
+#[test]
+fn the_first_ones_come_together() {
+    let mut cache = Cache::default();
+    let own = |name: &str| {
+        format!(
+            r"{}\System32\{name}.exe",
+            std::env::var("SystemRoot").unwrap()
+        )
+    };
+    let paths = ["cmd", "notepad", "charmap", "mspaint", "write", "control"].map(own);
+    cache.hold();
+    for p in &paths {
+        assert!(cache.get(p).is_none() && cache.waiting(p))
+    }
+    // Sin nadie que lea se espera lo que se dijo y nada más.
+    let start = Instant::now();
+    cache.wait(Duration::from_millis(30));
+    assert!(start.elapsed() < Duration::from_secs(5) && cache.waiting(&paths[0]));
+    cache.lazy(0);
+    cache.wait(Duration::from_secs(20));
+    assert!(paths.iter().all(|p| !cache.waiting(p)));
+    assert!(cache.get(&paths[0]).is_some());
+    // Y los de después siguen llegando.
+    let later = own("taskmgr");
+    assert!(cache.get(&later).is_none());
+    cache.wait(Duration::from_secs(20));
+    assert!(!cache.waiting(&later));
 }
 #[test]
 fn icons_arrive_later() {
@@ -1250,6 +1331,13 @@ impl Canvas {
     }
     pub fn present(&self, h: HWND, x: i32, y: i32, alpha: u8) {
         self.present_rows(h, x, y, 0..self.h, alpha)
+    }
+    /// De dónde copia Windows lo ya dibujado. Vale mientras viva el lienzo.
+    pub fn dc(&self) -> HDC {
+        unsafe {
+            GdipFlush(self.g, 1);
+        }
+        self.dc
     }
     /// Copia el lienzo en una ventana común, sin transparencia.
     pub fn copy_to(&self, dc: HDC) {

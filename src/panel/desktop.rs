@@ -273,8 +273,8 @@ impl Panel {
                     }
                 }
                 "zone" => {
-                    let zone = self.zones.iter().find(|z| z.0 == text);
-                    picked(zone.map(|z| z.1.clone()), tr!("La de este equipo"))
+                    let zone = crate::system::zone_time(&text).map(|_| crate::zones::label(&text));
+                    picked(zone, tr!("La de este equipo"))
                 }
                 "scene" => {
                     let known = self.back.scenes.iter().find(|k| k.scene.id == text);
@@ -346,11 +346,7 @@ impl Panel {
             return vec![];
         };
         match o.kind.as_str() {
-            "zone" => {
-                let none = (String::new(), tr!("La de este equipo").into(), "");
-                let zones = self.zones.iter().map(|z| (z.0.clone(), z.1.clone(), ""));
-                std::iter::once(none).chain(zones).collect()
-            }
+            "zone" => self.zone_choices(tr!("La de este equipo")),
             "scene" => self.known_scenes(),
             "action" => {
                 let none = (String::new(), tr!("Nada").into(), "");
@@ -393,25 +389,38 @@ fn listed(o: &Opt) -> bool {
         "zone" | "scene" | "note" | "links" | "action"
     )
 }
-/// Tarjetas por fila en la galería, y el alto de cada una con su aire.
-pub(super) const SHELF: usize = 4;
+/// Alto de una tarjeta de la galería, con su aire.
 pub(super) const CARD: i32 = 142;
 impl Painter<'_> {
     /// Un estante de la galería: los widgets de un grupo, dibujados de verdad.
     pub(super) fn widget_shelf(&mut self, group: desk::Group, y: i32, c: &Config, visible: bool) {
         let (b, t) = (self.b, self.t);
         let kinds = group.kinds();
-        let room = [EDGE - TEXT, CARD - 6];
-        let wide = (room[0] - 6 * (SHELF as i32 - 1)) / SHELF as i32;
-        let inside = [wide - 16, room[1] - 40];
+        let room = [self.l.edge - self.l.text, CARD - 6];
+        let cols = self.l.shelf();
+        let wide = (room[0] - 6 * (cols as i32 - 1)) / cols as i32;
+        // El dibujo no crece con la ventana: así no hay que rehacerlos todos en cada tirón.
+        let inside = [137, room[1] - 40];
         if visible {
-            b.text(group.name(), [TEXT, y, room[0], 26], 13, t.fg, true, false);
+            b.text(
+                group.name(),
+                [self.l.text, y, room[0], 26],
+                13,
+                t.fg,
+                true,
+                false,
+            );
             let ids: Vec<_> = kinds.iter().map(|k| k.id).collect();
             self.p.samples.shelf(&ids, inside, c, t, b.zoom())
         }
         for (i, k) in kinds.iter().enumerate() {
-            let (col, row) = ((i % SHELF) as i32, (i / SHELF) as i32);
-            let area = [TEXT + col * (wide + 6), y + 28 + row * CARD, wide, room[1]];
+            let (col, row) = ((i % cols) as i32, (i / cols) as i32);
+            let area = [
+                self.l.text + col * (wide + 6),
+                y + 28 + row * CARD,
+                wide,
+                room[1],
+            ];
             let [x, top, w, h] = area;
             let action = Action::Desk(Do::Add(k.id));
             let name = tr!(k.name);
@@ -441,7 +450,7 @@ impl Painter<'_> {
             return;
         };
         let (b, t, spot) = (self.b, self.t, spot.clone());
-        let area = [TEXT, y + 4, EDGE - TEXT, h - 12];
+        let area = [self.l.text, y + 4, self.l.edge - self.l.text, h - 12];
         b.rect(area[0], area[1], area[2], area[3], t.inner, self.surface);
         let room = [area[2] - 24, area[3] - 12];
         self.p.samples.own(&spot, room, c, t, b.zoom());

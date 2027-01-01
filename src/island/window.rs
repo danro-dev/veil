@@ -2255,6 +2255,7 @@ mod test {
         Display {
             id: 1,
             work: r,
+            free: r,
             bounds: r,
             scale,
         }
@@ -2339,6 +2340,7 @@ mod test {
         let d = Display {
             id: 2,
             work: r,
+            free: r,
             bounds: r,
             scale: 1.5,
         };

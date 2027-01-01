@@ -13,7 +13,7 @@ pub const FACTORY: [(&str, &str); 4] = [
     ("tactil", include_str!("../assets/perfiles/tactil.toml")),
 ];
 /// Lo que un perfil no toca: anclados, pantallas, atajos, datos propios y la barra de Windows.
-const OWN: [&str; 43] = [
+const OWN: [&str; 44] = [
     "agenda",
     "island",
     "weather",
@@ -43,6 +43,7 @@ const OWN: [&str; 43] = [
     "bar_text",
     "media_ignore",
     "recent_files",
+    "updates",
     "link_sizes",
     "theme_shape",
     "theme_icons",

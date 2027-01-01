@@ -433,7 +433,7 @@ fn pick(dir: &str, turn: i64) -> Option<String> {
 }
 impl Ui {
     /// Algo que la persona está mirando sin tocar nada.
-    fn watching(&self) -> bool {
+    pub fn watching(&self) -> bool {
         let power = stage::power();
         let front = active();
         let screens = displays();
