@@ -72,9 +72,7 @@ impl Ui {
         match what {
             Own::Edit(id) => {
                 self.panel.section = section::AGENDA;
-                if !self.on_page(Page::Settings) {
-                    self.open(Page::Settings)
-                }
+                self.settle_on(Page::Settings);
                 self.panel.board.leaving = false;
                 let at = super::with(|b| b.list.iter().position(|c| c.def.id == id));
                 return self.show(at.map_or(View::Rows, View::Calendar));

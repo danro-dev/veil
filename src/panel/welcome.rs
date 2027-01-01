@@ -1,4 +1,4 @@
-//! La bienvenida en cuatro pasos y la tarjeta con lo nuevo o la pregunta del segundo día.
+//! La bienvenida en cuatro pasos y la tarjeta con lo nuevo o con una pregunta.
 use super::*;
 use crate::{
     brand, glass, profiles, rank,
@@ -34,7 +34,7 @@ impl Panel {
     pub(super) fn news_height(&self) -> i32 {
         match self.welcome.note {
             Note::News => 66 + NEWS.len() as i32 * 78 + 58,
-            Note::Login => 236,
+            Note::Login | Note::Bar => 236,
         }
     }
 }
@@ -277,9 +277,11 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let told = [
             (
-                tr!("Dejarla como está"),
-                tr!("VEIL convive con ella y se acomoda encima."),
-                tr!("Es lo que tenés ahora. Podés elegir otra cosa más adelante."),
+                tr!("Usar VEIL en su lugar"),
+                tr!(
+                    "VEIL ocupa su lugar mientras está abierto. Si se cierra o falla, vuelve sola."
+                ),
+                tr!("Para volver: Ctrl + Alt + Mayús + T, o clic derecho en el logo → Barra."),
             ),
             (
                 tr!("Que se oculte sola"),
@@ -287,11 +289,9 @@ impl Painter<'_> {
                 tr!("Para volver: Personalización → Barra. Sigue así aunque cierres VEIL."),
             ),
             (
-                tr!("Reemplazarla"),
-                tr!(
-                    "VEIL ocupa su lugar mientras está abierto. Si se cierra o falla, vuelve sola."
-                ),
-                tr!("Para volver: Ctrl + Alt + Mayús + T, o clic derecho en el logo → Barra."),
+                tr!("Dejarla como está"),
+                tr!("VEIL convive con ella y se acomoda encima."),
+                tr!("Es lo que tenés ahora. Podés elegir otra cosa más adelante."),
             ),
         ];
         let (w, h) = (224, 356);
@@ -305,6 +305,14 @@ impl Painter<'_> {
                 b.stroke(area, 14, 2., t.accent)
             }
             self.screen([x + 16, HEAD + 16, w - 32, 118], bar);
+            let best = bar == Bar::Replace && !off;
+            if best {
+                let text = tr!("Recomendado");
+                let wide = b.measure(text, 11, true) + 20;
+                let tag = [x + w - 24 - wide, HEAD + 34, wide, 22];
+                b.rect(tag[0], tag[1], tag[2], tag[3], 11, t.accent);
+                b.text(text, tag, 11, t.panel | 0xff000000, true, true)
+            }
             let color = if off { t.muted } else { t.fg };
             b.text(
                 name,
@@ -325,15 +333,24 @@ impl Painter<'_> {
                 back
             };
             b.paragraph(back, [x + 16, HEAD + 262, w - 32, 90], 5, 12, t.muted);
-            let state = if on { "elegida" } else { tr!("sin elegir") };
+            let state = if on {
+                tr!("elegida")
+            } else {
+                tr!("sin elegir")
+            };
             let action = if off {
                 Action::Disabled(tr!("No disponible con esta versión de Windows"))
             } else {
                 Action::Welcome(Do::Bar(bar))
             };
             self.glow(area, 14);
-            self.push(area, &format!("{name}, {state}. {what} {back}"), action);
-            let help = format!("{what} {back}");
+            let best = if best { tr!("Recomendado") } else { "" };
+            self.push(
+                area,
+                &format!("{name}, {state}. {best} {what} {back}"),
+                action,
+            );
+            let help = format!("{best} {what} {back}").trim_start().to_owned();
             self.says(Role::Radio, State::Chosen(on), name, &help)
         }
     }
@@ -376,25 +393,28 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         let (w, h) = self.p.size();
         let y = h - 54;
-        if self.p.welcome.note == Note::Login {
-            b.paragraph(
-                tr!("Se crea un acceso directo en tu carpeta de Inicio y nada más. Lo cambiás cuando quieras en Personalización → Avanzado."),
-                [20, 62, w - 40, 90],
-                4,
-                14,
-                t.fg,
-            );
+        if self.p.welcome.note != Note::News {
+            let (text, yes, no, what) = if self.p.welcome.note == Note::Login {
+                (
+                    tr!("Windows lo abre apenas entrás, con una tarea que es solo de tu usuario. Lo cambiás cuando quieras en Personalización → Avanzado."),
+                    tr!("Sí, abrirlo solo"),
+                    tr!("No, gracias"),
+                    Do::Login(true),
+                )
+            } else {
+                (
+                    tr!("Ahora tenés dos: la de Windows y la de VEIL. VEIL puede ocupar su lugar mientras está abierto; si se cierra o falla, la de Windows vuelve sola."),
+                    tr!("Sí, ocultarla"),
+                    tr!("Dejar las dos"),
+                    Do::Take,
+                )
+            };
+            b.paragraph(text, [20, 62, w - 40, 90], 4, 14, t.fg);
             let status = self.p.status.clone();
             b.text(&status, [20, y - 30, w - 40, 24], 12, t.muted, false, false);
             let half = (w - 48) / 2;
-            let yes = Action::Welcome(Do::Login(true));
-            self.button([20, y, half, 38], tr!("Sí, abrirlo solo"), yes, true);
-            self.button(
-                [28 + half, y, half, 38],
-                tr!("No, gracias"),
-                Action::Close,
-                false,
-            );
+            self.button([20, y, half, 38], yes, Action::Welcome(what), true);
+            self.button([28 + half, y, half, 38], no, Action::Close, false);
             return;
         }
         for (i, (icon, name, text)) in NEWS.into_iter().enumerate() {
@@ -413,7 +433,7 @@ impl Panel {
     pub fn sample_welcome(&mut self, case: usize) {
         self.welcome.step = case;
         self.welcome.key = "Ctrl + Alt + O".into();
-        self.welcome.note = [Note::News, Note::Login][case % 2];
+        self.welcome.note = [Note::News, Note::Login, Note::Bar][case % 3];
         self.welcome.apps = (0..31)
             .map(|i| Candidate {
                 name: format!("Aplicación {i}"),

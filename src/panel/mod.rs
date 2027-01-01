@@ -24,6 +24,7 @@ mod tray;
 mod weather;
 mod welcome;
 use crate::catalog::Toggle;
+use crate::frame::Do as Win;
 use crate::{
     knob::{self, Knob},
     system::{self, Command as Cmd},
@@ -77,6 +78,8 @@ pub enum Page {
     Bluetooth,
     /// Por dónde suena y por dónde se habla.
     Output,
+    /// Lo que se puede desenchufar, con su botón.
+    Eject,
     /// Avisos de Windows.
     Notices,
     /// Espacios de trabajo y disposiciones.
@@ -136,6 +139,7 @@ impl Page {
                     | Self::Welcome
                     | Self::Bluetooth
                     | Self::Output
+                    | Self::Eject
                     | Self::Agenda
                     | Self::Mind
             )
@@ -151,8 +155,13 @@ impl Page {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
+    /// Los botones de la ventana, menos cerrar.
+    Window(Win),
     TrayIcons,
-    Eject,
+    /// Saca un dispositivo.
+    Eject(String),
+    /// El menú del botón de la barra que se pulsó.
+    Menu,
     System(Cmd),
     Month(i32),
     Tray(usize, bool),
@@ -229,6 +238,8 @@ pub enum Action {
     Accent(String),
     /// Tamaño del dock con sus medidas en proporción.
     Preset(i32),
+    /// El dock, contra el borde o separado.
+    Margin(i32),
     Profile(String),
     NextProfile,
     DropProfile(String),
@@ -297,6 +308,8 @@ pub enum Action {
     Agenda(crate::agenda::Do),
     /// Lo que VEIL usa de Windows sin garantía.
     Windows(crate::compat::Do),
+    /// Buscar o instalar la versión nueva.
+    Update(crate::update::Do),
     /// Bienvenida, y empezar con Windows.
     Welcome(crate::welcome::Do),
     /// Lugar y datos del clima.
@@ -364,7 +377,8 @@ pub struct Panel {
     pub moving: Option<(usize, usize)>,
     /// Clave y nombre de cada pantalla conectada.
     pub screens: Vec<(String, String)>,
-    pub zones: Vec<(String, String)>,
+    /// Pantalla desde cuya barra se pidió la segunda zona. Vacía: todas.
+    pub zone_screen: String,
     pub links: Vec<(String, String)>,
     /// Widget del que se miran las opciones.
     pub widget: String,
@@ -374,8 +388,18 @@ pub struct Panel {
     /// Botones de icono solo, con su nombre.
     pub tips: Vec<([i32; 4], String, Action)>,
     pub page: Page,
-    /// Alto de Personalización en unidades: el de fábrica, o menos si la pantalla es baja.
+    /// Medida de Personalización en unidades: la de su ventana.
+    pub wide: i32,
     pub tall: i32,
+    /// La ventana está ampliada, y no es la que se está usando.
+    pub zoomed: bool,
+    pub dim: bool,
+    /// La están estirando: lo que tarda en dibujarse espera a que la suelten.
+    pub pulled: bool,
+    /// Las secciones del costado, que se desplazan aparte.
+    pub side: Side,
+    /// Dónde quedó el buscador.
+    pub finder: [i32; 4],
     pub music: crate::media::State,
     pub song_id: Option<String>,
     pub destination: Option<f64>,
@@ -419,6 +443,7 @@ pub struct Panel {
     /// El aparato que se está por olvidar, hasta que se confirme.
     pub forget: Option<String>,
     pub outputs: crate::output::State,
+    pub drives: crate::drives::State,
     pub notices: crate::notices::Feed,
     /// Aplicaciones de cada espacio, ya en palabras.
     pub space_apps: Vec<String>,
@@ -431,6 +456,7 @@ pub struct Panel {
     pub arrows_taken: bool,
     pub folder: crate::extras::Listing,
     pub compat: crate::compat::View,
+    pub update: crate::update::View,
     pub welcome: crate::welcome::View,
     /// VEIL se abre con Windows.
     pub login: bool,
@@ -486,14 +512,20 @@ impl Default for Panel {
             handles: vec![],
             moving: None,
             screens: vec![],
-            zones: vec![],
+            zone_screen: String::new(),
             links: vec![],
             widget: String::new(),
             squeezed: None,
             factory: Config::factory(),
             over: None,
             tips: vec![],
+            wide: Lay::WIDE,
             tall: Page::Settings.size().1,
+            zoomed: false,
+            dim: false,
+            pulled: false,
+            side: Side::default(),
+            finder: [0; 4],
             page: Page::Settings,
             music: Default::default(),
             song_id: None,
@@ -533,6 +565,7 @@ impl Default for Panel {
             blue: Default::default(),
             forget: None,
             outputs: Default::default(),
+            drives: Default::default(),
             notices: Default::default(),
             space_apps: vec![],
             spaces: Default::default(),
@@ -541,6 +574,7 @@ impl Default for Panel {
             arrows_taken: false,
             folder: Default::default(),
             compat: Default::default(),
+            update: Default::default(),
             welcome: Default::default(),
             login: false,
             wipe: Default::default(),
@@ -556,6 +590,29 @@ impl Default for Panel {
     }
 }
 type Area = [i32; 4];
+/// Una lista corta que se desplaza sin mover la principal.
+#[derive(Clone, Debug, Default)]
+pub struct Side {
+    scroll: i32,
+    /// La sección que ya se trajo a la vista.
+    seen: Option<usize>,
+    top: i32,
+    height: i32,
+    total: i32,
+    list: std::ops::Range<usize>,
+}
+impl Side {
+    fn by(&mut self, delta: i32) {
+        let most = (self.total - self.height).max(0);
+        self.scroll = (self.scroll + delta).clamp(0, most)
+    }
+    fn shows(&self, i: usize, y: i32) -> bool {
+        !self.list.contains(&i) || (self.top..self.top + self.height).contains(&y)
+    }
+    fn hides(&self, i: usize, y: i32, h: i32) -> bool {
+        self.list.contains(&i) && (y + h <= self.top || y >= self.top + self.height)
+    }
+}
 /// Lo que un lector dice de un control además de su nombre.
 #[derive(Clone, Debug, Default)]
 pub struct Said {
@@ -565,10 +622,159 @@ pub struct Said {
     pub name: String,
     pub help: String,
 }
+/// Dónde cae cada cosa de Personalización según el ancho de su ventana.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lay {
+    /// Sin lugar para los nombres, las secciones quedan en iconos.
+    pub slim: bool,
+    left: i32,
+    text: i32,
+    edge: i32,
+    control: i32,
+}
+impl Lay {
+    /// El ancho de fábrica y el menor con el que nada se achica.
+    pub const WIDE: i32 = 892;
+    pub const SLIM: i32 = 748;
+    /// Más ancha que esto, una fila cuesta de seguir con la vista.
+    const MOST: i32 = 900;
+    fn of(wide: i32) -> Self {
+        let slim = wide < Self::WIDE;
+        let bar = if slim { 64 } else { 208 };
+        let room = wide - bar - 54;
+        let spare = (room - Self::MOST).max(0);
+        let left = bar + spare / 2;
+        let edge = left + 26 + room - spare;
+        Self {
+            slim,
+            left,
+            text: left + 26,
+            edge,
+            control: edge - 360,
+        }
+    }
+    /// Cuántas tarjetas entran por fila. Nunca menos de tres.
+    fn cols(self) -> i32 {
+        ((self.edge - self.text + 15) / 215).max(3)
+    }
+    fn rows(self, cards: i32) -> i32 {
+        (cards + self.cols() - 1) / self.cols()
+    }
+    /// Medida de una tarjeta que con 200 de ancho tiene este alto.
+    fn card(self, tall: i32) -> [i32; 2] {
+        let wide = (self.edge - self.text + 15) / self.cols() - 15;
+        [wide, tall * wide / 200]
+    }
+    /// Cuánto se corre una tarjeta y en qué fila va.
+    fn spot(self, i: i32) -> [i32; 2] {
+        let step = self.card(0)[0] + 15;
+        [i % self.cols() * step, i / self.cols()]
+    }
+    /// Widgets por fila.
+    fn shelf(self) -> usize {
+        ((self.edge - self.text + 6) / 157).max(4) as usize
+    }
+}
+/// Lo que cada lugar tiene por su cuenta: qué página muestra, cómo se la recorrió y qué se puede tocar.
+/// Lo demás de `Panel` es lo mismo se mire desde donde se mire.
+pub struct Face {
+    page: Page,
+    find: String,
+    view: View,
+    goal: Option<usize>,
+    mark: Option<(usize, std::time::Instant)>,
+    notice: Option<std::time::Instant>,
+    editing: Option<(Field, String)>,
+    incoming: Option<Incoming>,
+    handles: Vec<([i32; 4], usize)>,
+    moving: Option<(usize, usize)>,
+    over: Option<([i32; 4], f32, bool)>,
+    tips: Vec<([i32; 4], String, Action)>,
+    wide: i32,
+    tall: i32,
+    zoomed: bool,
+    dim: bool,
+    side: Side,
+    finder: [i32; 4],
+    song_id: Option<String>,
+    destination: Option<f64>,
+    missing: Option<std::time::Instant>,
+    original_volume: Option<u8>,
+    hits: Vec<([i32; 4], Action)>,
+    labels: Vec<String>,
+    said: std::collections::HashMap<usize, Said>,
+    status: String,
+    month: i32,
+    keyboard: Option<usize>,
+    pressed: Option<Action>,
+    scroll: i32,
+    total: i32,
+    top: i32,
+    height: i32,
+    list: std::ops::Range<usize>,
+    scrolled: Option<std::time::Instant>,
+    over_list: bool,
+    recording: Option<&'static str>,
+    tracks: Vec<([i32; 4], Slider)>,
+    held: Option<Slider>,
+    own_tall: Option<i32>,
+}
+impl Default for Face {
+    fn default() -> Self {
+        Self {
+            page: Page::Controls,
+            find: String::new(),
+            view: View::Rows,
+            goal: None,
+            mark: None,
+            notice: None,
+            editing: None,
+            incoming: None,
+            handles: vec![],
+            moving: None,
+            over: None,
+            tips: vec![],
+            wide: Lay::WIDE,
+            tall: Page::Settings.size().1,
+            zoomed: false,
+            dim: false,
+            side: Side::default(),
+            finder: [0; 4],
+            song_id: None,
+            destination: None,
+            missing: None,
+            original_volume: None,
+            hits: vec![],
+            labels: vec![],
+            said: Default::default(),
+            status: String::new(),
+            month: 0,
+            keyboard: None,
+            pressed: None,
+            scroll: 0,
+            total: 0,
+            top: 0,
+            height: 0,
+            list: 0..0,
+            scrolled: None,
+            over_list: false,
+            recording: None,
+            tracks: vec![],
+            held: None,
+            own_tall: None,
+        }
+    }
+}
+impl Face {
+    pub fn page(&self) -> Page {
+        self.page
+    }
+}
 struct Painter<'a> {
     b: &'a Canvas,
     t: &'a Theme,
     p: &'a mut Panel,
+    l: Lay,
     surface: u32,
 }
 impl Painter<'_> {
@@ -685,6 +891,7 @@ impl Painter<'_> {
             Page::Mixer => self.mixer(),
             Page::Bluetooth => self.bluetooth(),
             Page::Output => self.outputs(),
+            Page::Eject => self.drives(),
             Page::Notices => self.notices(c),
             Page::Spaces => self.spaces(c),
             Page::Folder => self.folder(),
@@ -710,7 +917,7 @@ impl Panel {
     }
     pub fn size(&self) -> (i32, i32) {
         if self.page.rows() {
-            (Page::Settings.size().0, self.tall)
+            (self.wide, self.tall)
         } else if self.page == Page::Media && self.music.sessions.len() > 1 {
             (404, 300)
         } else {
@@ -718,26 +925,124 @@ impl Panel {
             (w, self.own_tall.unwrap_or(h))
         }
     }
+    fn lay(&self) -> Lay {
+        Lay::of(self.wide)
+    }
     /// Alto propio del asistente al costado: todo lo que haya. Sin él, el de siempre.
     pub fn stretch(&mut self, tall: Option<i32>) {
         if self.page == Page::Mind {
             self.own_tall = tall
         }
     }
-    /// Alto de Personalización para lo que entra en la pantalla.
-    pub fn fit(&mut self, room: f32) {
-        self.tall = (room as i32).clamp(settings::SHORTEST, Page::Settings.size().1)
+    /// La medida con la que se abre Personalización la primera vez, en píxeles.
+    pub fn natural(a: windows_sys::Win32::Foundation::RECT, unit: f32) -> [i32; 2] {
+        let (w, h) = Page::Settings.size();
+        [(w, a.right - a.left - 24), (h, a.bottom - a.top - 24)]
+            .map(|(own, room)| ((own as f32 * unit).round() as i32).min(room))
+    }
+    /// Lo menos que puede medir, en unidades, sin que se achique la letra.
+    pub fn least() -> [i32; 2] {
+        [Lay::SLIM, settings::SHORTEST]
+    }
+    /// Reparte Personalización en una ventana de ese tamaño. Devuelve cuánto mide una unidad: la que
+    /// se pidió o, si no entra, menos.
+    pub fn span(&mut self, size: [i32; 2], unit: f32) -> f32 {
+        let [w, h] = size.map(|v| v as f32);
+        let [least, short] = Self::least().map(|v| v as f32);
+        let scale = unit.min(w / least).min(h / short).max(0.3);
+        // Lo que sobra de redondear queda dentro del borde, no sin pintar.
+        (self.wide, self.tall) = ((w / scale).round() as i32, (h / scale).round() as i32);
+        scale
+    }
+    /// El puntero está sobre la lista de secciones, que se recorre aparte.
+    pub fn over_side(&self, (x, y): (i32, i32)) -> bool {
+        let side = &self.side;
+        self.page.rows()
+            && x < self.lay().left - 18
+            && side.total > side.height
+            && (side.top..side.top + side.height).contains(&y)
+    }
+    pub fn scroll_side(&mut self, delta: i32) {
+        self.side.by(delta)
+    }
+    /// Dónde empiezan minimizar, ampliar y cerrar, y dónde terminan.
+    pub fn buttons(&self) -> [i32; 4] {
+        [3, 2, 1, 0].map(|n| self.wide - 46 * n)
+    }
+    /// Lo que se puede tocar en la franja de arriba, sin esos tres, y en toda la ventana.
+    pub fn spots(&self) -> (Vec<Area>, Vec<Area>) {
+        let from = self.wide - CAPTION;
+        let cut = |[x, y, w, h]: Area, top: i32, tall: i32| {
+            let (a, z) = (y.max(top), (y + h).min(top + tall));
+            (z > a).then_some([x, a, w, z - a])
+        };
+        let all = self.hits.iter().enumerate().filter_map(|(i, (r, _))| {
+            if self.list.contains(&i) {
+                cut(*r, self.top, self.height)
+            } else if self.side.list.contains(&i) {
+                cut(*r, self.side.top, self.side.height)
+            } else {
+                Some(*r)
+            }
+        });
+        let tracks = self.tracks.iter();
+        let tracks = tracks.filter_map(|t| cut(t.0, self.top, self.height));
+        let all: Vec<_> = all.chain(tracks).collect();
+        let strip = all.iter().filter(|r| r[1] < HEAD && r[0] < from);
+        (strip.copied().collect(), all)
     }
     /// Medida y escala dentro del lugar disponible. Nunca lo supera.
     pub fn measure(&mut self, room: [f32; 2], wanted: f32) -> ([i32; 2], f32) {
-        // Personalización se acorta y se desplaza antes que achicar la letra.
-        self.fit(room[1] / wanted.min(room[0] / self.size().0 as f32));
         let (w, h) = self.size();
         let scale = wanted
             .min(room[0] / w as f32)
             .min(room[1] / h as f32)
             .max(0.5);
         ([w, h].map(|v| (v as f32 * scale).round() as i32), scale)
+    }
+    /// Cambia lo propio de un lugar por lo del otro.
+    pub fn trade(&mut self, f: &mut Face) {
+        use std::mem::swap;
+        swap(&mut self.page, &mut f.page);
+        swap(&mut self.find, &mut f.find);
+        swap(&mut self.view, &mut f.view);
+        swap(&mut self.goal, &mut f.goal);
+        swap(&mut self.mark, &mut f.mark);
+        swap(&mut self.notice, &mut f.notice);
+        swap(&mut self.editing, &mut f.editing);
+        swap(&mut self.incoming, &mut f.incoming);
+        swap(&mut self.handles, &mut f.handles);
+        swap(&mut self.moving, &mut f.moving);
+        swap(&mut self.over, &mut f.over);
+        swap(&mut self.tips, &mut f.tips);
+        swap(&mut self.wide, &mut f.wide);
+        swap(&mut self.tall, &mut f.tall);
+        swap(&mut self.zoomed, &mut f.zoomed);
+        swap(&mut self.dim, &mut f.dim);
+        swap(&mut self.side, &mut f.side);
+        swap(&mut self.finder, &mut f.finder);
+        swap(&mut self.song_id, &mut f.song_id);
+        swap(&mut self.destination, &mut f.destination);
+        swap(&mut self.missing, &mut f.missing);
+        swap(&mut self.original_volume, &mut f.original_volume);
+        swap(&mut self.hits, &mut f.hits);
+        swap(&mut self.labels, &mut f.labels);
+        swap(&mut self.said, &mut f.said);
+        swap(&mut self.status, &mut f.status);
+        swap(&mut self.month, &mut f.month);
+        swap(&mut self.keyboard, &mut f.keyboard);
+        swap(&mut self.pressed, &mut f.pressed);
+        swap(&mut self.scroll, &mut f.scroll);
+        swap(&mut self.total, &mut f.total);
+        swap(&mut self.top, &mut f.top);
+        swap(&mut self.height, &mut f.height);
+        swap(&mut self.list, &mut f.list);
+        swap(&mut self.scrolled, &mut f.scrolled);
+        swap(&mut self.over_list, &mut f.over_list);
+        swap(&mut self.recording, &mut f.recording);
+        swap(&mut self.tracks, &mut f.tracks);
+        swap(&mut self.held, &mut f.held);
+        swap(&mut self.own_tall, &mut f.own_tall);
     }
     pub fn open(&mut self, page: Page) {
         self.missing = None;
@@ -761,8 +1066,11 @@ impl Panel {
         self.moving = None;
         self.over = None;
         self.status.clear();
-        self.networks.clear();
-        self.talk.enter()
+        // Abrir la ventana no le cambia nada a lo que haya en otro panel.
+        if !page.rows() {
+            self.networks.clear();
+            self.talk.enter()
+        }
     }
     pub fn track(&self, x: i32, y: i32) -> Option<Slider> {
         self.tracks
@@ -802,7 +1110,8 @@ impl Panel {
             .enumerate()
             .rev()
             .filter(|(i, _)| {
-                !self.list.contains(i) || (self.top..self.top + self.height).contains(&y)
+                (!self.list.contains(i) || (self.top..self.top + self.height).contains(&y))
+                    && self.side.shows(*i, y)
             })
             .map(|(_, v)| v)
             .find(|([l, t, w, h], _)| (*l..l + w).contains(&x) && (*t..t + h).contains(&y))
@@ -842,6 +1151,7 @@ impl Panel {
             Page::Mixer => tr!("Mezclador"),
             Page::Bluetooth => "Bluetooth",
             Page::Output => tr!("Salida y micrófono"),
+            Page::Eject => tr!("Expulsar dispositivos"),
             Page::Notices => tr!("Avisos"),
             Page::Spaces => tr!("Espacios"),
             Page::Timer => tr!("Temporizador"),
@@ -855,6 +1165,9 @@ impl Panel {
             Page::Welcome => tr!("Bienvenida a VEIL"),
             Page::News if self.welcome.note == crate::welcome::Note::Login => {
                 tr!("¿Abrir VEIL con Windows?")
+            }
+            Page::News if self.welcome.note == crate::welcome::Note::Bar => {
+                tr!("¿Ocultar la barra de Windows?")
             }
             Page::News => {
                 return say!(
@@ -871,6 +1184,7 @@ impl Panel {
         // La galería dice si le faltan miniaturas: en las demás páginas no queda nada pendiente.
         self.thumbs.pending = false;
         self.list = 0..0;
+        self.side.list = 0..0;
         self.total = 0;
         self.height = 0;
         self.hits.clear();
@@ -883,10 +1197,16 @@ impl Panel {
         self.talk.pin = (c.mind.side != "center").then_some(c.mind.pin);
         // El lienzo está escalado: dibujar siempre en unidades lógicas.
         let (w, h) = self.size();
-        b.pane([0, 0, w, h], t.radius, t.panel, t, 1.);
+        if page.rows() {
+            // Es una ventana de Windows: no deja ver lo de atrás y el borde lo pone él.
+            b.back([0, 0, w + 2, h + 2], t)
+        } else {
+            b.pane([0, 0, w, h], t.radius, t.panel, t, 1.)
+        }
         let mut ui = Painter {
             b,
             t,
+            l: self.lay(),
             p: self,
             surface: t.soft(0.075),
         };
@@ -896,14 +1216,17 @@ impl Panel {
         } else {
             (tr!("Cerrar"), Action::Close)
         };
-        ui.icon([w - 48, 9, 32, 32], "\u{e711}", name, close, false);
-        if !matches!(page, Page::Calendar | Page::Agenda | Page::Welcome) {
+        if page.rows() {
+            ui.caption()
+        } else {
+            ui.icon([w - 48, 9, 32, 32], "\u{e711}", name, close, false)
+        }
+        if !page.rows() && !matches!(page, Page::Calendar | Page::Agenda | Page::Welcome) {
             let name = ui.p.title();
             b.text(&name, [18, 9, w - 80, 33], 18, t.fg, true, false);
             // El adorno del tema, si queda lugar antes de los botones.
             let x = 32 + b.measure(&name, 18, true);
-            let taken = if page == Page::Settings { 340 } else { 96 };
-            if x + 14 < w - taken {
+            if x + 14 < w - 96 {
                 t.charm.draw(b, [x as f32, 25.], 19., -8., t)
             }
         }
@@ -920,7 +1243,7 @@ impl Panel {
             .into_iter()
             .enumerate()
             {
-                let area = [w - 340 + i as i32 * 40, 9, 36, 34];
+                let area = [w - CAPTION - 292 + i as i32 * 40, 8, 36, 34];
                 ui.icon(area, g, label, Action::Page(target), false);
                 ui.says(
                     Role::Button,
@@ -930,7 +1253,7 @@ impl Panel {
                 )
             }
         } else if page == Page::Backgrounds {
-            let area = [w - 100, 9, 36, 34];
+            let area = [w - CAPTION - 52, 8, 36, 34];
             let back = Action::Page(Page::Settings);
             ui.icon(area, "\u{e713}", tr!("Personalización"), back, false)
         } else if page.child() {
@@ -948,6 +1271,7 @@ impl Panel {
                 | Page::Note
                 | Page::Weather
                 | Page::Mind
+                | Page::Eject
                 | Page::Welcome
                 | Page::News
         ) {
@@ -1001,7 +1325,7 @@ impl Panel {
             (None, Action::Mind(crate::mind::Do::Field)) => self.keyboard.is_none_or(|k| k == i),
             _ => self.keyboard == Some(i),
         };
-        n.away = self.list.contains(&i) && self.beyond(*y, *h);
+        n.away = self.hidden(i, *y, *h);
         Some(n)
     }
     fn beyond(&self, y: i32, h: i32) -> bool {
@@ -1009,17 +1333,82 @@ impl Panel {
     }
     /// El texto que va antes del control `i` se corta con la lista.
     pub fn hidden(&self, i: usize, y: i32, h: i32) -> bool {
-        self.list.contains(&i) && self.beyond(y, h)
+        self.list.contains(&i) && self.beyond(y, h) || self.side.hides(i, y, h)
     }
 }
 
+/// Ancho de los tres botones de la ventana.
+const CAPTION: i32 = 3 * 46;
+/// Alto de la franja de la que se agarra la ventana.
+pub const HEAD: i32 = 46;
+impl Painter<'_> {
+    /// La franja de arriba de la ventana: su nombre y los botones de siempre.
+    fn caption(&mut self) {
+        let (b, t, w) = (self.b, self.t, self.b_w());
+        let name = self.p.title();
+        let col = if self.p.dim { t.muted } else { t.fg };
+        crate::brand::logo(b, [14, 12, 26], t);
+        let taken = if self.p.page == Page::Settings {
+            CAPTION + 300
+        } else {
+            CAPTION + 60
+        };
+        b.text(&name, [50, 8, w - taken - 50, 34], 17, col, true, false);
+        let x = 50 + b.measure(&name, 17, true);
+        // El adorno del tema, si queda lugar antes de los botones.
+        if x + 44 < w - taken {
+            t.charm.draw(b, [(x + 14) as f32, 25.], 19., -8., t)
+        }
+        let zoom = if self.p.zoomed {
+            ("\u{e923}", tr!("Restaurar"))
+        } else {
+            ("\u{e922}", tr!("Maximizar"))
+        };
+        for (i, ((icon, name), a)) in [
+            (
+                ("\u{e921}", tr!("Minimizar")),
+                Action::Window(Win::Minimize),
+            ),
+            (zoom, Action::Window(Win::Maximize)),
+            (("\u{e8bb}", tr!("Cerrar")), Action::Window(Win::Close)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let area = [w - CAPTION + i as i32 * 46, 0, 46, HEAD];
+            let over = self.p.over.filter(|o| o.0 == area);
+            let mut col = col;
+            if let Some((_, k, down)) = over {
+                let [x, y, w, h] = area;
+                if a == Action::Window(Win::Close) && !t.contrast {
+                    // El rojo de todas las ventanas: se reconoce sin leer.
+                    let red = if down { 0xffb3271e } else { 0xffc42b1c };
+                    b.rect(x, y, w, h, 0, alpha(red, k));
+                    col = 0xffff_ffff
+                } else {
+                    b.rect(
+                        x,
+                        y,
+                        w,
+                        h,
+                        0,
+                        alpha(t.fg, k * if down { 0.16 } else { 0.09 }),
+                    )
+                }
+            }
+            b.glyph(icon, area, 10, col);
+            self.push(area, name, a)
+        }
+    }
+}
 /// Zona que responde al puntero. Con filas compactas el dibujo mide menos de 32, pero ella no.
 fn roomy([x, y, w, h]: Area) -> Area {
     let more = (32 - h).max(0);
     [x, y - more / 2, w, h + more]
 }
 #[cfg(test)]
-const PAGES: [Page; 23] = [
+const PAGES: [Page; 24] = [
+    Page::Eject,
     Page::Agenda,
     Page::Weather,
     Page::Mind,
@@ -1046,6 +1435,42 @@ const PAGES: [Page; 23] = [
 ];
 /// Al pasar de un monitor a otro, cada panel entra entero y no se achica si hay lugar.
 #[test]
+fn settings_fill_any_window() {
+    for wide in (Lay::SLIM..2600).step_by(7) {
+        let l = Lay::of(wide);
+        assert_eq!(l.slim, wide < Lay::WIDE);
+        // La columna entra, no se estira de más y deja lugar para el nombre de cada fila.
+        assert!(l.left >= 64 && l.edge <= wide - 20, "{wide}: {l:?}");
+        assert!(l.edge - l.left <= Lay::MOST + 26 && l.control - l.text >= 230);
+        let (cols, [w, h]) = (l.cols(), l.card(112));
+        assert!(
+            cols >= 3 && w >= 190 && h >= 106,
+            "{wide}: {cols} de {w}×{h}"
+        );
+        let last = l.spot(cols - 1);
+        assert!(l.text + last[0] + w <= l.edge && last[1] == 0);
+        assert!(l.spot(cols) == [0, 1] && l.rows(cols + 1) == 2);
+    }
+    // El texto mide lo mismo mientras entre, y después achica todo junto.
+    let mut p = Panel::default();
+    p.open(Page::Settings);
+    for (size, unit, scale) in [
+        ([892, 688], 1., 1.),
+        ([1920, 1040], 1., 1.),
+        ([935, 700], 1.25, 1.25),
+        ([561, 420], 1., 0.75),
+        ([3000, 420], 1., 0.75),
+    ] {
+        assert_eq!(p.span(size, unit), scale, "{size:?}");
+        let (w, h) = p.size();
+        assert!(
+            w >= Lay::SLIM && h >= Panel::least()[1],
+            "{size:?}: {w}×{h}"
+        );
+        assert_eq!(p.buttons()[3], w);
+    }
+}
+#[test]
 fn panels_fit_every_screen() {
     let mut p = full_panel();
     let screens = [
@@ -1062,7 +1487,18 @@ fn panels_fit_every_screen() {
         for ([w, h], wanted) in screens {
             // Sin la barra de Windows ni el aire de los costados.
             let room = [(w - 16) as f32, h as f32 - 48. * wanted - 16.];
-            let ([pw, ph], scale) = p.measure(room, wanted);
+            let ([pw, ph], scale) = if page.rows() {
+                let a = windows_sys::Win32::Foundation::RECT {
+                    left: 0,
+                    top: 0,
+                    right: w,
+                    bottom: h - (48. * wanted) as i32,
+                };
+                let size = Panel::natural(a, wanted);
+                (size, p.span(size, wanted))
+            } else {
+                p.measure(room, wanted)
+            };
             let what = format!("{page:?} en {w}×{h} al {wanted}: {pw}×{ph}, {scale}");
             assert!(
                 pw as f32 <= room[0] + 1. && ph as f32 <= room[1] + 1.,
@@ -1117,7 +1553,10 @@ fn cases(page: Page) -> usize {
         crate::agenda::sample::CASES.len()
     } else if page == Page::Mind {
         17 + TALL.len()
-    } else if matches!(page, Page::Folder | Page::Welcome | Page::Bluetooth) {
+    } else if matches!(
+        page,
+        Page::Folder | Page::Welcome | Page::Bluetooth | Page::Eject
+    ) {
         4
     } else if matches!(
         page,
@@ -1167,6 +1606,9 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
     }
     if matches!(page, Page::Bluetooth | Page::Output) {
         p.sample_devices(case)
+    }
+    if page == Page::Eject {
+        p.sample_drives(case)
     }
     let mut c = c.clone();
     let tall = case.checked_sub(17).filter(|_| page == Page::Mind);

@@ -9,7 +9,7 @@ Un solo programa de 18 MB que va encima de Windows, sin reemplazarlo.
 
 [English](README.md) · **Español**
 
-![Versión 1.3.0](https://img.shields.io/badge/versión-1.3.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Versión 1.3.1](https://img.shields.io/badge/versión-1.3.1-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11 de 64 bits](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Hecho en Rust](https://img.shields.io/badge/Rust-Win32_nativo-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![Sin telemetría](https://img.shields.io/badge/telemetría-ninguna-4b5bdc?style=flat-square&labelColor=241a55)
@@ -110,7 +110,7 @@ Hay dos formas de usarlo:
 
 | | Instalada | Portable |
 |---|---|---|
-| Archivo | `VEIL-1.3.0.exe` | `VEIL-1.3.0-portable.zip` |
+| Archivo | `VEIL-1.3.1.exe` | `VEIL-1.3.1-portable.zip` |
 | Cómo se usa | Abrilo y elegí **Instalar** | Descomprimila y abrí `veil.exe` |
 | Tus datos | `%LOCALAPPDATA%\VEIL` | La misma carpeta del programa |
 | Quitar | Configuración → Aplicaciones | Salí de VEIL y borrá la carpeta |
@@ -147,7 +147,7 @@ El resto está en la **[guía completa](docs/GUIA.md)**, y si algo falla, en la 
 
 ## Privacidad
 
-**Nada sale de tu equipo si no lo encendés.** VEIL no tiene cuenta y no mide cómo lo usás. De fábrica no se conecta nunca a Internet. Hay seis cosas que pueden hacerlo, solo si las encendés o las pedís:
+**Nada tuyo sale de tu equipo si no lo encendés.** VEIL no tiene cuenta y no mide cómo lo usás. De fábrica hace una sola conexión: una vez por día le pregunta a GitHub si salió otra versión, sin mandar nada tuyo, y se puede apagar. Hay seis cosas más que pueden conectarse, solo si las encendés o las pedís:
 
 | Si encendés | Qué manda | A dónde |
 |---|---|---|
@@ -157,6 +157,7 @@ El resto está en la **[guía completa](docs/GUIA.md)**, y si algo falla, en la 
 | Que el asistente busque en internet | Lo que se busca, sin la conversación | El servicio que elijas, o [Wikipedia](https://www.wikipedia.org) si no busca |
 | Hablarle al asistente | Nada; descarga una sola vez el reconocedor de voz | [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR) |
 | Las automatizaciones | Lo que diga cada una | La dirección que pongas |
+| **Encendido de fábrica:** actualizarse solo | Nada; baja la versión nueva | Las [versiones](https://github.com/danro-dev/veil/releases) de este proyecto en GitHub |
 
 Tus claves quedan en el Administrador de credenciales de Windows, nunca en un archivo.
 

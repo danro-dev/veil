@@ -340,9 +340,7 @@ impl Ui {
             }
             Do::Act => {
                 self.panel.section = crate::panel::section::DOCK;
-                if !self.on_page(Page::Settings) {
-                    self.open(Page::Settings)
-                }
+                self.settle_on(Page::Settings);
                 self.show(View::Pick(Pick::Extra))
             }
             Do::Open(path) => self.open_extra(&path),
@@ -382,6 +380,7 @@ impl Ui {
                     return self.dismiss(false);
                 }
                 self.list_folder(path, folder);
+                self.swap_to(false);
                 self.panel_screen = None;
                 let i = self.apps.iter().position(|a| a.path == path);
                 let slot = i.and_then(|i| self.l.slot(&self.m, crate::Hit::App(i)));

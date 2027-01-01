@@ -1,5 +1,6 @@
 //! Lo poco que VEIL pide por internet: el clima, los calendarios suscritos, la IA y las automatizaciones.
-//! Nada sale solo. Cada función que usa esto está apagada hasta que se la prende o se le da una dirección.
+//! Nada de la persona sale solo: cada una está apagada hasta que se la prende o se le da una dirección.
+//! Lo único encendido de fábrica es preguntar si salió otra versión de VEIL, y no manda nada.
 //! Usa WinHTTP, que ya viene con Windows: valida certificados y respeta el proxy del equipo.
 //! Todo bloquea: se llama desde un hilo propio, que al terminar avisa con `events::ready`.
 use std::{

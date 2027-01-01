@@ -165,7 +165,7 @@ impl Painter<'_> {
     /// La tira de pestañas de Apariencia.
     pub(super) fn tabs(&mut self, top: i32) {
         let (b, t) = (self.b, self.t);
-        let area = [TEXT - 6, top, EDGE - TEXT + 6, 34];
+        let area = [self.l.text - 6, top, self.l.edge - self.l.text + 6, 34];
         b.rect(area[0], top, area[2], 34, t.inner, self.surface);
         let mut flow = Flow::new(area[0], top, area[2], 0);
         let parts = [1.; tab::NAMES.len()];
@@ -201,7 +201,7 @@ impl Painter<'_> {
         let (cols, tall) = kind.grid();
         let list = kind.list();
         let icons = self.p.sample_icons();
-        let mut flow = Flow::new(TEXT, y + 3, EDGE - TEXT, 10);
+        let mut flow = Flow::new(self.l.text, y + 3, self.l.edge - self.l.text, 10);
         for (r, (id, name)) in flow.grid(cols, tall, list.len()).into_iter().zip(list) {
             let (on, name) = (now == id, tr!(name));
             let [x, top, w, h] = r;
@@ -281,14 +281,20 @@ impl Painter<'_> {
         self.heading(tr!("Colores del tema"));
         let now = self.p.tint;
         let y = TOP + 46;
-        self.input([TEXT, y, 300, 34], tr!("Nombre"), Field::Title, c, true);
+        self.input(
+            [self.l.text, y, 300, 34],
+            tr!("Nombre"),
+            Field::Title,
+            c,
+            true,
+        );
         // Los dos lados, si el tema los tiene.
         let sides = [(true, tr!("Oscuro")), (false, tr!("Claro"))];
         let sides: Vec<_> = sides
             .into_iter()
             .filter(|s| file.role(s.0, Role::Ground).is_some())
             .collect();
-        let mut flow = Flow::new(TEXT + 314, y, EDGE - TEXT - 314, 6);
+        let mut flow = Flow::new(self.l.text + 314, y, self.l.edge - self.l.text - 314, 6);
         for (r, (dark, name)) in flow
             .split(34, &vec![1.; sides.len()])
             .into_iter()
@@ -300,7 +306,7 @@ impl Painter<'_> {
         let top = y + 46;
         for (i, (role, name)) in Role::ALL.into_iter().enumerate() {
             let (name, on) = (tr!(name), role == now.role);
-            let r = [TEXT, top + i as i32 * 40, 208, 36];
+            let r = [self.l.text, top + i as i32 * 40, 208, 36];
             let [x, y, w, h] = r;
             if on {
                 b.rect(x, y, w, h, t.inner, t.tile);
@@ -321,7 +327,7 @@ impl Painter<'_> {
         let mut own = c.clone();
         own.mode = if now.dark { "dark" } else { "light" }.into();
         let k = b.w as f32 / self.b_w() as f32;
-        let area = [TEXT + 314, top, EDGE - TEXT - 314, 196];
+        let area = [self.l.text + 314, top, self.l.edge - self.l.text - 314, 196];
         let px = [area[2], area[3]].map(|v| (v as f32 * k).round() as i32);
         let look = Theme::with(&own, &self.p.wall, c.blur && glass::active());
         let mut cache = std::mem::take(&mut self.p.thumbs.icons);
@@ -335,10 +341,10 @@ impl Painter<'_> {
         }
         // Colores que combinan con los que ya tiene.
         let ideas = ideas(&file, now);
-        let label = [TEXT, y + 4, 110, 34];
+        let label = [self.l.text, y + 4, 110, 34];
         b.text(tr!("Combinan"), label, 13, t.fg, false, false);
         for (i, color) in ideas.into_iter().enumerate() {
-            let r = [TEXT + 110 + i as i32 * 44, y + 4, 38, 34];
+            let r = [self.l.text + 110 + i as i32 * 44, y + 4, 38, 34];
             let on = file.role(now.dark, now.role) == Some(color);
             self.glow(r, 12);
             let [x, y, _, h] = r;
@@ -361,9 +367,14 @@ impl Painter<'_> {
         } else {
             tr!("Listo")
         };
-        self.button([EDGE - 130, y, 130, 36], save, Action::Palette(true), true);
+        self.button(
+            [self.l.edge - 130, y, 130, 36],
+            save,
+            Action::Palette(true),
+            true,
+        );
         if changed {
-            let area = [EDGE - 306, y, 168, 36];
+            let area = [self.l.edge - 306, y, 168, 36];
             self.button(
                 area,
                 tr!("Descartar cambios"),
@@ -376,10 +387,11 @@ impl Painter<'_> {
     fn tone(&mut self, i: usize, y: i32, h: i32) {
         let (b, t) = (self.b, self.t);
         let (now, name) = (self.p.tint, Tint::name(i));
-        b.text(name, [TEXT, y, 100, h], 13, t.fg, false, false);
+        b.text(name, [self.l.text, y, 100, h], 13, t.fg, false, false);
         let value = now.text(i);
-        b.figures(&value, [EDGE - 54, y, 54, h], 13, t.fg, true);
-        let (x, w) = (TEXT + 156, 368);
+        b.figures(&value, [self.l.edge - 54, y, 54, h], 13, t.fg, true);
+        let x = self.l.text + 156;
+        let w = self.l.edge - 106 - x;
         let mid = y + h / 2;
         const PARTS: i32 = 46;
         let color = |part: f32| {
@@ -437,7 +449,7 @@ impl Painter<'_> {
         let mark = c.signs.get(key).and_then(|v| Mark::read(v));
         let mark = mark.unwrap_or_default();
         let wish = |w: Wish| Action::Wish(key.into(), w);
-        let mut flow = Flow::new(TEXT, top, EDGE - TEXT, 6);
+        let mut flow = Flow::new(self.l.text, top, self.l.edge - self.l.text, 6);
         let auto = !mark.plain && !mark.icon && mark.sign.is_none();
         for (r, (name, w, on)) in flow.split(34, &[1.; 3]).into_iter().zip([
             (tr!("Como los demás"), Wish::Auto, auto),
@@ -448,8 +460,15 @@ impl Painter<'_> {
             self.option(true, on)
         }
         let y = top + 46;
-        b.text(tr!("Dibujo"), [TEXT, y, 200, 24], 12, t.muted, false, false);
-        let mut flow = Flow::new(TEXT - 4, y + 26, EDGE - TEXT + 8, 0);
+        b.text(
+            tr!("Dibujo"),
+            [self.l.text, y, 200, 24],
+            12,
+            t.muted,
+            false,
+            false,
+        );
+        let mut flow = Flow::new(self.l.text - 4, y + 26, self.l.edge - self.l.text + 8, 0);
         let areas = flow.grid(13, 44, signs::SIGNS.len());
         for (r, (id, name, _)) in areas.into_iter().zip(signs::SIGNS) {
             let [x, y, w, h] = r;
@@ -474,8 +493,15 @@ impl Painter<'_> {
             self.option(true, on)
         }
         let y = y + 26 + 88 + 10;
-        b.text(tr!("Color"), [TEXT, y, 60, 34], 13, t.fg, false, false);
-        let r = [TEXT + 66, y, 110, 34];
+        b.text(
+            tr!("Color"),
+            [self.l.text, y, 60, 34],
+            13,
+            t.fg,
+            false,
+            false,
+        );
+        let r = [self.l.text + 66, y, 110, 34];
         self.button(
             r,
             tr!("Automático"),
@@ -484,7 +510,7 @@ impl Painter<'_> {
         );
         self.option(true, mark.color.is_none());
         for (i, color) in HUES.into_iter().enumerate() {
-            let r = [TEXT + 186 + i as i32 * 38, y, 36, 34];
+            let r = [self.l.text + 186 + i as i32 * 38, y, 36, 34];
             let on = mark.color == Some(color);
             self.glow(r, 12);
             let [x, y, w, h] = r;
@@ -496,7 +522,7 @@ impl Painter<'_> {
             self.push(r, &format!("Color {code}"), wish(Wish::Color(Some(color))));
             self.option(true, on)
         }
-        let area = [EDGE - 92, y, 92, 34];
+        let area = [self.l.edge - 92, y, 92, 34];
         self.input(area, tr!("Color propio"), Field::Mark(key.into()), c, true)
     }
 }

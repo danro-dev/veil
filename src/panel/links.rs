@@ -658,12 +658,7 @@ impl Painter<'_> {
     pub(super) fn glyphs(&mut self, y: i32, i: usize, now: &str) {
         for (n, (id, _)) in ICONS.into_iter().enumerate() {
             let (col, row) = ((n % 8) as i32, (n / 8) as i32);
-            let area = [
-                super::settings::CONTROL + col * 45,
-                y + 3 + row * 40,
-                40,
-                36,
-            ];
+            let area = [self.l.control + col * 45, y + 3 + row * 40, 40, 36];
             let name = say!("Icono: {}", "Icon: {}", label(id));
             let act = Action::Hook(Do::Icon(i, id));
             self.icon(area, glyph(id), &name, act, id == now);

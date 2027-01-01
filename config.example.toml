@@ -79,6 +79,8 @@ all_displays = false
 seconds = false
 clock12 = false
 recent_files = true
+# Once a day VEIL asks GitHub for a new version, and installs it while nobody uses the computer.
+updates = true
 show_date = true
 widgets = true
 alignment = "center"

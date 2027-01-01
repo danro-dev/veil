@@ -101,7 +101,7 @@ impl Painter<'_> {
                 (tr!("Red e Internet"), Action::Page(Page::Network)),
                 (tr!("Volumen y energía"), Action::Page(Page::Controls)),
                 ("Bluetooth", settings("bluetooth")),
-                (tr!("Expulsar USB"), Action::Eject),
+                (tr!("Expulsar USB"), Action::Page(Page::Eject)),
                 (tr!("Seguridad"), settings("windowsdefender")),
                 (tr!("Notificaciones"), settings("notifications")),
             ]

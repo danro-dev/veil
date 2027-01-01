@@ -8,9 +8,7 @@ use crate::{
     system,
 };
 use std::{collections::HashMap, ptr::null_mut, time::Duration};
-use windows::Networking::Connectivity::{
-    NetworkConnectivityLevel as Level, NetworkCostType as Cost, NetworkInformation,
-};
+use windows::Networking::Connectivity::{NetworkConnectivityLevel as Level, NetworkInformation};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE},
     Graphics::Gdi::{
@@ -227,8 +225,7 @@ fn network() -> String {
     if let Some(n) = p.GetSignalBars().ok().and_then(|b| b.Value().ok()) {
         out += &format!(", signal {n} of 5")
     }
-    let cost = p.GetConnectionCost().and_then(|c| c.NetworkCostType());
-    if matches!(cost, Ok(Cost::Fixed | Cost::Variable)) {
+    if system::metered() {
         out += ", metered"
     }
     out

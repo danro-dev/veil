@@ -1002,11 +1002,8 @@ impl Ui {
         if self.desk.loads.settle() {
             self.desk_paint_kind("system")
         }
-        if self.panel.samples.settle()
-            && self.opened()
-            && self.panel.page == crate::panel::Page::Settings
-        {
-            self.panel()
+        if self.panel.samples.settle() && self.on_page(crate::panel::Page::Settings) {
+            self.on(true, Self::paint_panel)
         }
         for i in 0..self.desk.tiles.len() {
             let tile = &mut self.desk.tiles[i];

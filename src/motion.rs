@@ -11,6 +11,12 @@ pub struct Presence {
     t: f32,
 }
 impl Presence {
+    /// Quieta, a la vista o no.
+    pub fn new(shown: bool) -> Self {
+        let mut new = Self::default();
+        new.set(shown, false);
+        new
+    }
     pub fn set(&mut self, shown: bool, animate: bool) {
         self.shown = shown;
         if !animate {

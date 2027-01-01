@@ -1,5 +1,6 @@
 //! El instalador: lleva los programas adentro y los deja en la carpeta de la persona.
 //! `--carpeta <ruta> --simular` copia ahí y cuenta qué accesos y claves crearía, sin crearlos.
+//! `--actualizar <carpeta>` reemplaza sin preguntar la copia abierta de ahí: lo usa VEIL.
 //! En desarrollo, `--probar` recorre las pantallas sola y `--fotos <carpeta>` las dibuja en PNG.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #[macro_use]
@@ -17,14 +18,21 @@ mod vault {
         crate::sweep::all("VEIL/")
     }
 }
+/// Quitar la tarea que abre VEIL es cosa de `veil.exe --desinstalar`.
+mod logon {
+    #[allow(dead_code)]
+    pub fn forget() {}
+}
 mod stage;
 mod window;
-use setup::{
-    install::{self, compare},
-    Places, VERSION,
-};
+use setup::{compare, install, Places, VERSION};
 use stage::Page;
-use std::{cmp::Ordering, path::PathBuf, time::Duration};
+use std::{
+    cmp::Ordering,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{Duration, Instant},
+};
 use window::Face;
 
 macro_rules! part {
@@ -74,6 +82,19 @@ fn main() {
     // Quien ya lo usa en español lo sigue viendo así.
     let config = std::fs::read_to_string(places.data.join("config.toml"));
     lang::set(lang::wanted(&config.unwrap_or_default()));
+    if let Some(i) = args.iter().position(|a| a == "--actualizar") {
+        let Some(dir) = args.get(i + 1).map(PathBuf::from) else {
+            std::process::exit(2)
+        };
+        // Una portátil no tiene accesos ni figura en Aplicaciones instaladas.
+        places.real = setup::same(&places.app, &dir);
+        places.app = dir;
+        if cfg!(debug_assertions) && has("--probar") {
+            setup::only_tests();
+            places.real = false
+        }
+        return renew(&places);
+    }
     if has("--simular") {
         let Some(folder) = folder else {
             eprintln!("Falta --carpeta <ruta>");
@@ -100,6 +121,75 @@ fn main() {
         return;
     }
     run(&places, &mut Face::new())
+}
+/// La versión nueva en lugar de la abierta, sin ninguna ventana. Solo habla si VEIL quedó cerrado.
+fn renew(p: &Places) {
+    let exe = p.exe();
+    let ours = || setup::running().is_some_and(|r| setup::same(&r, &exe));
+    // Se cerró mientras tanto, o es otra copia: no hay nada que hacer sin avisar.
+    if !ours() {
+        return;
+    }
+    let close = || setup::close_open(Duration::from_secs(20));
+    #[cfg(debug_assertions)]
+    let given = given();
+    #[cfg(debug_assertions)]
+    let given: Vec<_> = given.iter().map(|(n, d)| (*n, d.as_slice())).collect();
+    #[cfg(debug_assertions)]
+    let files = given.as_slice();
+    #[cfg(not(debug_assertions))]
+    let files = &FILES;
+    let result = install::renew(p, files, close, |args| start(&exe, args));
+    match result {
+        // Si volvió la de antes, lo cuenta ella. Y si no quiso cerrarse, sigue ahí.
+        Err(why) if !ours() => fail(&mut Face::new(), &why),
+        _ => {}
+    }
+}
+/// `--partes <carpeta>`: lo que se pone, en vez de lo que va adentro.
+#[cfg(debug_assertions)]
+fn given() -> Vec<(&'static str, Vec<u8>)> {
+    let mut args = std::env::args_os().skip_while(|a| a != "--partes").skip(1);
+    let folder = args.next().map(PathBuf::from);
+    FILES
+        .iter()
+        .filter_map(|(name, own)| match &folder {
+            Some(dir) => Some((*name, std::fs::read(dir.join(name)).ok()?)),
+            None => Some((*name, own.to_vec())),
+        })
+        .collect()
+}
+/// Abre VEIL. Si es el recién puesto, lo mira un rato: caerse enseguida es no andar.
+fn start(exe: &Path, args: &[&str]) -> Result<(), String> {
+    let mut call = Command::new(exe);
+    #[cfg(debug_assertions)]
+    call.args(std::env::args().skip_while(|a| a != "--con").skip(1));
+    let mut child = call.args(args).spawn().map_err(|e| {
+        say!(
+            "No pude abrir {}: {e}",
+            "I couldn’t open {}: {e}",
+            exe.display()
+        )
+    })?;
+    if args != [setup::FRESH] {
+        return Ok(());
+    }
+    // Algo más que lo que tarda VEIL en volver a abrirse solo.
+    let end = Instant::now() + setup::TRIAL + Duration::from_secs(3);
+    while Instant::now() < end {
+        match child.try_wait() {
+            Ok(Some(status)) if !status.success() => {
+                let code = status.code().unwrap_or_default();
+                return Err(say!(
+                    "Se cerró al abrir ({code:#x})",
+                    "It closed on opening ({code:#x})"
+                ));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(250)),
+            _ => break,
+        }
+    }
+    Ok(())
 }
 fn fail(face: &mut Face, why: &str) {
     face.ask(&|| Page {

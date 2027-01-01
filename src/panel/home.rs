@@ -37,7 +37,7 @@ impl Ui {
             return false;
         };
         (hero.wait, hero.photo, hero.shot) = (None, photo, None);
-        self.panel.page == Page::Settings
+        self.on_page(Page::Settings)
     }
 }
 impl Panel {
@@ -82,12 +82,17 @@ impl Panel {
             2,
         ));
         rows.push(Row::title("Windows"));
-        let state = if c.replace_taskbar {
+        let stuck = self.compat.stuck.is_some();
+        let state = if c.replace_taskbar && stuck {
+            tr!("No pude ocultarla · volver a probar")
+        } else if c.replace_taskbar {
             tr!("Oculta · volver a mostrarla")
         } else {
             tr!("A la vista")
         };
-        let show = if c.replace_taskbar {
+        let show = if c.replace_taskbar && stuck {
+            Action::Windows(crate::compat::Do::Hide)
+        } else if c.replace_taskbar {
             Action::ShowTaskbar
         } else {
             Action::Section(section::BAR)
@@ -157,7 +162,7 @@ impl Panel {
 }
 impl Painter<'_> {
     pub(super) fn hero(&mut self, y: i32, c: &Config) {
-        let area = [LEFT + 2, y + 2, HERO[0], HERO[1]];
+        let area = [self.l.left + 2, y + 2, self.l.edge - self.l.left + 8, HERO];
         if !self.shown(area[1], area[3]) {
             return;
         }
@@ -167,13 +172,13 @@ impl Painter<'_> {
         if hero
             .of
             .as_ref()
-            .is_none_or(|(old, w)| old != c || *w != b.w)
+            .is_none_or(|(old, w)| old != c || *w != b.w && !self.p.pulled)
         {
             (hero.of, hero.shot) = (Some((c.clone(), b.w)), None)
         }
         if hero.shot.is_none() {
             let own = Theme::with(c, &self.p.wall, c.blur && glass::active());
-            let px = HERO.map(|v| (v as f32 * k).round() as i32);
+            let px = [area[2], HERO].map(|v| (v as f32 * k).round() as i32);
             let shot = look::miniature(
                 c,
                 &own,

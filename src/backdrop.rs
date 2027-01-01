@@ -106,7 +106,7 @@ fn put(c: &mut Config, scene: &str, o: &scene::Opt, v: &Value) {
 }
 impl Ui {
     pub fn in_walls(&self) -> bool {
-        self.panel.page == Page::Backgrounds && unsafe { IsWindowVisible(self.popup) } != 0
+        self.on_page(Page::Backgrounds)
     }
     pub fn enter_walls(&mut self) {
         self.panel.back.rest();
@@ -190,7 +190,7 @@ impl Ui {
     /// Pinta VEIL con la imagen que se está probando, sin guardar nada.
     pub fn tint_again(&mut self) {
         let back = &self.panel.back;
-        let on = self.panel.page == Page::Backgrounds && self.c.wallpapers.colors;
+        let on = self.page_at(true) == Page::Backgrounds && self.c.wallpapers.colors;
         let tried = back.tried.as_ref().filter(|_| on);
         let tint = tried.and_then(|p| back.library.as_ref()?.color(p));
         if tint != back.tint {
@@ -235,8 +235,10 @@ impl Ui {
     fn say(&mut self, text: impl Into<String>) {
         let text = text.into();
         if self.in_walls() {
-            self.panel.status = text;
-            self.panel()
+            self.on(true, |ui| {
+                ui.panel.status = text;
+                ui.panel()
+            })
         } else {
             self.announce(&text)
         }
@@ -757,8 +759,8 @@ impl Ui {
             }
         }
         self.stage_now();
-        // La pregunta queda a la vista aunque la persona haya cerrado el panel para mirar.
-        if left == Some(0) && !self.in_walls() {
+        // La pregunta queda a la vista aunque la persona haya cerrado la ventana para mirar.
+        if left == Some(0) && !(self.in_walls() && self.window_on()) {
             self.panel.back.tab = 1;
             self.open(Page::Backgrounds)
         }
@@ -896,6 +898,13 @@ impl Ui {
         if icons && !self.compat.good(Part::Scenes) {
             self.stage
                 .close(tr!("Windows cambió el escritorio: queda el fondo fijo"));
+            return self.show_stage();
+        }
+        if icons
+            && !self.stage.running()
+            && !paths::isolated()
+            && self.stage.early(crate::compat::desk().1)
+        {
             return self.show_stage();
         }
         let blocked = spec

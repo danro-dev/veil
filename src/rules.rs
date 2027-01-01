@@ -315,9 +315,7 @@ impl Ui {
             }
             Do::Edit(i) => {
                 self.panel.section = crate::panel::section::CONTROL;
-                if !self.on_page(Page::Settings) {
-                    self.open(Page::Settings)
-                }
+                self.settle_on(Page::Settings);
                 self.need_scenes();
                 return self.show(View::Rule(i));
             }

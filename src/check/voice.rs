@@ -119,7 +119,7 @@ impl Ui {
         self.wait("Se apagó", 1, |ui| ui.voice.show.phase == Phase::Off);
         self.save(on);
         self.hears(&question);
-        self.dismiss(false);
+        self.shut();
         assert_eq!(self.voice.show.phase, Phase::Off);
         assert!(self.mind.chat.is_empty() && seen.try_recv().is_err());
         // Una pregunta entera: se entiende, pide permiso en voz alta y un «sí» dicho alcanza.
@@ -154,7 +154,7 @@ impl Ui {
         assert!(!self.voice.asked);
         // Desde la isla, sin abrir la página.
         FRONT.set(None);
-        self.dismiss(false);
+        self.shut();
         if self.island_free() {
             self.hears(&thanks);
             assert!(self.island.open && self.island.tab == Tab::Mind);
@@ -175,7 +175,7 @@ impl Ui {
         assert!(!pack::ready() && !pack::folder().exists(), "quedó algo");
         assert!(start.elapsed() < Duration::from_secs(5));
         self.voice_end();
-        self.dismiss(false);
+        self.shut();
         POINTER.set(None);
         println!("Voz comprobada")
     }

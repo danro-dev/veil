@@ -10,6 +10,8 @@
 /arranques.toml
 /bienvenida.toml
 /compatibilidad.toml
+/ventana.toml
+/actualizacion.toml
 /medicion.toml
 /veil.taskbar.*
 /VEIL reposo.scr

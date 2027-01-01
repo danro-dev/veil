@@ -196,6 +196,7 @@ toggles! {
     Displays "all_displays" "En cada pantalla" all_displays;
     Widgets "widgets" "Acceso a los widgets de Windows" widgets;
     Recent "recent_files" "Archivos recientes en los menús" recent_files;
+    Updates "updates" "Actualizar VEIL solo" updates;
     Accent "media_accent" "Acento según la portada" media_accent;
     Previews "live_previews" "Miniaturas en vivo" live_previews;
     MenuIcons "menus.icons" "Iconos" menus.icons;
@@ -463,7 +464,7 @@ const STEPS: [(Knob, [&str; 2], [&str; 2]); 28] = [
     ),
 ];
 /// Interruptores sin más texto que el suyo.
-const FLIPS: [(Toggle, &str, &str, &str); 55] = [
+const FLIPS: [(Toggle, &str, &str, &str); 56] = [
     (
         Toggle::MenuHead,
         "menus.encabezado",
@@ -613,6 +614,12 @@ const FLIPS: [(Toggle, &str, &str, &str); 55] = [
         "asistente.fijar",
         "Dejar abierto el asistente al costado",
         "ia inteligencia artificial panel lateral fijar siempre",
+    ),
+    (
+        Toggle::Updates,
+        "veil.actualizar",
+        "Actualizar VEIL solo",
+        "versión nueva automática descargar internet",
     ),
     (
         Toggle::Flows,
@@ -1061,7 +1068,7 @@ pub fn all() -> Vec<Item> {
             words: tr!("Dispositivos USB"),
             icon: "\u{e88e}",
             group: Sistema,
-            action: Action::Eject,
+            action: Action::Page(Page::Eject),
             ready: |_| Ready::Yes,
         },
         Item {

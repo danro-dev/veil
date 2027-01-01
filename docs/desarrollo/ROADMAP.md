@@ -2,6 +2,17 @@
 
 Las nueve entregas del [plan de la 0.8 a la 1.0](plan/README.md) están hechas. Este documento conserva el recorrido.
 
+## Lo que viene · 1.3.1 y 1.4
+
+Sale de usar la 1.3 y de instalarla en dos equipos más. Está en [lo que pidieron quienes ya lo usan](plan/10-lo-que-pidieron-los-usuarios.md), con la causa de cada falla y cuánto se sabe de ella. La primera etapa está programada y probada en un escritorio oculto; falta verla en los tres equipos. Las otras no empezaron.
+
+1. **1.3.1, arreglos.** Ocultar la barra de Windows sin rendirse a la primera, el espacio debajo del dock, abrir apenas entra Windows, buscar la zona horaria, un diagnóstico que sirva a distancia, Personalización en su propia ventana y actualizarse solo.
+2. **Servicios.** OpenRouter con sus modelos gratis, NVIDIA y un selector de modelos.
+3. **El chat.** Tablas, código con colores, editar, conversaciones guardadas si se quiere.
+4. **La mascota.** Un personaje hecho con el logo, en la barra y en el panel.
+5. **Fondos HTML interactivos.** Agregar un HTML suelto y que siga al ratón.
+6. **Modelos de voz.** Elegir el que entiende y el que habla según el equipo.
+
 ## 1.3 · Un asistente al costado
 
 El asistente se abre al lado de las ventanas, usa el plan de ChatGPT de cada uno, entiende la voz en el equipo y puede contestar hablando. Escribe notas y tareas, mueve el calendario, cambia el aspecto de VEIL, busca en internet con fuentes y mira cómo está el equipo. Leer lo de la persona y buscar son permisos aparte, apagados de fábrica. La isla puede ser negra, como la barra o de cristal, y la cuadrícula de widgets sale del centro de la pantalla.

@@ -35,12 +35,12 @@ fn find(title: &str) -> agenda::store::Item {
     found.unwrap_or_else(|| panic!("no está «{title}»: {:?}", titles()))
 }
 impl Ui {
-    fn type_here(&mut self, text: &str) {
+    pub(super) fn type_here(&mut self, text: &str) {
         for unit in text.encode_utf16() {
             self.send(self.popup, WM_CHAR, unit as usize);
         }
     }
-    fn key_here(&mut self, key: u16) {
+    pub(super) fn key_here(&mut self, key: u16) {
         self.send(self.popup, WM_KEYDOWN, key as usize);
     }
     /// De un punto del panel a uno de la pantalla.

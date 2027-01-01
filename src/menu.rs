@@ -549,6 +549,8 @@ pub struct Menu {
     head: Option<Item>,
     /// El icono del encabezado puede llegar tarde: un cuadro más lo muestra.
     late: Option<Instant>,
+    /// El que cerró la pulsación de recién, hasta la siguiente.
+    pub shut: &'static str,
 }
 impl Menu {
     pub fn new() -> Self {
@@ -577,6 +579,7 @@ impl Menu {
             extra: vec![],
             head: None,
             late: None,
+            shut: "",
         }
     }
     pub fn opened(&self) -> bool {
@@ -867,6 +870,7 @@ fn recents_do_not_move_the_pointed_row() {
         extra: vec![],
         head: None,
         late: None,
+        shut: "",
     };
     let app = Entry {
         windows: vec![crate::shell::Window {
@@ -1147,7 +1151,7 @@ impl Ui {
             crate::shell::control(id, 8)
         }
     }
-    fn run_menu(&mut self, command: Command, app: Option<Entry>, monitor: isize) {
+    pub fn run_menu(&mut self, command: Command, app: Option<Entry>, monitor: isize) {
         match command {
             Command::Run(action) => self.action(action),
             Command::Customize(kind) => {
@@ -1168,18 +1172,10 @@ impl Ui {
                 modules::store(&mut c, &screen, lists);
                 self.save(c)
             }
-            Command::Zone(key) => {
-                let screen = crate::monitor_key(monitor);
-                let mut c = self.c.clone();
-                let mut lists = modules::lists(&c, &screen);
-                let zone = modules::Module::Zone;
-                let used = lists.iter().flatten().any(|id| id == zone.id());
-                if used == key.is_empty() {
-                    modules::flip(&mut lists, zone);
-                    modules::store(&mut c, &screen, lists)
-                }
-                c.second_zone = key;
-                self.save(c)
+            Command::Zone => {
+                self.action(Action::Pick(crate::Pick::Zone));
+                // La barra de otra pantalla puede tener sus propios módulos.
+                self.panel.zone_screen = crate::monitor_key(monitor)
             }
             Command::EditBar => self.edit_bar(monitor),
             Command::Move(id) => {
@@ -1269,6 +1265,10 @@ impl Ui {
         false
     }
     pub fn menu_input(&mut self, msg: &MSG) -> bool {
+        let press = matches!(msg.message, WM_LBUTTONDOWN | WM_RBUTTONDOWN);
+        if press {
+            self.menu.shut = ""
+        }
         if !self.menu.opened() {
             return false;
         }
@@ -1278,7 +1278,8 @@ impl Ui {
         let delay = self.c.menus.delay as u128;
         let m = &mut self.menu;
         if msg.hwnd != m.hwnd && msg.hwnd != m.sub {
-            if matches!(msg.message, WM_LBUTTONDOWN | WM_RBUTTONDOWN) {
+            if press {
+                m.shut = m.kind;
                 m.hide(false)
             }
             return false;

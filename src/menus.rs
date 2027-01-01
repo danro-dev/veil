@@ -245,7 +245,8 @@ pub enum Command {
     Ignore(String),
     Window(WindowId),
     Module(Module),
-    Zone(String),
+    /// Elegir la segunda zona horaria, en su página.
+    Zone,
     EditBar,
     Sub(Vec<Item>),
     Slide(Knob),
@@ -774,6 +775,10 @@ pub fn application(app: &Entry, recent: Option<&[String]>) -> Vec<Item> {
         ),
         ("app.carpeta", 10, tr!("Mostrar en carpeta"), "\u{e8b7}"),
     ] {
+        // VEIL se abre una sola vez.
+        if crate::shell::own(&app.path) && n != 10 {
+            continue;
+        }
         // Una aplicación de la Store no tiene carpeta ni se abre como administrador.
         if n == 1 || crate::apps::packaged(&app.path).is_none() {
             rows.push(Item::new(id, title, icon, Command::App(n)).at(1))
@@ -1005,16 +1010,7 @@ fn awake() -> Vec<Item> {
     .map(|(title, what)| Item::run("", title, "\u{ec32}", Action::Short(what)))
     .into()
 }
-pub fn clock(c: &Config, zones: &[(String, String)]) -> Vec<Item> {
-    let mut list = vec![Item::check(
-        "",
-        tr!("Ninguna"),
-        c.second_zone.is_empty(),
-        Command::Zone(String::new()),
-    )];
-    list.extend(zones.iter().map(|(key, name)| {
-        Item::check("", name, c.second_zone == *key, Command::Zone(key.clone()))
-    }));
+pub fn clock(c: &Config) -> Vec<Item> {
     vec![
         Item::run(
             "reloj.calendario",
@@ -1043,7 +1039,14 @@ pub fn clock(c: &Config, zones: &[(String, String)]) -> Vec<Item> {
         )
         .at(1),
         Item::toggle("reloj.fecha", tr!("Fecha"), Toggle::Date, c).at(1),
-        Item::sub("reloj.zona", tr!("Segunda zona horaria"), "\u{e774}", list).at(2),
+        // Son más de cien: se buscan escribiendo, en su página.
+        Item::new(
+            "reloj.zona",
+            tr!("Segunda zona horaria"),
+            "\u{e774}",
+            Command::Zone,
+        )
+        .at(2),
         Item::sub(
             "reloj.temporizador",
             tr!("Temporizador"),
@@ -1253,12 +1256,6 @@ pub fn net() -> Vec<Item> {
 pub fn battery() -> Vec<Item> {
     let windows = |to: &str| Action::Launch(format!("ms-settings:{to}"));
     vec![
-        Item::run(
-            "bateria.controles",
-            tr!("Centro de controles"),
-            "\u{e9e9}",
-            Action::Page(Page::Controls),
-        ),
         Item::sub(
             "bateria.despierto",
             tr!("Mantener despierto"),
@@ -1381,7 +1378,7 @@ pub fn sample(kind: &str, c: &Config) -> Vec<Item> {
         "net" => net(),
         "battery" => battery(),
         "load" => load(),
-        _ => clock(c, &[]),
+        _ => clock(c),
     }
 }
 /// Una fila por identificador, en el orden en que se ven, incluidas las ocultas.

@@ -9,7 +9,7 @@ A single 18 MB program that sits on top of Windows without replacing it.
 
 **English** · [Español](README.es.md)
 
-![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-7b5cf0?style=flat-square&labelColor=241a55)
+![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11, 64-bit](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Made with Rust](https://img.shields.io/badge/Rust-native_Win32-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-4b5bdc?style=flat-square&labelColor=241a55)
@@ -110,7 +110,7 @@ There are two ways to use it:
 
 | | Installed | Portable |
 |---|---|---|
-| File | `VEIL-1.3.0.exe` | `VEIL-1.3.0-portable.zip` |
+| File | `VEIL-1.3.1.exe` | `VEIL-1.3.1-portable.zip` |
 | How to use it | Open it and choose **Install** | Extract it and open `veil.exe` |
 | Your data | `%LOCALAPPDATA%\VEIL` | The program’s own folder |
 | Removing it | Settings → Apps | Quit VEIL and delete the folder |
@@ -147,7 +147,7 @@ The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in t
 
 ## Privacy
 
-**Nothing leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it never connects to the internet. Six things can, only if you turn them on or ask for them:
+**Nothing of yours leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it makes one connection: once a day it asks GitHub whether there’s a new version, and sends nothing about you. You can turn it off. Six more things can connect, only if you turn them on or ask for them:
 
 | If you turn on | What it sends | Where |
 |---|---|---|
@@ -157,6 +157,7 @@ The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in t
 | The assistant’s web search | What is being searched, without the conversation | The service you choose, or [Wikipedia](https://www.wikipedia.org) if it can’t search |
 | Talking to the assistant | Nothing; it downloads the speech recognizer once | [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR) |
 | Automations | What each one says | The address you set |
+| **On by default:** automatic updates | Nothing; it downloads the new version | This project’s [releases](https://github.com/danro-dev/veil/releases) on GitHub |
 
 Your keys are kept in Windows Credential Manager, never in a file.
 

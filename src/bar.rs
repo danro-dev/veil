@@ -554,7 +554,7 @@ fn module(
             x,
             w,
             t.fg,
-            Action::Eject,
+            Open(Page::Eject),
             Action::Launch("ms-settings:usb".into()),
         ),
         Module::Processes => p.button(
@@ -598,7 +598,7 @@ fn module(
             p.labelled(icon, tr!(s.status.net), x, w, slot, col)
         }
         Module::Sound => {
-            p.target(x, w, Action::Volume(0), Open(Page::Controls));
+            p.target(x, w, Open(Page::Controls), Open(Page::Mixer));
             p.labelled(sound(&s.status.sound), &f.sound, x, w, slot, t.fg)
         }
         Module::Battery => {
@@ -607,7 +607,7 @@ fn module(
             p.target(
                 x,
                 w,
-                Open(Page::Controls),
+                Action::Menu,
                 Action::Launch("ms-settings:powersleep".into()),
             );
             p.labelled(&power(&s.status.power), f.battery, x, w, slot, col)

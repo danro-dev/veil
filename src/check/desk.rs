@@ -114,7 +114,7 @@ impl Ui {
         self.menu.hide(false);
         self.press_tile("links", "Agregar accesos");
         assert!(self.opened() && self.panel.view == View::Widget);
-        self.dismiss(false)
+        self.shut()
     }
     fn check_desk_editor(&mut self) {
         self.put_desk(&["clock"]);
@@ -156,7 +156,7 @@ impl Ui {
         self.press_panel(&Action::Desk(Do::Set("design".into(), "hands".into())));
         assert_eq!(self.c.desk[0].options["design"], Value::from("hands"));
         self.undo_to(&own);
-        self.dismiss(false);
+        self.shut();
         self.action(Action::Desk(Do::Remove("clock".into())));
         assert!(self.c.desk.is_empty() && self.desk.tiles.is_empty());
         self.undo_to(&own)
@@ -195,7 +195,7 @@ impl Ui {
         self.until("Escenas", 10, |ui| ui.panel.back.scenes.len() >= 8);
         self.press_panel(&Action::Desk(Do::Pick("scene".into())));
         self.press_panel(&Action::Picked("aurora".into()));
-        self.dismiss(false);
+        self.shut();
         let live = |ui: &Self| ui.desk.stages.get("scene").is_some_and(|s| s.ready());
         self.until("Escena en un recuadro", 20, live);
         let own = self.desk.tiles[0].hwnd;

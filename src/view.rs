@@ -136,16 +136,24 @@ impl Ui {
         self.short(crate::short::Do::Commands);
         true
     }
+    /// Lo de ahora está a la vista: la ventana de Personalización o, si no es ella, un panel.
     pub fn opened(&self) -> bool {
-        self.in_view() || unsafe { IsWindowVisible(self.popup) != 0 }
+        if self.framed {
+            self.window_on()
+        } else {
+            self.floating()
+        }
     }
     pub fn in_view(&self) -> bool {
+        !self.framed && self.view_on()
+    }
+    pub fn view_on(&self) -> bool {
         unsafe { IsWindowVisible(self.view.hwnd) != 0 }
     }
     /// Una ventana de VEIL que puede tener el foco mientras hay algo abierto.
     pub fn own_window(&self, h: isize) -> bool {
         let desk = self.desk.edit.as_ref().map(|e| e.hwnd);
-        [self.popup, self.view.hwnd, self.menu.hwnd]
+        [self.float, self.view.hwnd, self.menu.hwnd]
             .iter()
             .chain(&desk)
             .any(|w| *w as isize == h)
@@ -297,7 +305,7 @@ impl Ui {
             }
         }
         self.focus_view();
-        visible(self.popup, false);
+        visible(self.float, false);
         if active() != self.view.hwnd as isize {
             self.view.pending_focus = Some(Instant::now());
             self.draw_view()
@@ -311,7 +319,7 @@ impl Ui {
     }
     /// Clic en el logo. Con la configuración rota lleva a donde se arregla.
     pub fn flower(&mut self) {
-        if !self.invalid && self.compat.marked() {
+        if !self.invalid && self.marked() {
             return self.action(Action::Settings(section::ADVANCED));
         }
         let page = match self.c.launcher.flower.as_str() {
@@ -324,8 +332,11 @@ impl Ui {
     }
     /// Abrir de nuevo lo que ya está a la vista lo cierra.
     pub fn toggle_view(&mut self, page: Page) {
+        if page.rows() {
+            return self.toggle_window(page);
+        }
         // Fijado y sin el teclado, el atajo lo trae adelante en vez de cerrarlo.
-        let mind = page == Page::Mind && self.on_page(page) && active() == self.popup as isize;
+        let mind = page == Page::Mind && self.on_page(page) && active() == self.float as isize;
         if self.showing(page) || mind {
             self.close()
         } else {

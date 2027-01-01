@@ -79,6 +79,7 @@ impl Panel {
             Page::Controls => Some(self.plan(c).tall),
             Page::Bluetooth => Some(self.bluetooth_height()),
             Page::Output => Some(self.outputs_height()),
+            Page::Eject => Some(self.drives_height()),
             Page::Mixer => Some(HEAD + self.mix.len().clamp(1, 7) as i32 * APP + 70),
             Page::Notices => Some(self.notices_height()),
             Page::Spaces => Some(self.spaces_height()),

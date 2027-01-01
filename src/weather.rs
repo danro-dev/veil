@@ -632,7 +632,7 @@ impl Glance {
 impl Ui {
     /// Algo a la vista usa el clima.
     fn weather_wanted(&self) -> bool {
-        let page = self.panel.page == Page::Weather && self.opened();
+        let page = self.on_page(Page::Weather);
         let island = &self.c.island;
         page || self.c.weather.rain
             || island.on && island.board.iter().any(|b| b == "weather")
@@ -809,7 +809,7 @@ impl Ui {
         sky.report.clone_from(&own.report);
         sky.error.clone_from(&own.error);
         (sky.read, sky.asking) = (own.read, own.wait.is_some());
-        if self.opened() && self.panel.page == Page::Weather && crate::motion::allowed(&self.c) {
+        if self.on_page(Page::Weather) && crate::motion::allowed(&self.c) {
             unsafe {
                 SetTimer(self.dock, TICK, 33, None);
             }
@@ -827,7 +827,7 @@ impl Ui {
     }
     /// Un cuadro del cielo de la página. Se detiene solo si no hay nada que mover.
     pub fn sky_tick(&mut self) {
-        let seen = self.opened() && self.panel.page == Page::Weather;
+        let seen = !self.framed && self.on_page(Page::Weather);
         let next = (seen && crate::motion::allowed(&self.c))
             .then(|| self.panel.sky.step(&self.card, &self.t))
             .flatten();

@@ -29,10 +29,10 @@ impl Painter<'_> {
         let (b, t) = (self.b, self.t);
         self.heading(tr!("Acerca de VEIL"));
         let y = TOP + 50;
-        brand::logo(b, [TEXT, y, 72], t);
-        let x = TEXT + 92;
+        brand::logo(b, [self.l.text, y, 72], t);
+        let x = self.l.text + 92;
         let line = |y, h, size, col, bold, text: &str| {
-            b.text(text, [x, y, EDGE - x, h], size, col, bold, false)
+            b.text(text, [x, y, self.l.edge - x, h], size, col, bold, false)
         };
         line(y, 30, 20, t.fg, true, "VEIL");
         let version = say!("Versión {}", "Version {}", env!("CARGO_PKG_VERSION"));
@@ -43,7 +43,8 @@ impl Painter<'_> {
             compat::build()
         );
         line(y + 48, 22, 13, t.muted, false, &windows);
-        let rows = vec![
+        let mut rows = self.p.update_rows();
+        rows.extend([
             Row::pair(
                 tr!("Hecho por Danro"),
                 (tr!("★  Dar una estrella"), Action::Launch(setup::PROJECT.into())),
@@ -64,7 +65,7 @@ impl Painter<'_> {
                 tr!("Inspirado en illogical-impulse, de end-4, en Hyprland y en el dock de macOS. VEIL es independiente de esos proyectos y de Microsoft."),
                 2,
             ),
-        ];
+        ]);
         self.rows_list(rows, y + 88, unit, c)
     }
 }

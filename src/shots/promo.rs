@@ -164,6 +164,7 @@ impl Ui {
         let screen = crate::Display {
             id: 0,
             work: all,
+            free: all,
             bounds: all,
             scale,
         };

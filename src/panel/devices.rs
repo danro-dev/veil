@@ -1,7 +1,8 @@
-//! Páginas de Bluetooth y de salida y micrófono.
+//! Páginas de Bluetooth, de salida y micrófono, y de lo que se puede expulsar.
 use super::*;
 use crate::{
     blue::{Kind, Thing, Work},
+    drives::{Drive, Out},
     output::End,
     quick::{Shown, Tile},
 };
@@ -99,6 +100,14 @@ impl Panel {
     }
     pub(super) fn outputs_height(&self) -> i32 {
         HEAD + self.ends_height().min(TALLEST) + FOOT
+    }
+    pub(super) fn drives_height(&self) -> i32 {
+        let n = self.drives.drives.len() + self.drives.out.len();
+        HEAD + n.clamp(1, SHOWN) as i32 * ROW + self.drives_foot()
+    }
+    /// La aclaración solo ocupa lugar cuando la hay.
+    fn drives_foot(&self) -> i32 {
+        FOOT - if self.drives.held.is_some() { 0 } else { 22 }
     }
 }
 impl Painter<'_> {
@@ -241,6 +250,95 @@ impl Painter<'_> {
             self.named([x - 100, y + 8, 100, 34], text, &name, ask, !one.connected)
         }
     }
+    pub(super) fn drives(&mut self) {
+        let (b, t) = (self.b, self.t);
+        let now = self.p.drives.clone();
+        let n = now.drives.len() + now.out.len();
+        if n == 0 {
+            let (text, more) = if now.known {
+                (
+                    tr!("No hay nada para expulsar"),
+                    tr!("Conectá un pendrive, un disco o una tarjeta y aparece acá"),
+                )
+            } else {
+                (tr!("Buscando tus dispositivos…"), "")
+            };
+            b.text(text, [LEFT, HEAD, WIDE, 26], 14, t.fg, false, true);
+            b.text(more, [LEFT, HEAD + 25, WIDE, 22], 12, t.muted, false, true)
+        }
+        let foot = self.p.size().1 - self.p.drives_foot();
+        self.begin_list(HEAD, foot - HEAD - 2, n as i32 * ROW);
+        let mut y = HEAD - self.p.scroll;
+        for o in &now.out {
+            self.taken(o, y);
+            y += ROW
+        }
+        for d in &now.drives {
+            self.drive(d, y);
+            y += ROW
+        }
+        self.end_list();
+        let said = match &now.held {
+            Some(h) if h.refused => tr!("Hace falta una cuenta de administrador"),
+            Some(_) => tr!("Guardá, cerrá lo que tengas abierto de ahí y probá de nuevo"),
+            None => "",
+        };
+        b.text(said, [LEFT, foot, WIDE, 24], 12, t.muted, false, true);
+        self.button(
+            [LEFT, self.p.size().1 - FOOT + 26, WIDE, 38],
+            tr!("Dispositivos en Windows  \u{2197}"),
+            settings("connecteddevices"),
+            false,
+        )
+    }
+    /// Uno que ya se puede sacar.
+    fn taken(&mut self, o: &Out, y: i32) {
+        let (b, t) = (self.b, self.t);
+        let h = ROW - 6;
+        b.rect(LEFT, y, WIDE, h, t.inner, t.tile);
+        b.glyph("\u{e73e}", [LEFT + 4, y, 38, h], 17, t.accent);
+        let room = WIDE - 54;
+        b.text(
+            &o.title,
+            [LEFT + 46, y + 5, room, 22],
+            13,
+            t.fg,
+            true,
+            false,
+        );
+        let area = [LEFT + 46, y + 25, room, 18];
+        b.text(tr!("Ya lo podés sacar"), area, 12, t.muted, false, false)
+    }
+    fn drive(&mut self, d: &Drive, y: i32) {
+        let (b, t) = (self.b, self.t);
+        let h = ROW - 6;
+        b.rect(LEFT, y, WIDE, h, t.inner, self.surface);
+        b.glyph(d.kind.icon(), [LEFT + 4, y, 38, h], 17, t.fg);
+        let busy = self.p.drives.busy.is_some();
+        let own = self.p.drives.busy.as_ref() == Some(&d.id);
+        let held = self.p.drives.held.clone().filter(|h| h.id == d.id);
+        let (state, col) = match &held {
+            _ if own => (tr!("Expulsando…").into(), t.muted),
+            Some(h) => (h.text(), t.alert),
+            None => (d.detail(), t.muted),
+        };
+        let taken = if busy { 0 } else { 108 };
+        let room = WIDE - 46 - taken - 8;
+        let title = d.title();
+        b.text(&title, [LEFT + 46, y + 5, room, 22], 13, t.fg, false, false);
+        b.text(&state, [LEFT + 46, y + 25, room, 18], 12, col, false, false);
+        if busy {
+            return;
+        }
+        let text = if held.is_some() {
+            tr!("Reintentar")
+        } else {
+            tr!("Expulsar")
+        };
+        let area = [LEFT + WIDE - 108, y + 8, 100, 34];
+        let name = say!("Expulsar {title}", "Eject {title}");
+        self.named(area, text, &name, Action::Eject(d.id.clone()), false)
+    }
     pub(super) fn outputs(&mut self) {
         let (b, t) = (self.b, self.t);
         let now = self.p.outputs.clone();
@@ -296,6 +394,29 @@ impl Painter<'_> {
             (tr!("Mezclador"), Action::Page(Page::Mixer), false),
             (tr!("Más en Windows  \u{2197}"), settings("sound")),
         )
+    }
+}
+impl Panel {
+    /// Con tres, sin ninguno, expulsando, y con uno afuera y otro en uso.
+    pub fn sample_drives(&mut self, case: usize) {
+        use crate::drives::{self, Held, State};
+        let mut s = drives::sample();
+        let id = |s: &State, i: usize| s.drives[i].id.clone();
+        match case {
+            1 => s.drives.clear(),
+            2 => s.busy = Some(id(&s, 0)),
+            3 => {
+                let gone = s.drives.remove(0);
+                s.out = vec![gone.taken(false)];
+                s.held = Some(Held {
+                    id: id(&s, 0),
+                    by: vec!["Word".into()],
+                    refused: false,
+                })
+            }
+            _ => {}
+        }
+        self.drives = s
     }
 }
 #[cfg(test)]

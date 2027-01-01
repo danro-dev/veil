@@ -477,6 +477,7 @@ impl Ui {
         }
         self.close_desk_edit(true);
         self.dismiss(false);
+        self.set_aside(true);
         self.menu.hide(false);
         self.hide_hint();
         self.peek.hide();
@@ -606,7 +607,8 @@ impl Ui {
             c.desk = list;
             self.save(c)
         }
-        self.desk_sync()
+        self.desk_sync();
+        self.set_aside(false)
     }
     fn hold_spot(&mut self, held: Held) {
         let Some(e) = &mut self.desk.edit else { return };

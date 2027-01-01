@@ -41,7 +41,7 @@ pub enum Wipe {
     Busy,
 }
 /// Cada fuente, cómo se llama en la página y dónde queda lo leído.
-pub const SOURCES: [(Toggle, &str, &str); 18] = [
+pub const SOURCES: [(Toggle, &str, &str); 19] = [
     (Toggle::Windows, "Ventanas abiertas", "Solo en memoria"),
     (Toggle::Music, "Música", "Solo en memoria"),
     (Toggle::Spectrum, "Ritmo de lo que suena", "Solo en memoria"),
@@ -92,15 +92,22 @@ pub const SOURCES: [(Toggle, &str, &str); 18] = [
     ),
     (Toggle::Flows, "Flujos de n8n", "Los pide a tu n8n"),
     (Toggle::Topics, "Tema de ntfy", "Lo pide a ese servidor"),
+    (
+        Toggle::Updates,
+        "Si salió otra versión de VEIL",
+        "Se lo pregunta a GitHub",
+    ),
 ];
 /// Lo que VEIL anotó. Es una lista cerrada: en modo portable la carpeta es también la del programa.
 /// El aspecto que armó la persona se queda: ajustes, temas, perfiles, iconos y escenas.
-const FILES: [&str; 6] = [
+const FILES: [&str; 8] = [
     "uso.toml",
     "medicion.toml",
     "arranques.toml",
     "compatibilidad.toml",
     "bienvenida.toml",
+    "ventana.toml",
+    "actualizacion.toml",
     "veil.log",
 ];
 const FOLDERS: [&str; 3] = ["cache", "copias", "notas"];
@@ -145,6 +152,7 @@ impl Config {
         };
         self.scenes.spectrum = false;
         self.recent_files = false;
+        self.updates = false;
         self.search.files = false;
         self.search.clipboard = false;
         self.search.history = false;
@@ -270,6 +278,7 @@ fn only_what_was_noted_goes() {
         "uso.toml",
         "veil.log",
         "bienvenida.toml",
+        "ventana.toml",
         "notas/tasks.txt",
         "cache/apps.toml",
         "cache/webview/a/b.bin",

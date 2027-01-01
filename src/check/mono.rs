@@ -100,7 +100,7 @@ const KEYS: [u16; 24] = [
     0x5a, 0x31,
 ];
 const LETTERS: &str = "aeozñÁ 1290=>@:/?.+-%(\u{1f525}\u{301}";
-const PAGES: [Page; 20] = [
+const PAGES: [Page; 21] = [
     Page::Settings,
     Page::Settings,
     Page::Settings,
@@ -119,6 +119,7 @@ const PAGES: [Page; 20] = [
     Page::Mixer,
     Page::Bluetooth,
     Page::Output,
+    Page::Eject,
     Page::Spaces,
     Page::Timer,
 ];
@@ -206,7 +207,7 @@ impl Ui {
             println!("  {ms} ms · {text}")
         }
         mark("cierre");
-        self.dismiss(false);
+        self.shut();
         self.stop_control();
         POINTER.set(None)
     }
@@ -224,6 +225,9 @@ impl Ui {
         } else {
             dice.pick(&all)
         };
+        if hwnd == self.window || hwnd == self.float {
+            self.swap_to(hwnd == self.window)
+        }
         let place = name(hwnd);
         let mut at = (
             r.left + dice.next((r.right - r.left) as usize) as i32,
@@ -284,6 +288,17 @@ impl Ui {
             98 => {
                 note("cambio de pantalla".into());
                 self.send(self.dock, WM_DISPLAYCHANGE, 0);
+            }
+            _ if self.window_up() && dice.next(2) == 0 => {
+                // También agarrada de un borde, hasta lo más chico que se deje.
+                let mut any = |most: i32| dice.next(most as usize) as i32;
+                let area = [any(900), any(500), any(1900), any(1000)];
+                note(format!("la ventana a {area:?}"));
+                let [x, y, w, h] = area;
+                unsafe {
+                    let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+                    SetWindowPos(self.window, std::ptr::null_mut(), x, y, w, h, flags);
+                }
             }
             _ => {
                 note("un rato quieto".into());

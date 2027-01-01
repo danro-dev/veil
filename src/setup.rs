@@ -36,7 +36,7 @@ pub const FILES: [&str; 6] = [
     "Ayuda.md",
 ];
 /// Lo que VEIL escribe en su carpeta de datos. Lo demás que haya ahí no es suyo.
-pub const DATA_FILES: [&str; 11] = [
+pub const DATA_FILES: [&str; 13] = [
     "config.toml",
     "config.nuevo.toml",
     "uso.toml",
@@ -44,6 +44,8 @@ pub const DATA_FILES: [&str; 11] = [
     "medicion.toml",
     "compatibilidad.toml",
     "bienvenida.toml",
+    "ventana.toml",
+    "actualizacion.toml",
     "veil.log",
     "veil.taskbar.auto",
     "veil.taskbar.state",
@@ -52,6 +54,13 @@ pub const DATA_FILES: [&str; 11] = [
 pub const DATA_FOLDERS: [&str; 9] = [
     "temas", "perfiles", "escenas", "iconos", "cache", "copias", "notas", "agenda", "voz",
 ];
+/// Con esto se abre una versión recién puesta: si se cae enseguida no se vuelve a abrir sola, porque
+/// el instalador la está mirando y pone la de antes.
+pub const FRESH: &str = "--recien-puesta";
+/// Con esto se abre la de antes: qué versión no anduvo y por qué.
+pub const BACK: &str = "--volvio";
+/// Cuánto se mira a la nueva.
+pub const TRIAL: Duration = Duration::from_secs(30);
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\VEIL";
 
 fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
@@ -99,11 +108,12 @@ impl Places {
     }
 }
 /// Crea o reescribe un acceso directo. COM tiene que estar iniciado en este hilo.
-pub fn shortcut(at: &Path, target: &Path) -> Result<(), String> {
+pub fn shortcut(at: &Path, target: &Path, args: &str) -> Result<(), String> {
     let make = || -> windows::core::Result<()> {
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.SetPath(&HSTRING::from(target))?;
+            link.SetArguments(&HSTRING::from(args))?;
             link.SetIconLocation(&HSTRING::from(target), 0)?;
             link.SetDescription(&HSTRING::from(env!("CARGO_PKG_DESCRIPTION")))?;
             if let Some(dir) = target.parent() {
@@ -149,10 +159,10 @@ fn open_dock() -> Option<(HWND, u32)> {
 }
 /// Le avisa a la copia abierta que la volvieron a abrir: muestra el dock.
 #[allow(dead_code)]
-pub fn call_open(message: u32) {
+pub fn call_open(message: u32, what: usize) {
     if let Some((dock, _)) = open_dock() {
         unsafe {
-            PostMessageW(dock, message, 0, 0);
+            PostMessageW(dock, message, what, 0);
         }
     }
 }
@@ -196,21 +206,15 @@ pub fn close_open(wait: Duration) -> Result<(), String> {
     }
     Err(tr!("VEIL está abierto y no contesta. No lo cierro a la fuerza para no dejarte sin la barra de Windows: salí desde su logo y volvé a intentar.").into())
 }
-pub fn starts_with_windows() -> bool {
-    Places::real().is_some_and(|p| p.startup.exists())
+fn numbers(v: &str) -> Vec<u32> {
+    let v = v.split(['-', '+']).next().unwrap_or(v);
+    v.split('.').map(|n| n.parse().unwrap_or(0)).collect()
 }
-/// Pone o saca el acceso de la carpeta de Inicio. Solo a pedido de la persona.
-pub fn start_with_windows(on: bool) -> Result<(), String> {
-    let p = Places::real().ok_or(tr!("No encontré la carpeta de Inicio"))?;
-    if on {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        shortcut(&p.startup, &exe)
-    } else {
-        gone(fs::remove_file(p.startup)).map_err(|e| e.to_string())
-    }
+pub fn compare(a: &str, b: &str) -> std::cmp::Ordering {
+    numbers(a).cmp(&numbers(b))
 }
 /// Borrar algo que no estaba también es haberlo borrado.
-fn gone(result: io::Result<()>) -> io::Result<()> {
+pub fn gone(result: io::Result<()>) -> io::Result<()> {
     match result {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         other => other,
@@ -242,7 +246,7 @@ pub fn clear(dir: &Path, spare: &[PathBuf]) -> Vec<String> {
     let _ = fs::remove_dir(dir);
     left
 }
-fn same(a: &Path, b: &Path) -> bool {
+pub fn same(a: &Path, b: &Path) -> bool {
     let text = |p: &Path| p.to_string_lossy().to_lowercase().replace('/', "\\");
     text(a) == text(b)
 }
@@ -278,6 +282,7 @@ pub fn remove(p: &Places, keep: bool, spare: &[PathBuf]) -> Vec<String> {
         let _ = fs::remove_dir(&p.data);
     }
     if p.real {
+        crate::logon::forget();
         unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(KEY).as_ptr()) };
     }
     left
@@ -373,15 +378,7 @@ pub fn ask(
 #[cfg_attr(not(test), allow(dead_code))]
 pub mod install {
     use super::*;
-    use std::cmp::Ordering;
 
-    fn numbers(v: &str) -> Vec<u32> {
-        let v = v.split(['-', '+']).next().unwrap_or(v);
-        v.split('.').map(|n| n.parse().unwrap_or(0)).collect()
-    }
-    pub fn compare(a: &str, b: &str) -> Ordering {
-        numbers(a).cmp(&numbers(b))
-    }
     /// Versión anotada en Aplicaciones instaladas.
     #[cfg_attr(test, allow(dead_code))]
     pub fn installed() -> Option<String> {
@@ -538,8 +535,8 @@ pub mod install {
             ("NoRepair", String::new(), Some(1)),
         ]
     }
-    fn register(p: &Places, kilobytes: u32) -> Result<(), String> {
-        for (name, text, number) in entry(p, kilobytes) {
+    fn register(entry: Vec<(&'static str, String, Option<u32>)>) -> Result<(), String> {
+        for (name, text, number) in entry {
             let (kind, data) = match number {
                 Some(n) => (REG_DWORD, n.to_le_bytes().to_vec()),
                 None => (
@@ -566,6 +563,52 @@ pub mod install {
         }
         Ok(())
     }
+    /// Actualiza sin preguntar. `close` cierra la versión abierta. `open` abre la que quedó con esos
+    /// argumentos y, si es la nueva, la mira un rato. Si no abre bien, vuelve la de antes entera y se
+    /// abre contándole por qué. Devuelve si quedó la nueva. Un error es que no quedó ninguna abierta,
+    /// o que la de antes no quiso cerrarse.
+    pub fn renew(
+        p: &Places,
+        files: &[(&str, &[u8])],
+        close: impl Fn() -> Result<(), String>,
+        open: impl Fn(&[&str]) -> Result<(), String>,
+    ) -> Result<bool, String> {
+        let version = installed().filter(|_| p.real);
+        let mut before = vec![];
+        for (name, _) in files {
+            match fs::read(p.app.join(name)) {
+                Ok(data) => before.push((*name, Some(data))),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => before.push((*name, None)),
+                Err(e) => return Err(format!("{name}: {e}")),
+            }
+        }
+        close()?;
+        if let Err(why) = swap(&p.app, files) {
+            // No cambió nada: sigue la que estaba.
+            return open(&[BACK, VERSION, &why]).map(|_| false);
+        }
+        if p.real {
+            let kilobytes = files.iter().map(|f| f.1.len() as u32).sum::<u32>() / 1024;
+            // Solo es lo que dice Aplicaciones instaladas: no vale deshacer todo por eso.
+            let _ = register(entry(p, kilobytes));
+        }
+        let Err(why) = open(&[FRESH]) else {
+            return Ok(true);
+        };
+        close()?;
+        let kept = before.iter();
+        let kept: Vec<_> = kept
+            .filter_map(|(name, data)| Some((*name, data.as_deref()?)))
+            .collect();
+        swap(&p.app, &kept)?;
+        for (name, _) in before.iter().filter(|f| f.1.is_none()) {
+            let _ = fs::remove_file(p.app.join(name));
+        }
+        if let Some(version) = version {
+            let _ = register(vec![("DisplayVersion", version, None)]);
+        }
+        open(&[BACK, VERSION, &why]).map(|_| false)
+    }
     /// Copia los archivos y crea los accesos. En una simulación solo cuenta lo que haría con lo
     /// que queda fuera de su carpeta.
     pub fn place(p: &Places, files: &[(&str, &[u8])]) -> Result<Vec<String>, String> {
@@ -585,8 +628,8 @@ pub mod install {
             told.push(format!(r"Registro  HKCU\{KEY} · {name} = {value}"))
         }
         if p.real {
-            shortcut(&p.menu, &p.exe())?;
-            register(p, kilobytes)?
+            shortcut(&p.menu, &p.exe(), "")?;
+            register(entry(p, kilobytes))?
         }
         Ok(told)
     }
@@ -654,6 +697,65 @@ mod tests {
             ("dos".into(), "dos".into())
         );
         assert_eq!(t.files(), ["veil-scene.exe", "veil.exe"]);
+    }
+    /// Lo que se abrió, y la versión que había en la carpeta en ese momento.
+    fn renewing(t: &Trial, fails: bool) -> (Result<bool, String>, Vec<String>) {
+        let log = std::cell::RefCell::new(vec![]);
+        let close = || {
+            log.borrow_mut().push("cerrar".to_owned());
+            Ok(())
+        };
+        let open = |args: &[&str]| {
+            let line = format!("{} {}", t.read("veil.exe"), args.join(" "));
+            log.borrow_mut().push(line);
+            (!fails || args[0] != FRESH)
+                .then_some(())
+                .ok_or_else(|| "se cayó".into())
+        };
+        let result = renew(&t.0, &TWO, close, open);
+        (result, log.into_inner())
+    }
+    #[test]
+    fn updating_by_itself() {
+        let t = Trial::new("sola");
+        swap(&t.0.app, &ONE).unwrap();
+        let (result, log) = renewing(&t, false);
+        assert_eq!(result, Ok(true));
+        assert_eq!(log, ["cerrar", "dos --recien-puesta"]);
+        assert_eq!(t.files(), ["veil-scene.exe", "veil.exe"]);
+    }
+    #[test]
+    fn a_version_that_falls_goes_back() {
+        let t = Trial::new("vuelve");
+        // La de antes no traía la otra parte: al volver, no queda.
+        swap(&t.0.app, &ONE[..1]).unwrap();
+        let (result, log) = renewing(&t, true);
+        assert_eq!(result, Ok(false));
+        let back = format!("uno --volvio {VERSION} se cayó");
+        assert_eq!(log, ["cerrar", "dos --recien-puesta", "cerrar", &back]);
+        assert_eq!(
+            (t.read("veil.exe"), t.files()),
+            ("uno".into(), vec!["veil.exe".into()])
+        );
+    }
+    #[test]
+    fn what_cannot_be_replaced_opens_again() {
+        let t = Trial::new("trabada");
+        swap(&t.0.app, &ONE).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(t.0.app.join("veil-scene.exe"))
+            .unwrap();
+        let (result, log) = renewing(&t, false);
+        assert_eq!((result, log.len()), (Ok(false), 2));
+        assert!(log[1].starts_with("uno --volvio "), "{log:?}");
+        drop(held);
+        assert_eq!(t.read("veil-scene.exe"), "uno");
+        // Si la abierta no quiso cerrarse, no se toca nada ni se abre otra.
+        let never = |_: &[&str]| -> Result<(), String> { panic!("se abrió") };
+        assert!(renew(&t.0, &TWO, || Err("sigue".into()), never).is_err());
+        assert_eq!(t.read("veil.exe"), "uno");
     }
     #[test]
     fn a_file_in_use_rolls_back() {
@@ -756,7 +858,7 @@ mod tests {
         }
         let t = Trial::new("acceso");
         place(&t.0, &ONE).unwrap();
-        shortcut(&t.0.menu, &t.0.exe()).unwrap();
+        shortcut(&t.0.menu, &t.0.exe(), "").unwrap();
         let target = crate::shell::target(&t.0.menu.display().to_string()).unwrap();
         assert!(target.ends_with(r"programa\veil.exe"), "{target}");
     }

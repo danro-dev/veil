@@ -143,6 +143,9 @@ pub struct Config {
     pub clock12: bool,
     #[serde(default = "yes")]
     pub recent_files: bool,
+    /// Buscar, bajar e instalar sola la versión nueva.
+    #[serde(default = "yes")]
+    pub updates: bool,
     #[serde(default = "yes")]
     pub show_date: bool,
     #[serde(default = "yes")]

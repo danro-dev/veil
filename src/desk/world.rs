@@ -4,7 +4,7 @@ use super::{
     kept::*,
     *,
 };
-use crate::{draw::Ink, system};
+use crate::{draw::Ink, system, zones};
 
 const SLOTS: [&str; 4] = ["zone", "zone2", "zone3", "zone4"];
 const USUAL: [&str; 4] = [
@@ -33,45 +33,6 @@ pub fn options() -> Vec<Opt> {
     out.extend((0..4).map(|i| option(SLOTS[i], names[i], "zone", USUAL[i].into())));
     out.push(stuff());
     out
-}
-/// Una ciudad por la que se conoce cada zona. Windows las llama «Hora estándar del este».
-fn city(key: &str) -> Option<String> {
-    Some(match key {
-        "Eastern Standard Time" => say!("Nueva York", "New York"),
-        "Central Standard Time" => "Chicago".into(),
-        "Mountain Standard Time" => "Denver".into(),
-        "Pacific Standard Time" => say!("Los Ángeles", "Los Angeles"),
-        "Hawaiian Standard Time" => "Honolulu".into(),
-        "Central Standard Time (Mexico)" => say!("Ciudad de México", "Mexico City"),
-        "SA Pacific Standard Time" => "Bogotá".into(),
-        "Venezuela Standard Time" => "Caracas".into(),
-        "SA Western Standard Time" => "La Paz".into(),
-        "Pacific SA Standard Time" => "Santiago".into(),
-        "Argentina Standard Time" => "Buenos Aires".into(),
-        "Montevideo Standard Time" => "Montevideo".into(),
-        "Paraguay Standard Time" => "Asunción".into(),
-        "E. South America Standard Time" => "São Paulo".into(),
-        "GMT Standard Time" => say!("Londres", "London"),
-        "Romance Standard Time" => say!("París", "Paris"),
-        "W. Europe Standard Time" => say!("Berlín", "Berlin"),
-        "Central Europe Standard Time" => say!("Praga", "Prague"),
-        "GTB Standard Time" => say!("Atenas", "Athens"),
-        "Turkey Standard Time" => say!("Estambul", "Istanbul"),
-        "Israel Standard Time" => say!("Jerusalén", "Jerusalem"),
-        "Egypt Standard Time" => say!("El Cairo", "Cairo"),
-        "South Africa Standard Time" => say!("Johannesburgo", "Johannesburg"),
-        "Russian Standard Time" => say!("Moscú", "Moscow"),
-        "Arabian Standard Time" => say!("Dubái", "Dubai"),
-        "India Standard Time" => say!("Nueva Delhi", "New Delhi"),
-        "SE Asia Standard Time" => "Bangkok".into(),
-        "China Standard Time" => say!("Pekín", "Beijing"),
-        "Singapore Standard Time" => say!("Singapur", "Singapore"),
-        "Tokyo Standard Time" => say!("Tokio", "Tokyo"),
-        "Korea Standard Time" => say!("Seúl", "Seoul"),
-        "AUS Eastern Standard Time" => say!("Sídney", "Sydney"),
-        "New Zealand Standard Time" => "Auckland".into(),
-        _ => return None,
-    })
 }
 /// Un lugar con su hora y cuánto se aparta de la de acá.
 #[derive(Clone, PartialEq, Hash)]
@@ -115,7 +76,6 @@ fn places(d: &Data) -> Vec<Spot> {
     let now = [d.now.wHour, d.now.wMinute];
     let real = system::now();
     let universal = (crate::ambient::unix().rem_euclid(86_400) / 60) as i32;
-    let mut all = None;
     SLOTS[..most]
         .iter()
         .map(|slot| {
@@ -128,11 +88,7 @@ fn places(d: &Data) -> Vec<Spot> {
                     gap: String::new(),
                 };
             };
-            let name = city(key).unwrap_or_else(|| {
-                let all = all.get_or_insert_with(system::zones);
-                let own = all.iter().find(|z| z.0 == key);
-                own.map_or_else(|| key.into(), |z| clock::short(&z.1))
-            });
+            let name = zones::known(key).unwrap_or_else(|| zones::label(key));
             Spot {
                 name,
                 h,
@@ -289,7 +245,7 @@ fn the_short_way_around() {
 fn usual_zones_exist() {
     for key in USUAL {
         assert!(
-            system::zone_time(key).is_some() && city(key).is_some(),
+            system::zone_time(key).is_some() && zones::known(key).is_some(),
             "{key}"
         )
     }

@@ -11,8 +11,9 @@ use crate::{
     glass, plates, themes, Entry,
 };
 
-const CARD: [i32; 2] = [200, 122];
-const STEP: [i32; 2] = [215, 158];
+/// Alto de una miniatura de 200 de ancho, y lo que lleva abajo.
+const CARD: i32 = 122;
+const UNDER: i32 = 36;
 /// Alto de los estantes, encima de las miniaturas.
 const SHELVES: i32 = 46;
 /// Un tema leído de un archivo que todavía no se aceptó.
@@ -153,7 +154,8 @@ impl Panel {
     /// Alto de la galería con el estante elegido.
     pub(super) fn gallery_height(&self) -> i32 {
         let cards = self.shelf_cards().len().max(1) as i32;
-        SHELVES + (cards + 2) / 3 * STEP[1] + 2
+        let l = self.lay();
+        SHELVES + l.rows(cards) * (l.card(CARD)[1] + UNDER) + 2
     }
     /// Todas las filas de Apariencia, cada una con su pestaña.
     pub(super) fn look_rows(&self, c: &Config, t: &Theme) -> Vec<Row> {
@@ -516,19 +518,15 @@ impl Painter<'_> {
         // Mientras se prueba un tema, las miniaturas siguen siendo las de lo guardado.
         let base = self.p.saved.clone().unwrap_or_else(|| c.clone());
         let wide = b.w;
-        if self
-            .p
-            .thumbs
-            .of
-            .as_ref()
-            .is_none_or(|(c, w, shelf)| *c != base || *w != wide || *shelf != self.p.shelf)
-        {
+        if self.p.thumbs.of.as_ref().is_none_or(|(c, w, shelf)| {
+            *c != base || *w != wide && !self.p.pulled || *shelf != self.p.shelf
+        }) {
             self.p.thumbs = Thumbs {
                 of: Some((base.clone(), wide, self.p.shelf)),
                 ..Default::default()
             }
         }
-        let mut flow = Flow::new(x, y + 4, EDGE - x, 6);
+        let mut flow = Flow::new(x, y + 4, self.l.edge - x, 6);
         let shelves = themes::Shelf::ALL;
         for (r, (shelf, name)) in flow
             .split(34, &[1.; themes::Shelf::ALL.len()])
@@ -543,7 +541,7 @@ impl Painter<'_> {
         let y = y + SHELVES;
         let cards = self.p.shelf_cards();
         if cards.is_empty() {
-            let area = [x, y + 40, EDGE - x, 60];
+            let area = [x, y + 40, self.l.edge - x, 60];
             let text = tr!("Todavía no tenés temas propios. «Duplicar y editar» hace el primero.");
             if self.shown(y, 140) {
                 b.paragraph(text, area, 2, 13, t.muted)
@@ -551,32 +549,34 @@ impl Painter<'_> {
         }
         self.p.thumbs.pending = false;
         let mut room = 2;
+        let card = self.l.card(CARD);
         for (i, (id, name)) in cards.into_iter().enumerate() {
             let i = i as i32;
-            let (x, y) = (x + i % 3 * STEP[0], y + 4 + i / 3 * STEP[1]);
-            let area = [x, y, CARD[0], CARD[1] + 26];
+            let [col, row] = self.l.spot(i);
+            let (x, y) = (x + col, y + 4 + row * (card[1] + UNDER));
+            let area = [x, y, card[0], card[1] + 26];
             if self.shown(y, area[3]) {
                 if !self.p.thumbs.done.contains_key(&id) {
                     if room > 0 {
                         room -= 1;
-                        self.thumb(&id, &base, CARD, base.theme_shape)
+                        self.thumb(&id, &base, card, base.theme_shape)
                     } else {
                         self.p.thumbs.pending = true
                     }
                 }
-                let whole = [x, y, CARD[0], CARD[1]];
+                let whole = [x, y, card[0], card[1]];
                 match self.p.thumbs.done.get(&id) {
                     Some(thumb) => b.place(thumb, whole),
-                    None => b.rect(x, y, CARD[0], CARD[1], 11, self.surface),
+                    None => b.rect(x, y, card[0], card[1], 11, self.surface),
                 }
                 let on = id == base.theme;
-                let around = [x - 3, y - 3, CARD[0] + 6, CARD[1] + 6];
+                let around = [x - 3, y - 3, card[0] + 6, card[1] + 6];
                 if on {
                     b.stroke(around, 15, 2., t.accent)
                 } else if self.p.over.is_some_and(|o| o.0 == area) {
                     b.stroke(around, 15, 1., t.soft(0.5))
                 }
-                b.text(&name, [x, y + CARD[1] + 3, CARD[0], 24], 13, t.fg, on, true);
+                b.text(&name, [x, y + card[1] + 3, card[0], 24], 13, t.fg, on, true);
             }
             let on = id == base.theme;
             self.push(
@@ -594,9 +594,10 @@ impl Painter<'_> {
         self.heading(&say!("Icono y nombre de {name}", "Icon and name of {name}"));
         let y = TOP + 58;
         let mut icons = std::mem::take(&mut self.p.icons);
-        self.b.icon(&mut icons, &path, &name, TEXT + 4, y, 72);
+        self.b
+            .icon(&mut icons, &path, &name, self.l.text + 4, y, 72);
         self.p.icons = icons;
-        let x = TEXT + 100;
+        let x = self.l.text + 100;
         self.button(
             [x, y, 180, 34],
             tr!("Elegir icono…"),
@@ -613,13 +614,13 @@ impl Painter<'_> {
                 false,
             )
         }
-        let area = [x, y + 40, EDGE - x, unit];
+        let area = [x, y + 40, self.l.edge - x, unit];
         self.input(area, tr!("Nombre"), Field::Name(key.clone()), c, true);
         let y = y + 40 + unit + 20;
         self.wishes(&key, y, c);
         self.b.paragraph(
             tr!("Sirven imágenes PNG, JPG, BMP e ICO. VEIL guarda una copia y no recuerda dónde estaba la original."),
-            [TEXT - 3, y + 222, EDGE - TEXT, 48],
+            [self.l.text - 3, y + 222, self.l.edge - self.l.text, 48],
             2,
             13,
             self.t.muted,
@@ -647,8 +648,8 @@ impl Painter<'_> {
         let next = look(&after, Some(&new.file), &self.p.wall);
         let px = [236, 148].map(|v| (v as f32 * k).round() as i32);
         for (x, label, c, t2) in [
-            (TEXT, tr!("Ahora"), c, &before),
-            (TEXT + 260, tr!("Después"), &after, &next),
+            (self.l.text, tr!("Ahora"), c, &before),
+            (self.l.text + 260, tr!("Después"), &after, &next),
         ] {
             let y = TOP + 46;
             let shot = miniature(c, t2, px, k * 236. / 500., None, &mut Cache::default());
@@ -685,7 +686,7 @@ impl Painter<'_> {
         for (i, line) in lines.iter().take(room.max(0) as usize * 2).enumerate() {
             let i = i as i32;
             let area = [
-                TEXT + i / room.max(1) * 260,
+                self.l.text + i / room.max(1) * 260,
                 top + i % room.max(1) * 24,
                 250,
                 24,
@@ -694,13 +695,13 @@ impl Painter<'_> {
         }
         let y = self.p.tall - 48;
         self.button(
-            [EDGE - 330, y, 160, 36],
+            [self.l.edge - 330, y, 160, 36],
             tr!("Guardar y usar"),
             Action::AcceptTheme,
             true,
         );
         self.button(
-            [EDGE - 160, y, 160, 36],
+            [self.l.edge - 160, y, 160, 36],
             tr!("Cancelar"),
             Action::Back,
             false,

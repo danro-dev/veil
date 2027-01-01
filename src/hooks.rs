@@ -850,8 +850,10 @@ impl Ui {
         self.island_changed();
         let page = self.on_page(crate::Page::Settings);
         if page && self.panel.section == section::LINKS {
-            self.fill_links();
-            self.panel()
+            self.on(true, |ui| {
+                ui.fill_links();
+                ui.panel()
+            })
         }
     }
     pub fn fill_links(&mut self) {

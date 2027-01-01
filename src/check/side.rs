@@ -111,7 +111,7 @@ impl Ui {
         // El derecho lleva a sus ajustes, sin abrir el micrófono.
         self.bar_press(Module::Mind, true);
         assert!(self.on_page(Page::Settings) && self.panel.section == section::LINKS);
-        self.dismiss(false);
+        self.shut();
         println!("El icono de la barra abre y cierra el asistente")
     }
     fn check_pinned(&mut self, far: isize) {

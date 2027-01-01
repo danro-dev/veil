@@ -31,9 +31,7 @@ impl Ui {
             }
             Do::Options(id) => {
                 self.panel.widget = id;
-                if !self.opened() || self.panel.page != Page::Settings {
-                    self.open(Page::Settings)
-                }
+                self.settle_on(Page::Settings);
                 self.panel.section = section::DESK;
                 self.need_scenes();
                 self.show(View::Widget)

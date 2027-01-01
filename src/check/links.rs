@@ -75,7 +75,7 @@ impl Ui {
         self.check_web();
         self.check_plan();
         self.check_flows();
-        self.dismiss(false);
+        self.shut();
         self.hooks_stop();
         self.hooks_forget();
         assert!(["buzon", "compatible", "n8n", "ntfy"].iter().all(|n| {

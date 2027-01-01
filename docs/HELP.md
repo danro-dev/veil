@@ -2,7 +2,17 @@
 
 ## I can’t find Safely eject USB or Processes
 
-Right-click an empty spot on the bar and choose **Edit bar**. Drag the available modules onto the bar and save. If space is limited, search for them by name. Wait for Windows to confirm before unplugging a device.
+Right-click an empty spot on the bar and choose **Edit bar**. Drag the available modules onto the bar and save. If space is limited, search for them by name.
+
+## A USB stick says it’s in use
+
+Some program has a file from it open, and pulling it out like that can damage it. VEIL shows which one when Windows tells. Save, close it and press **Retry**. If no name shows up, also close any Explorer windows that are on that device and wait a few seconds: sometimes it’s the antivirus checking it.
+
+If it isn’t in the list, Windows doesn’t treat it as a drive you can remove. Phones, keyboards and mice aren’t there: just unplug them.
+
+## How do I mute from the bar?
+
+Right-click the volume → **Mute**. If you’d rather have a click mute, as before, open **Personalization → Bar**, press the clicks button in the **Sound** row and choose **Mute or unmute sound** under **Left click**.
 
 ## How do I quit an app from Processes?
 
@@ -12,11 +22,25 @@ Open **Processes**, right-click the app icon and choose **Exit** if available. W
 
 Open **Wallpapers → Videos**. If it says it’s paused, the reason is right there: a window covering it, the battery, a remote session. If a file is listed as one that couldn’t be played, it also says why. When a codec is missing, install the one it names from the Microsoft Store (HEVC, AV1 or VP9) or convert the file to H.264. VEIL must stay open.
 
+## I still see the Windows taskbar
+
+Right-click the logo → **Bar → Hide the Windows taskbar**. VEIL doesn’t hide it until you ask.
+
+If you already did and it’s still there, open **Personalization → Advanced**: it tells you why it couldn’t, and **Try again** gives it another go. VEIL retries several times by itself, and your choice is never lost.
+
+## There’s a gap under the dock
+
+That’s the dock’s own distance. In **Personalization → Dock → Against the edge**, choose **Attached**. If the gap is as tall as the Windows taskbar, copy the diagnostics from **Advanced** and [open an issue](https://github.com/danro-dev/veil/issues).
+
+## VEIL doesn’t open when I turn on the computer
+
+Turn on **Personalization → Advanced → Open VEIL with Windows**. VEIL opens as soon as you sign in, with a Windows task that belongs to your user only. It isn’t listed in the Startup tab of Task Manager: the same switch turns it off.
+
 ## I want the Windows taskbar back
 
 VEIL doesn’t touch your Windows taskbar until you choose to hide it. Any of these brings it back:
 
-1. **Ctrl + Alt + Shift + T**. It works even if VEIL isn’t responding.
+1. **Ctrl + Alt + Shift + T**. It works even if VEIL isn’t responding. If another app already uses that shortcut, it’s **Ctrl + Alt + Shift + B**; Advanced tells you which one you got.
 2. Right-click the logo → **Bar → Show it again**.
 3. Double-click `Restore taskbar.cmd` in the program folder.
 4. Quit VEIL: the taskbar comes back on its own.
@@ -45,13 +69,14 @@ Paste that path into File Explorer to open it.
 | `cache` | Thumbnails and lists that can be made again |
 | `veil.log` | Errors, if there were any |
 
-VEIL has no account, sends no statistics and doesn’t connect to the internet out of the box. Weather, calendar subscriptions, the assistant and automations do, only if you turn them on. The speech recognizer is downloaded once, if you ask for it, and then works offline. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
+VEIL has no account and sends no statistics. Out of the box it connects for one thing only: asking GitHub, once a day, whether there’s a new version. It sends nothing of yours, and you can turn it off in **Personalization → Advanced**. Weather, calendar subscriptions, the assistant and automations connect only if you turn them on. The speech recognizer is downloaded once, if you ask for it, and then works offline. **Personalization → Privacy** lists each thing it reads, lets you turn it off, and deletes what was saved.
 
 ## Something is wrong
 
 - **I want another language.** **Personalization → Home → Language · Idioma**: English or Español. It changes right away.
 - **It won’t open.** Open it again from the Start menu. After a second failure within a minute it enters safe mode, with factory settings and without touching yours. After the third it stops trying.
 - **A change went wrong.** Press `Ctrl + Z` in Personalization. If the settings file was damaged, the logo shows **!**: click it to recover the last valid copy.
+- **I can’t find the Personalization window.** Click **VEIL** in the dock or the gear in the bar: it comes back even if it was minimized. If you left it on a display that’s no longer connected, it opens on another one.
 - **The logo shows ! after a Windows update.** A part of Windows changed and VEIL stopped using it. **Personalization → Advanced** says which one and what it uses instead.
 - **I can’t see the dock.** With **Hide when covered** it steps aside when a window takes its place: move the pointer to the bottom edge and leave it there for a moment. Opening VEIL again also shows it for a few seconds.
 - **I opened a new version.** It replaces the one that was open. **About VEIL** tells you which one you have.
@@ -72,7 +97,9 @@ VEIL has no account, sends no statistics and doesn’t connect to the internet o
 
 ## Update and uninstall
 
-- **Update:** run the new installer on top. Your settings are kept. For the portable copy, replace `veil.exe` and `veil-scene.exe` while VEIL is closed.
+- **Update:** VEIL does it by itself. Once a day it looks for a new version, downloads it and installs it while you’re not using the computer: it closes and comes back in a few seconds, with your settings. It waits if there’s a timer, a conversation with the assistant or something half edited. To do it right away, **Personalization → Advanced → New version**; the switch next to it turns it off. On a metered connection it downloads nothing unless you ask.
+- **If the new version doesn’t open,** VEIL goes back to the one you had, tells you why in **Advanced**, and doesn’t install it again on its own.
+- **Update by hand:** run the new installer on top. For the portable copy, replace `veil.exe` and `veil-scene.exe` while VEIL is closed. You need to do this once if you have 1.3.0 or earlier, which don’t update themselves.
 - **Uninstall:** Windows Settings → Apps → Installed apps → VEIL. The Windows taskbar comes back first. Your settings are kept unless you say otherwise. To remove the portable copy, exit VEIL and delete its folder.
 
 VEIL isn’t signed. If you downloaded it, Windows may say it doesn’t recognize the program: check that the file matches `SHA256.txt`.

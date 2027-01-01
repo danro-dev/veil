@@ -81,11 +81,11 @@ impl Ui {
     }
     /// Hay algo abierto que tapa o espera. El asistente fijado no cuenta.
     pub fn over(&self) -> bool {
-        self.opened() && !self.pinned()
+        self.floating() && !self.pinned()
     }
     /// Lo abierto tiene el teclado: la ventana de la persona sigue siendo la de antes.
     pub fn taken(&self) -> bool {
-        self.opened() && !(self.pinned() && active() != self.popup as isize)
+        self.floating() && !(self.pinned() && active() != self.float as isize)
     }
     /// Lo que se abre afuera cierra el panel, salvo que el asistente esté fijado.
     pub fn give_way(&mut self, restore: bool) {
@@ -97,7 +97,7 @@ impl Ui {
     }
     /// Devuelve el teclado a la ventana de antes sin cerrar nada.
     pub fn mind_unfocus(&self) {
-        if active() != self.popup as isize {
+        if active() != self.float as isize {
             return;
         }
         match self.origin.filter(|id| id.valid()) {
@@ -120,7 +120,7 @@ impl Ui {
     pub fn mind_hold(&mut self) {
         if self.pinned() {
             self.mind.side.away = true;
-            self.mind.side.screen = self.panel_screen
+            self.mind.side.screen = self.on(false, |ui| ui.panel_screen)
         }
     }
     /// Vuelve a mostrarlo cuando no queda nada abierto, sin llevarse el teclado.
@@ -133,7 +133,7 @@ impl Ui {
             side.away = false;
             return;
         }
-        let busy = self.opened()
+        let busy = self.floating()
             || self.menu.opened()
             || self.island.open
             || self.rest.open()
@@ -146,6 +146,7 @@ impl Ui {
         if busy || self.mind_covered() {
             return;
         }
+        self.swap_to(false);
         self.panel_screen = self.mind.side.screen;
         self.open_as(Page::Mind, false)
     }
@@ -165,18 +166,20 @@ impl Ui {
             }
         }
         if self.mind_docked() && self.sliding.is_none() {
-            let before = self.mind.side.area;
-            self.card_layout();
-            if before != self.mind.side.area {
-                self.panel()
-            }
+            self.on(false, |ui| {
+                let before = ui.mind.side.area;
+                ui.card_layout();
+                if before != ui.mind.side.area {
+                    ui.panel()
+                }
+            })
         }
         self.mind_return();
         self.mind_front()
     }
     /// El cursor del campo se ve solo con el teclado puesto ahí.
     pub fn mind_front(&mut self) {
-        let away = self.pinned() && active() != self.popup as isize;
+        let away = self.pinned() && active() != self.float as isize;
         if self.panel.talk.idle != away {
             self.panel.talk.idle = away;
             if self.on_page(Page::Mind) {

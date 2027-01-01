@@ -24,7 +24,7 @@ const REST: Duration = Duration::from_millis(120);
 pub const SLOW: Duration = Duration::from_millis(300);
 const SHOWN: usize = 20;
 
-fn call(o: &IDispatch, name: &str, kind: DISPATCH_FLAGS, args: &[VARIANT]) -> Result<VARIANT> {
+pub fn call(o: &IDispatch, name: &str, kind: DISPATCH_FLAGS, args: &[VARIANT]) -> Result<VARIANT> {
     unsafe {
         let name = HSTRING::from(name);
         let mut id = 0;
@@ -50,7 +50,7 @@ fn call(o: &IDispatch, name: &str, kind: DISPATCH_FLAGS, args: &[VARIANT]) -> Re
         Ok(out)
     }
 }
-fn object(v: &VARIANT) -> Result<IDispatch> {
+pub fn object(v: &VARIANT) -> Result<IDispatch> {
     IDispatch::try_from(v)
 }
 /// Letras, números, espacio, punto y guion. Es una lista de lo permitido: nada que cierre la
