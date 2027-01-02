@@ -28,7 +28,8 @@ pub enum Purpose {
     Videos(bool),
     /// Imagen de un momento del día, o de uno nuevo.
     Moment(Option<usize>),
-    SceneFolder,
+    /// Una página para agregar como escena: una carpeta o un archivo suelto.
+    SceneHtml(bool),
     /// Archivo para una opción de una escena: escena, opción y si es un video.
     SceneFile(String, String, bool),
     /// Carpeta de fotos de un widget: cuál y qué opción.
@@ -80,7 +81,12 @@ impl Purpose {
             Self::WallFolder => folder(tr!("Agregar una carpeta de imágenes")),
             Self::Videos(true) => folder(tr!("Agregar una carpeta de videos")),
             Self::SlidesFolder => folder(tr!("Carpeta de la presentación")),
-            Self::SceneFolder => folder(tr!("Traer una escena")),
+            Self::SceneHtml(true) => folder(tr!("Agregar un HTML: su carpeta")),
+            Self::SceneHtml(false) => Ask {
+                title: tr!("Agregar un HTML"),
+                kinds: (tr!("Páginas HTML"), "*.html;*.htm"),
+                name: None,
+            },
             Self::WidgetFolder(..) => folder(tr!("Carpeta de fotos")),
             Self::WidgetLink(_, true) => folder(tr!("Agregar una carpeta")),
             Self::DockFolder => folder(tr!("Agregar una carpeta al dock")),
@@ -91,10 +97,10 @@ impl Purpose {
                 name: None,
             },
             Self::MindFile => Ask {
-                title: tr!("Elegir un texto"),
+                title: tr!("Elegir una imagen o un texto"),
                 kinds: (
-                    tr!("Archivos de texto"),
-                    "*.txt;*.md;*.csv;*.json;*.log;*.xml;*.html;*.css;*.js;*.ts;*.py;*.rs;*.toml;*.yaml;*.yml;*.ini;*.srt",
+                    tr!("Imágenes y archivos de texto"),
+                    "*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.heic;*.avif;*.gif;*.txt;*.md;*.csv;*.json;*.log;*.xml;*.html;*.css;*.js;*.ts;*.py;*.rs;*.toml;*.yaml;*.yml;*.ini;*.srt",
                 ),
                 name: None,
             },

@@ -61,8 +61,10 @@ pub struct State {
     pub chosen: Option<String>,
 }
 enum Wake {
-    /// Cambió lo que suena o por dónde va.
+    /// Cambió lo que suena.
     Changed,
+    /// Solo cambió por dónde va. Hay reproductores que lo avisan varias veces por segundo.
+    Moved,
     /// Windows pasó a otra sesión.
     Current,
     /// Se abrió o se cerró una sesión.
@@ -115,6 +117,19 @@ impl Player {
         self.state.lock().unwrap().clone()
     }
 }
+/// Por dónde va y cuánto dura, según el reproductor.
+fn timeline(s: &Source, rate: f64) -> Result<(f64, f64)> {
+    let l = s.GetTimelineProperties()?;
+    let len = (l.EndTime()?.Duration as f64 / 1e7).max(0.);
+    let pos = l.Position()?.Duration as f64 / 1e7;
+    let wall = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
+        + 11644473600.;
+    let dt = wall - l.LastUpdatedTime()?.UniversalTime as f64 / 1e7;
+    Ok((advance(pos, len, rate, dt), len))
+}
 fn advance(pos: f64, len: f64, rate: f64, elapsed: f64) -> f64 {
     let dt = if (0.0..=len).contains(&elapsed) {
         elapsed
@@ -122,6 +137,18 @@ fn advance(pos: f64, len: f64, rate: f64, elapsed: f64) -> f64 {
         0.
     };
     (pos + rate * dt).max(0.).min(len.max(0.))
+}
+impl State {
+    fn same(&self, other: &Self) -> bool {
+        self.sessions.len() == other.sessions.len()
+            && self
+                .sessions
+                .iter()
+                .zip(&other.sessions)
+                .all(|(a, b)| a.same(b))
+            && (&self.volume, &self.current, &self.chosen)
+                == (&other.volume, &other.current, &other.chosen)
+    }
 }
 impl Session {
     pub fn at(&self, now: Instant) -> f64 {
@@ -133,6 +160,22 @@ impl Session {
                 .as_secs_f64()
                 .min(self.length),
         )
+    }
+    /// Lo que se ve de las dos es lo mismo: la canción sigue por donde se la esperaba.
+    fn same(&self, other: &Self) -> bool {
+        let on = other.stamp.max(self.stamp);
+        (&self.id, &self.title, &self.artist, self.playing, self.can)
+            == (
+                &other.id,
+                &other.title,
+                &other.artist,
+                other.playing,
+                other.can,
+            )
+            && (self.rate, self.heard, self.since) == (other.rate, other.heard, other.since)
+            && self.cover.as_ref().map(|c| c.key) == other.cover.as_ref().map(|c| c.key)
+            && (self.length - other.length).abs() < 0.5
+            && (self.at(on) - other.at(on)).abs() < 1.
     }
     fn read(s: &Source, id: String, app: String, old: Option<&Session>) -> Result<Self> {
         let info = s.GetPlaybackInfo()?;
@@ -169,20 +212,7 @@ impl Session {
             0.
         };
         let stamp = Instant::now();
-        let (position, length) = s
-            .GetTimelineProperties()
-            .and_then(|l| {
-                let len = (l.EndTime()?.Duration as f64 / 1e7).max(0.);
-                let pos = l.Position()?.Duration as f64 / 1e7;
-                let wall = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs_f64()
-                    + 11644473600.;
-                let dt = wall - l.LastUpdatedTime()?.UniversalTime as f64 / 1e7;
-                Ok((advance(pos, len, rate, dt), len))
-            })
-            .unwrap_or_default();
+        let (position, length) = timeline(s, rate).unwrap_or_default();
         Ok(Self {
             id,
             app,
@@ -237,7 +267,7 @@ impl Watch {
         let tokens = [
             source.PlaybackInfoChanged(&notify!(tx, Changed)).ok(),
             source.MediaPropertiesChanged(&notify!(tx, Changed)).ok(),
-            source.TimelinePropertiesChanged(&notify!(tx, Changed)).ok(),
+            source.TimelinePropertiesChanged(&notify!(tx, Moved)).ok(),
         ];
         Self {
             id: String::new(),
@@ -308,6 +338,8 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
     let (mut listed, mut turned) = (true, true);
     let mut seen = Instant::now();
     let mut current = None;
+    // Un aviso de por dónde va no vuelve a pedir el título ni la tapa.
+    let mut only_moved = false;
     loop {
         // Si Windows no contesta quedan las que había, y se vuelve a pedir en la próxima vuelta.
         if let Some(Ok(all)) = listed.then(|| manager.GetSessions()) {
@@ -324,6 +356,16 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
         let mut sessions = vec![];
         for w in &watches {
             let old = state.sessions.iter().find(|o| o.id == w.id);
+            if let Some(old) = old.filter(|_| only_moved) {
+                let (position, length) = timeline(&w.source, old.rate).unwrap_or_default();
+                sessions.push(Session {
+                    position,
+                    length,
+                    stamp: Instant::now(),
+                    ..old.clone()
+                });
+                continue;
+            }
             if let Ok(s) = Session::read(&w.source, w.id.clone(), w.app.clone(), old) {
                 sessions.push(s)
             }
@@ -338,12 +380,17 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
         }
         let update = !sessions.is_empty() || !state.sessions.is_empty();
         state.sessions = sessions;
-        if update {
-            *shared.lock().unwrap() = state.clone();
-            if hwnd != 0 {
-                unsafe {
-                    PostMessageW(hwnd as _, UPDATE, 0, 0);
-                }
+        let news = {
+            let mut known = shared.lock().unwrap();
+            let news = update && !known.same(&state);
+            if news {
+                *known = state.clone()
+            }
+            news
+        };
+        if news && hwnd != 0 {
+            unsafe {
+                PostMessageW(hwnd as _, UPDATE, 0, 0);
             }
         }
         let wait = if watches.is_empty() { 60 } else { 5 };
@@ -363,7 +410,9 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
             // Por si algún aviso no llegó.
             (listed, turned) = (true, true)
         }
+        only_moved = matches!(first, Some(Wake::Moved)) && !listed;
         for event in first.into_iter().chain(rx.try_iter()) {
+            only_moved &= matches!(event, Wake::Moved);
             match event {
                 Wake::Stop => {
                     if let Some(t) = list {
@@ -374,7 +423,7 @@ fn run(hwnd: isize, tx: &Sender<Wake>, rx: &Receiver<Wake>, shared: &Mutex<State
                     }
                     return Ok(());
                 }
-                Wake::Changed => {}
+                Wake::Changed | Wake::Moved => {}
                 Wake::Current => turned = true,
                 Wake::Listed => (listed, turned) = (true, true),
                 Wake::Order(Order::Mix(app, change)) => {
@@ -555,6 +604,38 @@ pub fn sample() -> Session {
             repeat: true,
         },
     }
+}
+/// Un reproductor que avisa a cada rato por dónde va no hace redibujar nada; un salto, sí.
+#[test]
+fn only_real_changes_count() {
+    let a = sample();
+    let on = |position: f64, later: u64| Session {
+        position,
+        stamp: a.stamp + Duration::from_secs(later),
+        ..a.clone()
+    };
+    assert!(a.same(&on(a.position + 5., 5)));
+    assert!(a.same(&on(a.position + 5.6, 5)));
+    assert!(!a.same(&on(a.position + 20., 5)));
+    assert!(!a.same(&on(a.position, 5)));
+    let other = |change: fn(&mut Session)| {
+        let mut b = a.clone();
+        change(&mut b);
+        b
+    };
+    for b in [
+        other(|s| s.title = "Otra".into()),
+        other(|s| s.playing = false),
+        other(|s| s.length += 30.),
+        other(|s| s.can.next = false),
+    ] {
+        assert!(!a.same(&b))
+    }
+    let state = |s: &Session| State {
+        sessions: vec![s.clone()],
+        ..Default::default()
+    };
+    assert!(state(&a).same(&state(&a)) && !state(&a).same(&State::default()));
 }
 #[test]
 fn visibility() {

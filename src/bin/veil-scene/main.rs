@@ -1,4 +1,5 @@
-//! Muestra una escena HTML encerrada: sin red, sin ventanas, sin archivos ajenos y sin teclado.
+//! Muestra una escena HTML encerrada: sin red, sin ventanas, sin archivos ajenos y sin teclado. Solo la
+//! página que la persona abre en su propia ventana recibe el teclado.
 //! Lo abre `veil.exe`, que le habla por la entrada con un mensaje JSON por línea.
 //! Al cortarse la entrada, termina.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -15,6 +16,8 @@ mod films;
 #[allow(dead_code)]
 #[path = "../../job.rs"]
 mod job;
+mod lost;
+mod mouse;
 mod playlist;
 #[allow(dead_code)]
 #[path = "../../scene.rs"]
@@ -24,7 +27,9 @@ mod still;
 mod video;
 
 use desk::Place;
-use scene::{Grant, Scene};
+use lost::Lost;
+use mouse::{Act, Button, Rules};
+use scene::{Grant, Reach, Scene};
 use serde_json::{json, Value};
 use std::{
     cell::RefCell,
@@ -57,8 +62,10 @@ use windows_numerics::Vector2;
 const LINE: u32 = WM_APP + 1;
 const END: u32 = WM_APP + 2;
 const SOUND: u32 = WM_APP + 3;
-/// Temporizador de la despedida.
+const FRONT: u32 = WM_APP + 4;
+/// Temporizadores de la despedida y del último movimiento del puntero.
 const FAREWELL: usize = 2;
+const LATE: usize = 4;
 /// Cada cuánto se comprueba que la página responde y cuánto se le tolera.
 const PULSE: Duration = Duration::from_secs(4);
 const HUNG: Duration = Duration::from_secs(8);
@@ -83,11 +90,12 @@ struct Args {
     scene: PathBuf,
     place: Place,
     zones: Vec<([i32; 4], f64)>,
-    clicks: bool,
     rhythm: bool,
     quiet: bool,
     english: bool,
     develop: bool,
+    /// Una página que la persona abrió en su propia ventana: se le puede escribir.
+    keys: bool,
     fps: Option<u32>,
     picture: Option<PathBuf>,
     wait: u64,
@@ -99,11 +107,11 @@ impl Args {
             scene: PathBuf::new(),
             place: Place::Window,
             zones: vec![],
-            clicks: false,
             rhythm: false,
             quiet: false,
             english: false,
             develop: false,
+            keys: false,
             fps: None,
             picture: None,
             wait: 2500,
@@ -111,11 +119,11 @@ impl Args {
         let mut args = std::env::args().skip(1);
         while let Some(a) = args.next() {
             match a.as_str() {
-                "--clics" => out.clicks = true,
                 "--ritmo" => out.rhythm = true,
                 "--quieta" => out.quiet = true,
                 "--ingles" => out.english = true,
                 "--desarrollo" => out.develop = true,
+                "--teclado" => out.keys = true,
                 "--datos" => out.data = args.next()?.into(),
                 "--escena" => out.scene = args.next()?.into(),
                 "--lugar" => out.place = Place::parse(&args.next()?)?,
@@ -167,7 +175,10 @@ struct Zone {
     paused: bool,
     /// Pregunta sin contestar, desde cuándo.
     asked: Option<Instant>,
+    /// El puntero está en la página, y qué botones se apretaron en ella.
     inside: bool,
+    held: i32,
+    at: (i32, i32),
 }
 struct Stage {
     args: Args,
@@ -180,7 +191,16 @@ struct Stage {
     lines: Receiver<String>,
     sound: Receiver<[f32; ears::BANDS]>,
     files: Files,
+    lost: Rc<Lost>,
+    /// Lo que eligió la persona para el ratón. Llega en un mensaje, también con la escena abierta.
+    rules: Rules,
+    /// Cuándo y dónde se contó el puntero por última vez.
     moved: Instant,
+    spot: POINT,
+    /// Queda por contar dónde se detuvo.
+    late: bool,
+    /// Windows avisa de cada movimiento.
+    listening: bool,
     /// Marca de los archivos de la escena, mientras se la escribe.
     stamp: u128,
 }
@@ -196,6 +216,9 @@ impl Zone {
     fn pause(&mut self, on: bool) {
         if self.paused == on {
             return;
+        }
+        if on {
+            self.release()
         }
         self.paused = on;
         self.asked = None;
@@ -217,11 +240,36 @@ impl Zone {
             self.send(r#"{"kind":"pausa","si":false}"#)
         }
     }
-    fn mouse(&self, kind: COREWEBVIEW2_MOUSE_EVENT_KIND, x: i32, y: i32) {
-        unsafe {
-            let keys = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE;
-            let _ = self.input.SendMouseInput(kind, keys, 0, POINT { x, y });
+    fn mouse(&mut self, act: Act, x: i32, y: i32) {
+        match act {
+            Act::Down(b) => self.held |= b.key(),
+            Act::Up(b) => self.held &= !b.key(),
+            _ => {}
         }
+        (self.inside, self.at) = (true, (x, y));
+        let (kind, data) = act.event();
+        let keys = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS(self.held);
+        unsafe {
+            let _ = self.input.SendMouseInput(kind, keys, data, POINT { x, y });
+        }
+    }
+    fn leave(&mut self) {
+        if std::mem::take(&mut self.inside) {
+            let (kind, none) = (COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE, Default::default());
+            unsafe {
+                let _ = self.input.SendMouseInput(kind, none, 0, POINT::default());
+            }
+        }
+    }
+    /// Suelta lo que haya quedado apretado y saca el puntero.
+    fn release(&mut self) {
+        let (x, y) = self.at;
+        for b in [Button::Left, Button::Right] {
+            if self.held & b.key() != 0 {
+                self.mouse(Act::Up(b), x, y)
+            }
+        }
+        self.leave()
     }
     fn resize(&mut self, w: i32, h: i32) {
         unsafe {
@@ -251,7 +299,10 @@ impl Stage {
         let kind = v["kind"].as_str().unwrap_or("");
         let known = |id: &str| self.scene.options.iter().find(|o| o.id == id);
         match kind {
-            "cerrar" => leave(0),
+            // Cerrar usa la escena, y acá está ocupada: va por el mismo camino que una despedida.
+            "cerrar" => unsafe {
+                let _ = PostMessageW(Some(self.zones[0].hwnd), END, WPARAM(0), LPARAM(0));
+            },
             "pausa" => {
                 let on = v["si"].as_bool().unwrap_or(false);
                 let n = v["zona"].as_u64().map(|n| n as usize);
@@ -260,6 +311,23 @@ impl Stage {
                         z.pause(on)
                     }
                 }
+                self.attend()
+            }
+            "interactivo" => {
+                self.rules = Rules {
+                    reach: v["hasta"]
+                        .as_str()
+                        .and_then(Reach::parse)
+                        .unwrap_or_default(),
+                    beyond: v["lejos"].as_bool().unwrap_or(false),
+                };
+                for z in &mut self.zones {
+                    z.release();
+                    if !self.args.keys {
+                        desk::mute(z.hwnd)
+                    }
+                }
+                self.attend()
             }
             "cuadros" => {
                 let n = v["n"].as_u64().unwrap_or(30).clamp(1, 60) as u32;
@@ -287,7 +355,21 @@ impl Stage {
             // Puntero y ritmo de ejemplo, solo para sacar la vista.
             "raton" if self.args.picture.is_some() => {
                 let at = |k: &str| v[k].as_i64().unwrap_or(0) as i32;
-                self.zones[0].mouse(COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE, at("x"), at("y"))
+                self.zones[0].mouse(Act::Move, at("x"), at("y"))
+            }
+            // Y uno inventado para las pruebas: pasa por lo mismo que el de verdad.
+            "raton" if self.args.develop => {
+                let at = |k: &str| v[k].as_i64().unwrap_or(0) as i32;
+                let [x, y, ..] = self.zones[0].area;
+                let p = POINT {
+                    x: x + at("x"),
+                    y: y + at("y"),
+                };
+                match Act::parse(v["gesto"].as_str().unwrap_or("mueve"), at("n") as i16) {
+                    Some(Act::Move) => self.hover(p),
+                    Some(act) => self.act(p, act),
+                    None => {}
+                }
             }
             "ritmo" if self.args.picture.is_some() => self.share(kind, &v),
             _ if self.scene.permissions.iter().any(|g| g.covers(kind)) => {
@@ -338,6 +420,7 @@ impl Stage {
             let now = stamp(&self.args.scene);
             if self.stamp != now {
                 self.stamp = now;
+                self.lost.clear();
                 for z in &self.zones {
                     unsafe {
                         let _ = z.page.Reload();
@@ -347,7 +430,28 @@ impl Stage {
         }
         None
     }
-    /// El ratón de todo el sistema, solo cuando está sobre el escritorio y con tope de 60 por segundo.
+    /// Pide los avisos del ratón de todo el sistema, o deja de recibirlos: tapada o quieta, no cuestan.
+    fn attend(&mut self) {
+        let loose = matches!(self.args.place, Place::Icons | Place::Bottom);
+        let seen = self.zones.iter().any(|z| !z.paused);
+        let want = loose && seen && self.rules.reach > Reach::Still;
+        if want == self.listening {
+            return;
+        }
+        let mouse = RAWINPUTDEVICE {
+            usUsagePage: 1,
+            usUsage: 2,
+            dwFlags: if want { RIDEV_INPUTSINK } else { RIDEV_REMOVE },
+            hwndTarget: if want {
+                self.zones[0].hwnd
+            } else {
+                HWND::default()
+            },
+        };
+        let size = size_of::<RAWINPUTDEVICE>() as u32;
+        let done = unsafe { RegisterRawInputDevices(&[mouse], size) };
+        self.listening = want && done.is_ok()
+    }
     fn raw(&mut self, l: LPARAM) {
         let (mut data, mut size) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
         let header = size_of::<RAWINPUTHEADER>() as u32;
@@ -362,42 +466,125 @@ impl Stage {
             if read == u32::MAX {
                 return;
             }
-            u32::from(data.data.mouse.Anonymous.Anonymous.usButtonFlags)
+            data.data.mouse.Anonymous.Anonymous
         };
-        let click = match button {
-            _ if !self.args.clicks || !self.scene.may(Grant::Clicks) => None,
-            b if b & RI_MOUSE_LEFT_BUTTON_DOWN != 0 => {
-                Some(COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN)
-            }
-            b if b & RI_MOUSE_LEFT_BUTTON_UP != 0 => {
-                Some(COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP)
-            }
-            _ => None,
-        };
-        if click.is_none() && self.moved.elapsed() < Duration::from_millis(16) {
-            return;
+        let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+        let acts = Act::raw(button.usButtonFlags, button.usButtonData, swapped);
+        if acts.is_empty() {
+            self.hover(pointer())
         }
-        self.moved = Instant::now();
-        let mut p = POINT::default();
-        unsafe {
-            let _ = GetCursorPos(&mut p);
-        }
-        let bare = desk::bare(p);
-        for z in &mut self.zones {
-            let [x, y, w, h] = z.area;
-            let on = bare && !z.paused && (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y);
-            if on {
-                z.mouse(
-                    click.unwrap_or(COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE),
-                    p.x - x,
-                    p.y - y,
-                )
-            } else if z.inside {
-                z.mouse(COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE, 0, 0)
-            }
-            z.inside = on
+        for act in acts {
+            self.act(pointer(), act)
         }
     }
+    fn bare(&self, p: POINT) -> bool {
+        desk::bare(p, |h| self.zones.iter().any(|z| z.hwnd == h))
+    }
+    /// El puntero se movió. Se cuenta hasta 60 veces por segundo sobre el escritorio y 30 sobre una
+    /// ventana, y siempre dónde se detuvo.
+    fn hover(&mut self, p: POINT) {
+        let since = self.moved.elapsed();
+        if since < mouse::NEAR {
+            return self.later(mouse::NEAR - since);
+        }
+        if p == self.spot {
+            return;
+        }
+        let bare = self.bare(p);
+        if !bare && since < mouse::AWAY {
+            return self.later(mouse::AWAY - since);
+        }
+        (self.moved, self.spot) = (Instant::now(), p);
+        self.pass(p, Act::Move, bare)
+    }
+    fn later(&mut self, wait: Duration) {
+        if !std::mem::replace(&mut self.late, true) {
+            let ms = wait.as_millis() as u32 + 1;
+            unsafe {
+                SetTimer(Some(self.zones[0].hwnd), LATE, ms, None);
+            }
+        }
+    }
+    /// Un botón o la rueda: no esperan. Un clic en un icono es del icono.
+    fn act(&mut self, p: POINT, act: Act) {
+        let mut bare = self.bare(p);
+        if self.rules.reach == Reach::Clicks {
+            match act {
+                Act::Down(_) => bare = bare && !desk::icon(p),
+                // Con Ctrl, la rueda cambia el tamaño de los iconos.
+                Act::Wheel(_) | Act::Tilt(_) => bare = bare && !desk::control(),
+                _ => {}
+            }
+        }
+        // La página tiene que saber dónde está el puntero antes que lo que hizo.
+        if p != self.spot {
+            (self.moved, self.spot) = (Instant::now(), p);
+            self.pass(p, Act::Move, bare)
+        }
+        self.pass(p, act, bare);
+        // Un arrastre que terminó sobre otra cosa deja la página.
+        if matches!(act, Act::Up(_)) {
+            self.pass(p, Act::Move, bare)
+        }
+    }
+    fn pass(&mut self, p: POINT, act: Act, bare: bool) {
+        for z in self.zones.iter_mut().filter(|z| !z.paused) {
+            let [x, y, w, h] = z.area;
+            let on = (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y);
+            let held = match act {
+                Act::Up(b) => z.held & b.key() != 0,
+                _ => z.held != 0,
+            };
+            if (on || held) && self.rules.lets(act, bare, held) {
+                z.mouse(act, p.x - x, p.y - y)
+            } else if act == Act::Move {
+                z.leave()
+            }
+        }
+    }
+    /// En una ventana común el ratón llega como a cualquiera.
+    fn own_mouse(&mut self, h: HWND, m: u32, wp: WPARAM, l: LPARAM) {
+        if self.args.place != Place::Window {
+            return;
+        }
+        let Some(z) = self.zones.iter_mut().find(|z| z.hwnd == h) else {
+            return;
+        };
+        let turn = (wp.0 >> 16) as i16;
+        let act = match m {
+            WM_MOUSEMOVE => Act::Move,
+            WM_LBUTTONDOWN => Act::Down(Button::Left),
+            WM_LBUTTONUP => Act::Up(Button::Left),
+            WM_RBUTTONDOWN => Act::Down(Button::Right),
+            WM_RBUTTONUP => Act::Up(Button::Right),
+            WM_MOUSEWHEEL => Act::Wheel(turn),
+            WM_MOUSEHWHEEL => Act::Tilt(turn),
+            _ => return z.leave(),
+        };
+        let mut p = POINT {
+            x: l.0 as i16 as i32,
+            y: (l.0 >> 16) as i16 as i32,
+        };
+        // La rueda viene en coordenadas de la pantalla.
+        if matches!(act, Act::Wheel(_) | Act::Tilt(_)) {
+            p = desk::within(h, p)
+        }
+        let held = match act {
+            Act::Up(b) => z.held & b.key() != 0,
+            _ => z.held != 0,
+        };
+        if self.rules.lets(act, true, held) {
+            z.mouse(act, p.x, p.y);
+            desk::follow(h, z.held != 0)
+        }
+    }
+}
+fn pointer() -> POINT {
+    let mut p = POINT::default();
+    unsafe {
+        let _ = GetCursorPos(&mut p);
+    }
+    p
 }
 /// Suma de fechas de los archivos de la escena: cambia al guardar cualquiera.
 fn stamp(dir: &Path) -> u128 {
@@ -420,26 +607,12 @@ fn stamp(dir: &Path) -> u128 {
     sum
 }
 unsafe extern "system" fn window(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRESULT {
-    let point = || (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
     // Con la escena ocupada en otra cosa el mensaje se deja pasar: nada acá puede esperar.
     let stage = |f: &mut dyn FnMut(&mut Stage)| {
         STAGE.with(|s| {
             if let Ok(mut s) = s.try_borrow_mut() {
                 if let Some(s) = s.as_mut() {
                     f(s)
-                }
-            }
-        })
-    };
-    let mouse = |kind, (x, y): (i32, i32)| {
-        stage(&mut |s| {
-            let click = kind != COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE;
-            let may = s
-                .scene
-                .may(if click { Grant::Clicks } else { Grant::Mouse });
-            if may && matches!(s.args.place, Place::Window) {
-                if let Some(z) = s.zones.iter().find(|z| z.hwnd == h) {
-                    z.mouse(kind, x, y)
                 }
             }
         })
@@ -476,6 +649,22 @@ unsafe extern "system" fn window(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
             return LRESULT(0);
         }
         WM_TIMER if wp.0 == FAREWELL => leave(0),
+        WM_TIMER if wp.0 == lost::TELL => {
+            let _ = KillTimer(Some(h), wp.0);
+            stage(&mut |s| s.lost.tell());
+            return LRESULT(0);
+        }
+        WM_TIMER if wp.0 == LATE => {
+            let _ = KillTimer(Some(h), wp.0);
+            stage(&mut |s| {
+                s.late = false;
+                // El puntero de una prueba no es el de la pantalla.
+                if s.listening {
+                    s.hover(pointer())
+                }
+            });
+            return LRESULT(0);
+        }
         WM_TIMER => {
             let mut code = None;
             stage(&mut |s| code = s.beat());
@@ -486,10 +675,38 @@ unsafe extern "system" fn window(h: HWND, m: u32, wp: WPARAM, l: LPARAM) -> LRES
             return LRESULT(0);
         }
         WM_INPUT => stage(&mut |s| s.raw(l)),
-        WM_MOUSEMOVE => mouse(COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE, point()),
-        WM_LBUTTONDOWN => mouse(COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN, point()),
-        WM_LBUTTONUP => mouse(COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP, point()),
+        WM_MOUSEMOVE
+        | WM_LBUTTONDOWN
+        | WM_LBUTTONUP
+        | WM_RBUTTONDOWN
+        | WM_RBUTTONUP
+        | WM_MOUSEWHEEL
+        | WM_MOUSEHWHEEL
+        | desk::WM_MOUSELEAVE => stage(&mut |s| s.own_mouse(h, m, wp, l)),
         WM_KEYDOWN if wp.0 == 27 => leave(0),
+        // F12: la página nunca tiene el teclado, así que las herramientas se abren desde acá.
+        WM_KEYDOWN if wp.0 == 123 => stage(&mut |s| {
+            if s.args.develop {
+                let _ = s.zones[0].page.OpenDevToolsWindow();
+            }
+        }),
+        FRONT => {
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+            let _ = SetForegroundWindow(h);
+            if GetFocus() == h.0.cast() {
+                // Ya lo tenía desde antes de que hubiera página.
+                SendMessageW(h, WM_SETFOCUS, None, None);
+            } else {
+                SetFocus(h.0.cast());
+            }
+            return LRESULT(0);
+        }
+        WM_SETFOCUS => stage(&mut |s| {
+            if s.args.keys {
+                let all = COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC;
+                let _ = s.zones[0].controller.MoveFocus(all);
+            }
+        }),
         WM_MOUSEACTIVATE => {
             let mut keep = false;
             stage(&mut |s| keep = s.args.place != Place::Window);
@@ -631,10 +848,16 @@ fn controller(
     rx.recv().map_err(|_| webview2_com::Error::SendError)
 }
 /// Apaga lo que una página común puede hacer y una escena no necesita.
-unsafe fn fence(page: &ICoreWebView2, home: String, develop: bool) -> windows::core::Result<()> {
+unsafe fn fence(
+    page: &ICoreWebView2,
+    home: String,
+    develop: bool,
+    (lost, owner): (Rc<Lost>, HWND),
+) -> windows::core::Result<()> {
     let s = page.Settings()?;
     s.SetAreDevToolsEnabled(develop)?;
-    s.SetAreDefaultContextMenusEnabled(develop)?;
+    // El clic derecho puede llegar a la página, pero el menú del navegador no sirve acá.
+    s.SetAreDefaultContextMenusEnabled(false)?;
     s.SetAreDefaultScriptDialogsEnabled(false)?;
     s.SetIsStatusBarEnabled(false)?;
     s.SetIsZoomControlEnabled(false)?;
@@ -659,7 +882,14 @@ unsafe fn fence(page: &ICoreWebView2, home: String, develop: bool) -> windows::c
             let Some(a) = a else { return Ok(()) };
             let mut uri = PWSTR::null();
             a.Uri(&mut uri)?;
-            if !take_pwstr(uri).starts_with(&home) {
+            let uri = take_pwstr(uri);
+            if !uri.starts_with(&home) {
+                // Un enlace que tocó la persona no es un archivo que le falte.
+                let mut asked = windows::core::BOOL::default();
+                a.IsUserInitiated(&mut asked)?;
+                if !asked.as_bool() {
+                    lost.add(&home, &uri, owner)
+                }
                 a.SetCancel(true)?
             }
             Ok(())
@@ -696,6 +926,12 @@ unsafe fn fence(page: &ICoreWebView2, home: String, develop: bool) -> windows::c
             &mut token,
         )?
     }
+    // Un clic en «elegir archivo» abriría un diálogo de Windows. Así la página recibe que no hay.
+    page.CallDevToolsProtocolMethod(
+        w!("Page.setInterceptFileChooserDialog"),
+        w!(r#"{"enabled":true}"#),
+        &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+    )?;
     page.add_ProcessFailed(
         &ProcessFailedEventHandler::create(Box::new(|_, a| {
             let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
@@ -724,6 +960,7 @@ unsafe fn feed(
     home: String,
     dir: PathBuf,
     files: Files,
+    (lost, owner): (Rc<Lost>, HWND),
 ) -> windows::core::Result<()> {
     if let Ok(page) = page.cast::<ICoreWebView2_22>() {
         page.AddWebResourceRequestedFilterWithRequestSourceKinds(
@@ -751,10 +988,8 @@ unsafe fn feed(
                 .then(|| take_pwstr(range));
             let chosen = |id: &str| files.borrow().get(id).map(|f| f.0.clone());
             let r = serve::answer(&home, &dir, &chosen, &uri, range.as_deref());
-            if r.code == 403 {
-                // Solo el sitio: la dirección completa podría llevar datos.
-                let site: String = uri.split('/').take(3).collect::<Vec<_>>().join("/");
-                say(json!({"kind": "bloqueado", "sitio": site}))
+            if matches!(r.code, 403 | 404) {
+                lost.add(&home, &uri, owner)
             }
             let body = SHCreateMemStream(Some(&r.body));
             let answer = env.CreateWebResourceResponse(
@@ -774,10 +1009,15 @@ fn open(
     args: &Args,
     scene: &Scene,
     files: &Files,
+    lost: &Rc<Lost>,
     (area, scale): ([i32; 4], f64),
 ) -> Answer<Zone> {
     unsafe {
-        let title = format!("VEIL · Escena · {}", scene.name);
+        let title = if args.keys {
+            format!("{} · VEIL", scene.name)
+        } else {
+            format!("VEIL · Escena · {}", scene.name)
+        };
         let hwnd = create(window, args.place, area, true, &title).ok_or_else(|| {
             webview2_com::Error::WindowsError(windows::core::Error::from_thread())
         })?;
@@ -793,16 +1033,29 @@ fn open(
         input.SetRootVisualTarget(&root)?;
         let controller: ICoreWebView2Controller = input.cast()?;
         // Hasta el primer cuadro se ve el fondo de Windows.
+        let paper = if args.keys {
+            // Una página que no dice su fondo se escribió pensando en uno blanco.
+            COREWEBVIEW2_COLOR {
+                A: 255,
+                R: 255,
+                G: 255,
+                B: 255,
+            }
+        } else {
+            COREWEBVIEW2_COLOR::default()
+        };
         controller
             .cast::<ICoreWebView2Controller2>()?
-            .SetDefaultBackgroundColor(COREWEBVIEW2_COLOR::default())?;
+            .SetDefaultBackgroundColor(paper)?;
         let sizes: ICoreWebView2Controller3 = controller.cast()?;
         sizes.SetShouldDetectMonitorScaleChanges(false)?;
         sizes.SetRasterizationScale(scale)?;
         let page = controller.CoreWebView2()?;
         let home = serve::home(&scene.id);
-        fence(&page, home.clone(), args.develop)?;
-        feed(&page, env, home, args.scene.clone(), files.clone())?;
+        let miss = || (lost.clone(), hwnd);
+        fence(&page, home.clone(), args.develop, miss())?;
+        let dir = args.scene.clone();
+        feed(&page, env, home.clone(), dir, files.clone(), miss())?;
         let script = include_str!("veil.js")
             .replace(
                 "FPS",
@@ -837,7 +1090,21 @@ fn open(
                         "pulso" => s.zones[i].asked = None,
                         "lista" => {
                             s.catch_up(i);
-                            say(json!({"kind": "lista", "zona": i}))
+                            s.lost.soon(hwnd, 1500);
+                            say(json!({"kind": "lista", "zona": i}));
+                            // Recién ahora hay a quién darle el teclado. La respuesta a tomar el frente
+                            // llega como un mensaje, y acá la escena todavía está ocupada.
+                            if s.args.keys {
+                                let _ = PostMessageW(Some(hwnd), FRONT, WPARAM(0), LPARAM(0));
+                            }
+                        }
+                        // Lo que la política de contenido negó antes de que se pidiera. De lo propio ya
+                        // se sabe si está: acá llega también una imagen que no se entiende.
+                        text if text.starts_with("falta ") => {
+                            let uri = &text["falta ".len()..];
+                            if !uri.starts_with(&home) {
+                                s.lost.add(&home, uri, hwnd)
+                            }
                         }
                         // Escribiendo una escena, lo que mande con `postMessage` se puede leer.
                         text if s.args.develop && text.len() < 4000 => {
@@ -862,6 +1129,8 @@ fn open(
             paused: false,
             asked: None,
             inside: false,
+            held: 0,
+            at: (0, 0),
         };
         let mut r = RECT::default();
         GetClientRect(hwnd, &mut r)?;
@@ -909,10 +1178,18 @@ fn run(args: Args, scene: Scene) -> Answer<()> {
             say(json!({"kind": "sin-navegador"}));
             std::process::exit(exit::NO_BROWSER)
         })?;
-        let files = Files::default();
+        let (files, lost) = (Files::default(), Rc::new(Lost::default()));
         let mut zones = vec![];
         for zone in &args.zones {
-            zones.push(open(&env, &compositor, &args, &scene, &files, *zone)?)
+            zones.push(open(
+                &env,
+                &compositor,
+                &args,
+                &scene,
+                &files,
+                &lost,
+                *zone,
+            )?)
         }
         let first = zones[0].hwnd;
         let (send, lines) = channel();
@@ -946,21 +1223,11 @@ fn run(args: Args, scene: Scene) -> Answer<()> {
         if args.rhythm && scene.may(Grant::Spectrum) {
             ears::start(rhythm, move || post(SOUND), stop)
         }
-        let loose = matches!(args.place, Place::Icons | Place::Bottom);
-        if loose && scene.may(Grant::Mouse) {
-            let mouse = RAWINPUTDEVICE {
-                usUsagePage: 1,
-                usUsage: 2,
-                dwFlags: RIDEV_INPUTSINK,
-                hwndTarget: first,
-            };
-            let _ = RegisterRawInputDevices(&[mouse], size_of::<RAWINPUTDEVICE>() as u32);
-        }
         let shot = args.picture.clone();
         let wait = args.wait;
         let mark = if args.develop { stamp(&args.scene) } else { 0 };
         let pages: Vec<_> = zones.iter().map(|z| z.page.clone()).collect();
-        let entry = serve::home(&scene.id) + &scene.entry;
+        let entry = serve::address(&scene.id, &scene.entry);
         STAGE.set(Some(Stage {
             args,
             scene,
@@ -970,7 +1237,12 @@ fn run(args: Args, scene: Scene) -> Answer<()> {
             lines,
             sound,
             files,
+            lost: lost.clone(),
+            rules: Rules::default(),
             moved: Instant::now(),
+            spot: POINT { x: -1, y: -1 },
+            late: false,
+            listening: false,
             stamp: mark,
         }));
         for page in &pages {
@@ -981,6 +1253,7 @@ fn run(args: Args, scene: Scene) -> Answer<()> {
             post(LINE);
             pump(Duration::from_millis(wait / 2));
             picture(&pages[0], &to)?;
+            lost.tell();
             leave(0)
         }
         SetTimer(Some(first), 1, PULSE.as_millis() as u32, None);

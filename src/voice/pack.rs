@@ -60,7 +60,7 @@ pub fn forget() -> bool {
     let _ = fs::remove_dir(folder());
     gone
 }
-fn hex(sum: &[u8]) -> String {
+pub fn hex(sum: &[u8]) -> String {
     sum.iter().map(|b| format!("{b:02x}")).collect()
 }
 /// Lo que se bajó, ya abierto. Nada si no es ese archivo.

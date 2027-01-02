@@ -1,5 +1,5 @@
 //! El campo de la página del asistente: teclas, letras y puntero.
-use super::{Piece, PIECE};
+use super::{pics, Piece, PIECE};
 use crate::{
     clips,
     desk::{Key, Reply, Touch},
@@ -31,6 +31,7 @@ impl Ui {
                 return done;
             }
             let tall = self.panel.height;
+            let finding = self.panel.talk.over.is_some();
             match self.panel.talk.key(key, tall) {
                 Press::Pass => return None,
                 Press::Letter => return Some(false),
@@ -41,7 +42,12 @@ impl Ui {
                 // Mantener Enter no vuelve a preguntar.
                 Press::Do(_) if msg.lParam & 1 << 30 != 0 => {}
                 Press::Do(what) => self.think(what),
-                Press::Reply(r) => self.field_reply(r),
+                Press::Reply(r) => {
+                    self.field_reply(r);
+                    if finding {
+                        self.mind_found()
+                    }
+                }
             }
             return Some(true);
         }
@@ -65,9 +71,18 @@ impl Ui {
             }
             self.panel.keyboard = None;
             self.panel.talk.insert(c.encode_utf8(&mut [0; 4]));
+            if self.panel.talk.over.is_some() {
+                self.mind_found()
+            }
             self.panel()
         }
         Some(true)
+    }
+    /// Cambió lo que se busca entre los modelos o las conversaciones.
+    fn mind_found(&mut self) {
+        self.panel.talk.rewind();
+        self.mind_list();
+        self.panel()
     }
     fn field_reply(&mut self, r: Reply) {
         let popup = self.popup;
@@ -79,11 +94,16 @@ impl Ui {
             }
             // Si no se pudo copiar, tampoco se borra.
             Reply::Cut(text) if !text.is_empty() && recovery::copy(popup, &text) => {
-                talk.field.cut();
+                talk.own().cut();
             }
             Reply::Paste => match clips::paste(popup).map(|t| t.replace("\r\n", "\n")) {
-                Some(t) if t.chars().count() > SHORT => talk.bring(Piece::new(None, t)),
+                Some(t) if t.chars().count() > SHORT && talk.over.is_none() => {
+                    talk.bring(Piece::new(None, t))
+                }
                 Some(t) => talk.insert(&t),
+                None if pics::copied() && talk.over.is_none() => {
+                    return self.mind_take(|ui| pics::paste(ui.popup, ui.dock as isize))
+                }
                 None => talk.status = tr!("No hay texto copiado").into(),
             },
             _ => {}

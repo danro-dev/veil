@@ -84,6 +84,8 @@ knobs! {
     WindowGap "Espacio entre ventanas" "tiling.gap" 0. 24. 1. tiling.gap i32;
     OsdSize "Tamaño del indicador" "osd.size" 0.8 1.6 0.05 osd.size f32;
     IslandTint "Opacidad de la isla" "island.tint" 0.55 1. 0.01 island.tint f32;
+    MindWide "Ancho del asistente" "mind.wide" 400. 760. 20. mind.wide i32;
+    MindText "Letra de la conversación" "mind.text" 13. 20. 1. mind.text i32;
     WallMinutes "Minutos por imagen" "wallpapers.minutes" 1. 240. 1. wallpapers.minutes i32;
 }
 pub const DOCK: [Knob; 9] = [

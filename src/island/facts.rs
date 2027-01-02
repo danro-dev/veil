@@ -87,6 +87,8 @@ pub enum Mark {
     Ring(f32),
     /// Tres puntos: está pensando.
     Dots,
+    /// La mascota del asistente, moviéndose.
+    Pet,
     /// Micrófono y cámara.
     Lamps(bool, bool),
 }
@@ -277,7 +279,11 @@ impl Facts {
                 next.into_iter().collect()
             }
             "mind" if self.busy => {
-                vec![one("mind", Mark::Dots, tr!("Respondiendo…"), String::new())]
+                let mark = match crate::mascot::stage::who() {
+                    Some(_) => Mark::Pet,
+                    None => Mark::Dots,
+                };
+                vec![one("mind", mark, tr!("Respondiendo…"), String::new())]
             }
             "hooks" => {
                 let links = self.links.iter().flatten().filter(|l| l.busy);

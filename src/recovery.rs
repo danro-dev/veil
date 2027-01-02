@@ -7,7 +7,10 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    System::{DataExchange::*, Memory::*, Recovery::RegisterApplicationRestart},
+    System::{
+        DataExchange::*, Memory::*, Recovery::RegisterApplicationRestart,
+        SystemInformation::GetLocalTime,
+    },
 };
 static SAFE: AtomicBool = AtomicBool::new(false);
 thread_local! {
@@ -63,6 +66,35 @@ pub fn log(msg: &str) {
         let _ = writeln!(file, "{msg}");
     }
 }
+/// Algo que no salió bien pero no cierra nada: qué fue, en qué línea y cuándo.
+pub fn note(what: &str, at: &std::panic::Location) {
+    if paths::known() {
+        log(&line(what, Some(at)))
+    }
+}
+/// Fecha, versión, archivo sin carpetas y línea.
+fn line(what: &str, at: Option<&std::panic::Location>) -> String {
+    let mut t = SYSTEMTIME::default();
+    unsafe { GetLocalTime(&mut t) };
+    let at = at.map_or(String::new(), |l| {
+        let file = std::path::Path::new(l.file()).file_name();
+        format!(
+            "{}:{}",
+            file.unwrap_or_default().to_string_lossy(),
+            l.line()
+        )
+    });
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02} VEIL {} {at} {what}",
+        t.wYear,
+        t.wMonth,
+        t.wDay,
+        t.wHour,
+        t.wMinute,
+        t.wSecond,
+        env!("CARGO_PKG_VERSION")
+    )
+}
 pub fn install(restarting: bool) -> bool {
     if paths::isolated() {
         return true;
@@ -78,19 +110,6 @@ pub fn install(restarting: bool) -> bool {
     let born = std::time::Instant::now();
     let watched = std::env::args().any(|a| a == crate::setup::FRESH);
     std::panic::set_hook(Box::new(move |info| {
-        let location = info
-            .location()
-            .map(|l| {
-                format!(
-                    "{}:{}",
-                    std::path::Path::new(l.file())
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy(),
-                    l.line()
-                )
-            })
-            .unwrap_or_default();
         // Los mensajes de bibliotecas pueden contener rutas, títulos o datos de redes.
         let held = HELD.get();
         let message = if held {
@@ -100,10 +119,7 @@ pub fn install(restarting: bool) -> bool {
         } else {
             tr!("Fallo de un hilo auxiliar")
         };
-        log(&format!(
-            "VEIL {} {location} {message}",
-            env!("CARGO_PKG_VERSION")
-        ));
+        log(&line(message, info.location()));
         // Recién actualizada la mira el instalador, que pone la versión de antes.
         let watched = watched && born.elapsed() < crate::setup::TRIAL;
         // Una copia de prueba no vuelve: abriría la de verdad.

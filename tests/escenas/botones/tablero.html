@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Sin usar: el nombre sale de LivelyInfo.json</title>
+<link rel="stylesheet" href="arte/estilo.css">
+<button id="menos">Menos</button><div id="cuenta">0</div><button id="mas">Más</button>
+<script>
+const cuenta = document.getElementById('cuenta')
+let n = 0
+const poner = (v, por) => { n = v; cuenta.textContent = n; decir(`${por} ${n}`) }
+document.getElementById('mas').addEventListener('click', () => poner(n + 1, 'más'))
+document.getElementById('menos').addEventListener('click', () => poner(n - 1, 'menos'))
+document.getElementById('mas').addEventListener('mouseenter', () => decir('sobre'))
+document.getElementById('mas').addEventListener('mouseleave', () => decir('fuera'))
+addEventListener('wheel', e => poner(n + (e.deltaY < 0 ? 10 : -10), 'rueda'))
+addEventListener('contextmenu', () => decir('derecho'))
+addEventListener('dblclick', () => decir('doble'))
+addEventListener('mousedown', e => decir(`aprieta ${e.button} ${e.buttons}`))
+addEventListener('mouseup', e => decir(`suelta ${e.button} ${e.buttons}`))
+addEventListener('mousemove', e => decir(`mueve ${e.buttons}`))
+// Dónde tocar, en píxeles de la ventana.
+addEventListener('load', () => {
+  const r = document.getElementById('mas').getBoundingClientRect()
+  decir(`lugar ${Math.round((r.x + r.width / 2) * devicePixelRatio)} ${Math.round((r.y + r.height / 2) * devicePixelRatio)}`)
+})
+function decir(texto) { window.chrome?.webview?.postMessage(texto) }
+</script></html>

@@ -7,9 +7,11 @@ use windows_sys::Win32::Security::Credentials::*;
 
 /// Cada clave que puede guardar VEIL. Borrar todo recorre esta lista.
 /// `automatizacion` y `agenda` llevan después de la barra de cuál es; `chatgpt`, qué parte.
-pub const NAMES: [&str; 9] = [
+pub const NAMES: [&str; 11] = [
     "claude",
     "chatgpt",
+    "openrouter",
+    "nvidia",
     "openai",
     "compatible",
     "n8n",

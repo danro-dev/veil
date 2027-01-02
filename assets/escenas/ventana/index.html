@@ -128,7 +128,7 @@ const VIEWS = {
 }
 let seed = 1
 const r = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a) }
-const paper = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round'; return g }
+const paper = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.lineCap = g.lineJoin = 'round'; return g }
 function tex(unit, filter = gl.LINEAR, wrap = gl.CLAMP_TO_EDGE) {
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); for (const k of 'ST') gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_WRAP_' + k], wrap)

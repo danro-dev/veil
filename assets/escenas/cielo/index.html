@@ -238,7 +238,7 @@ let time = 100, drift = 4, last = 0, queued = false, shot = null, next = 25
 // Halton: corrimientos parejos para que la memoria suavice los bordes.
 const halton = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = Math.floor(i / b) } return r }
 function size() {
-  const k = Math.min(devicePixelRatio, Math.sqrt(1.7e6 / Math.max(1, innerWidth * innerHeight)))
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.3e6 / Math.max(1, innerWidth * innerHeight)))
   canvas.width = innerWidth * k; canvas.height = innerHeight * k
   const s = Math.sqrt(1.7e5 / Math.max(1, innerWidth * innerHeight))
   room(Math.max(64, Math.round(innerWidth * s)), Math.max(64, Math.round(innerHeight * s))); wake()

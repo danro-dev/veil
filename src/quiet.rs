@@ -200,11 +200,11 @@ impl Ui {
         self.sync_player();
         self.start_control();
         self.sync_music();
-        let fast = if self.dodge.hidden() { 25 } else { 500 };
         unsafe {
             SetTimer(self.dock, 1, 2000, None);
-            SetTimer(self.dock, 5, fast, None);
+            SetTimer(self.dock, 5, 500, None);
         }
+        self.watch_edge();
         self.short_notes();
         self.refresh();
         self.desk_sync();

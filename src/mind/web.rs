@@ -16,7 +16,7 @@ const ENTRIES: usize = 4;
 const FIRST: u32 = 0xe000;
 
 /// Una página de la que salió algo.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Source {
     pub url: String,
     pub title: String,

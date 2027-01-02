@@ -2,7 +2,20 @@
 
 Una escena es una página web que se dibuja detrás de los iconos del escritorio. Vive en una carpeta, no necesita ninguna biblioteca y VEIL genera sus controles.
 
-**La forma corta:** Fondos → Escenas → **Crear una**. VEIL copia una plantilla comentada a `escenas/`, abre `index.html` en el Bloc de notas y muestra la escena en una ventana que se recarga cada vez que guardás.
+**La forma corta:** Fondos → Escenas → **Crear una**. VEIL copia una plantilla comentada a `escenas/`, abre `index.html` en el Bloc de notas y muestra la escena en una ventana que se recarga cada vez que guardás. En esa ventana, F12 abre las herramientas del navegador.
+
+## Si ya tenés una página
+
+Fondos → Escenas → **Agregar un HTML**. Elegí un archivo `.html` o una carpeta: VEIL la copia, le escribe la ficha y le saca la foto. Sirven los fondos de Lively Wallpaper que son HTML; de su ficha VEIL toma el nombre y qué página abrir.
+
+- De una carpeta se abre `index.html` o, si no está, la única página que haya.
+- Empieza siguiendo al ratón. En **Interactivo** lo cambiás: quieto, sigue al ratón, o con clics y rueda.
+- Las escenas no tienen internet. Si la página pide un archivo de afuera, VEIL te dice cuál. Bajalo, guardalo en la carpeta de la escena y cambiá en la página la dirección por su nombre:
+
+```html
+<script src="https://cdn.ejemplo.com/three.min.js"></script>   <!-- no llega -->
+<script src="three.min.js"></script>                            <!-- sí -->
+```
 
 ## La carpeta
 
@@ -13,7 +26,7 @@ mi-escena/
   vista.jpg      miniatura de 640 × 360, obligatoria para compartirla
 ```
 
-Se admiten `html`, `js`, `mjs`, `css`, `json`, `txt`, `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `woff`, `woff2`, `ttf`, `otf`, `mp4`, `webm`, `mp3`, `ogg`, `wav`, `glsl` y `wasm`. Hasta 200 MB en total, sin accesos directos ni enlaces a otras carpetas.
+Se admiten páginas (`html`, `htm`, `js`, `mjs`, `css`, `json`, `txt`, `md`, `xml`, `csv`), imágenes (`svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `bmp`, `ico`, `cur`, `hdr`), letras (`woff`, `woff2`, `ttf`, `otf`), video y sonido (`mp4`, `m4v`, `webm`, `ogv`, `mp3`, `m4a`, `ogg`, `wav`) y lo que usan las escenas en 3D (`glsl`, `vert`, `frag`, `wasm`, `bin`, `glb`, `gltf`, `obj`, `mtl`). Hasta 200 MB en total, sin accesos directos ni enlaces a otras carpetas.
 
 ## La ficha
 
@@ -48,14 +61,16 @@ value = 40
 
 | Permiso | Qué recibe la página |
 |---|---|
-| `mouse` | Movimientos del puntero sobre el escritorio, como `pointermove` |
-| `clicks` | Clics. Además hace falta que la persona los encienda, porque también los reciben los iconos |
+| `mouse` | Movimientos del puntero sobre el escritorio, como `pointermove`. La persona puede apagarlos, o pedir que sigan sobre las ventanas |
+| `clicks` | Clics izquierdo y derecho, y la rueda, sobre el escritorio vacío. Los enciende la persona en **Interactivo** |
 | `theme` | Colores de VEIL y si es claro u oscuro |
 | `media` | Lo que suena: título, artista, avance y portada |
 | `system` | CPU, memoria y batería |
 | `spectrum` | 32 barras con el ritmo del sonido. También lo enciende la persona |
 
-La persona ve la lista antes de encenderla. Pedí solo lo que uses.
+La persona ve la lista antes de encenderla. Pedí solo lo que uses. Cuánto del ratón recibe cada escena lo decide ella, aunque la ficha no lo pida.
+
+Un clic derecho te llega y también abre el menú de Windows: no lo uses para algo importante. Un clic en un icono, en un widget o en una ventana no te llega nunca.
 
 ## Lo que recibe la página
 
@@ -82,7 +97,7 @@ Lo último que hubo de cada cosa llega apenas te suscribís: no hace falta pedir
 
 ## Lo que no puede hacer
 
-No hay permiso de red. Todo lo que no esté en tu carpeta se niega: otras páginas, `file://`, ventanas nuevas, descargas, diálogos, cámara, micrófono y ubicación. Tampoco recibe el teclado, en ningún caso.
+No hay permiso de red. Todo lo que no esté en tu carpeta se niega: otras páginas, `file://`, ventanas nuevas, descargas, diálogos, portapapeles, pantalla completa, cámara, micrófono y ubicación. Tampoco recibe el teclado, en ningún caso.
 
 La escena corre en `veil-scene.exe`, un proceso aparte con tope de memoria. Si deja de responder 8 segundos o pasa el tope, se cierra. A la tercera vez en un minuto queda apagada y se ve el fondo de Windows. La barra y el dock siguen funcionando.
 
@@ -90,4 +105,4 @@ VEIL la detiene cuando una ventana tapa la pantalla, y la cierra si sigue tapada
 
 ## Compartirla
 
-Pasá la carpeta. Quien la recibe usa **Traer una carpeta…**; VEIL la revisa y la copia. Si ya tenía una con el mismo `id`, la anterior va a la Papelera. No hay catálogo en línea.
+Pasá la carpeta. Quien la recibe usa **Agregar un HTML → Una carpeta…**; VEIL la revisa y la copia. Si ya tenía una con el mismo `id`, la anterior va a la Papelera. No hay catálogo en línea.

@@ -152,6 +152,29 @@ fn nothing_gets_out() {
 }
 #[test]
 #[ignore = "Abre WebView2 fuera de la pantalla"]
+fn a_click_opens_nothing() {
+    let dir = place("clic");
+    let mut host = Host::open(&hostile(&dir, 1), &dir.join("datos"), job::MEMORY);
+    host.wait("\"lista\"", 20);
+    let click = r#"{"kind":"raton","x":300,"y":200,"gesto":"aprieta"}"#;
+    // Hasta que la persona lo elige, no llega.
+    host.say(click);
+    host.say(r#"{"kind":"interactivo","hasta":"clicks","lejos":false}"#);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(host.lines.try_iter().all(|l| !l.contains("prueba")));
+    host.say(click);
+    let seen = host.wait("prueba fin", 60);
+    for line in &seen {
+        println!("{line}")
+    }
+    let entered: Vec<_> = seen.iter().filter(|l| l.contains("ENTR")).collect();
+    assert!(entered.is_empty(), "{entered:#?}");
+    assert!(seen.iter().filter(|l| l.contains("negado")).count() >= 11);
+    drop(host);
+    clean(&dir)
+}
+#[test]
+#[ignore = "Abre WebView2 fuera de la pantalla"]
 fn a_loop_ends_the_process() {
     let dir = place("bucle");
     let mut host = Host::open(&hostile(&dir, 1), &dir.join("datos"), job::MEMORY);

@@ -436,6 +436,27 @@ impl Ui {
         sheet.put(&island, [(SIZE[0] - island.w) / 2, 0]);
         sheet.save("isla");
 
+        // El asistente al costado, con la mascota en su panel y en la barra.
+        let sheet = ground();
+        crate::mascot::stage::pick("robot", false);
+        crate::mascot::stage::pose(crate::mascot::Mood::Joy);
+        self.shot_widgets(
+            &sheet,
+            &[
+                ("weather:window", [-1, 0], "large"),
+                ("music:vinyl", [-1, 2], "medium"),
+            ],
+        );
+        self.shot_frame(&sheet, None);
+        self.panel.open(Page::Mind);
+        self.panel.sample_mind(21);
+        self.card_layout();
+        self.panel();
+        let top = self.metrics(self.scale).reserve() + (12. * self.scale) as i32;
+        let r = (self.t.radius as f32 * self.scale) as i32;
+        sheet.pane(&self.card, [(12. * self.scale) as i32, top], r);
+        sheet.save("asistente");
+
         // El 13 de enero de 2027, que es «hoy» en el calendario de muestra.
         crate::ambient::hold_day(20_831);
         let sheet = ground();

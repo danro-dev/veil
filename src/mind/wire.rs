@@ -1,6 +1,6 @@
 //! Lo que se le manda a cada servicio y cómo se entiende lo que contesta. Acá no hay red: todo se
 //! prueba con texto. Lo que llega es ajeno: nada se da por bueno sin mirarlo.
-use super::web::Source;
+use super::{pics::Pic, web::Source};
 use serde_json::{json, Value};
 
 /// Los idiomas que se hablan: el de Claude, el que comparten los demás y el del plan de ChatGPT.
@@ -89,6 +89,39 @@ pub fn falls(model: &str) -> bool {
 }
 pub fn user(text: &str) -> Value {
     json!({"role": "user", "content": text})
+}
+/// La pregunta con sus imágenes, como las espera cada uno. Sin ninguna, es solo el texto.
+pub fn shown(kind: Kind, text: &str, pics: &[Pic]) -> Value {
+    if pics.is_empty() {
+        return user(text);
+    }
+    let link = |p: &Pic| format!("data:image/jpeg;base64,{}", p.coded());
+    let mut all: Vec<Value> = pics
+        .iter()
+        .map(|p| match kind {
+            Kind::Claude => json!({"type": "image", "source":
+                {"type": "base64", "media_type": "image/jpeg", "data": p.coded()}}),
+            Kind::Chat => json!({"type": "image_url", "image_url": {"url": link(p)}}),
+            Kind::Plan => json!({"type": "input_image", "image_url": link(p)}),
+        })
+        .collect();
+    let text = match kind {
+        Kind::Plan => json!({"type": "input_text", "text": text}),
+        _ => json!({"type": "text", "text": text}),
+    };
+    // Claude lee mejor con la imagen antes; los demás la esperan después.
+    match kind {
+        Kind::Claude => all.push(text),
+        _ => all.insert(0, text),
+    }
+    json!({"role": "user", "content": all})
+}
+/// Una vuelta anterior, para que se acuerde.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Old {
+    pub ask: String,
+    pub pics: Vec<Pic>,
+    pub answer: String,
 }
 pub fn own(text: &str) -> Value {
     json!({"role": "assistant", "content": text})
@@ -189,11 +222,11 @@ pub fn answers(kind: Kind, all: &[Answer]) -> Vec<Value> {
     }
 }
 /// Las últimas vueltas que entran en un tope de letras, de la más vieja a la más nueva.
-pub fn recent(turns: &[(String, String)], most: usize) -> &[(String, String)] {
+pub fn recent(turns: &[Old], most: usize) -> &[Old] {
     let mut left = most;
     let mut from = turns.len();
-    for (i, (ask, answer)) in turns.iter().enumerate().rev() {
-        let own = ask.len() + answer.len();
+    for (i, t) in turns.iter().enumerate().rev() {
+        let own = t.ask.len() + t.answer.len();
         if own > left {
             break;
         }
@@ -988,7 +1021,10 @@ mod test {
     }
     #[test]
     fn old_turns_are_left_out() {
-        let turn = |n: usize| ("a".repeat(n), String::new());
+        let turn = |n: usize| Old {
+            ask: "a".repeat(n),
+            ..Default::default()
+        };
         let all = [turn(50), turn(30), turn(20)];
         assert_eq!(recent(&all, 60).len(), 2);
         assert_eq!(recent(&all, 10).len(), 0);

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Ojo &amp; puntero</title>
+<!-- Como los que se bajan de internet: un archivo solo, sin ficha y sin saber nada de VEIL. -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #16110d }
+  svg { width: 100%; height: 100%; display: block }
+</style>
+<svg viewBox="-800 -450 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="iris"><stop offset=".3" stop-color="#ffd27a"/><stop offset=".75" stop-color="#d9812b"/><stop offset="1" stop-color="#5a2a0c"/></radialGradient>
+    <clipPath id="parpado"><path d="M-520 0Q0-430 520 0Q0 430-520 0Z"/></clipPath>
+  </defs>
+  <path d="M-520 0Q0-430 520 0Q0 430-520 0Z" fill="#f6efe6"/>
+  <g clip-path="url(#parpado)"><g id="pupila">
+    <circle r="170" fill="url(#iris)"/><circle r="74" fill="#0b0704"/><circle cx="-34" cy="-38" r="22" fill="#fff"/>
+  </g></g>
+  <path d="M-520 0Q0-430 520 0Q0 430-520 0Z" fill="none" stroke="#3a2415" stroke-width="14"/>
+</svg>
+<script>
+const pupila = document.getElementById('pupila')
+document.addEventListener('mousemove', e => {
+  const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5
+  pupila.setAttribute('transform', `translate(${x * 560} ${y * 260})`)
+  decir(`mira ${e.clientX} ${e.clientY}`)
+})
+document.documentElement.addEventListener('mouseleave', () => decir('salió'))
+document.addEventListener('mousedown', () => decir('clic'))
+// Solo para las pruebas: en un navegador común no hay a quién avisarle.
+function decir(texto) { window.chrome?.webview?.postMessage(texto) }
+</script></html>

@@ -201,7 +201,10 @@ impl Ui {
                     let known = apps.filter(|a| menus::program(&a.path));
                     self.panel.links = known.map(|a| (a.name.clone(), a.path.clone())).collect()
                 }
-                self.show(View::Pick(pick))
+                self.show(View::Pick(pick));
+                if pick == Pick::Model {
+                    self.mind_shelf()
+                }
             }
             Action::Picked(value) => {
                 let View::Pick(pick) = self.panel.view else {

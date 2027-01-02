@@ -61,7 +61,11 @@ pub fn trial() {
         schema: json!({"type":"object","properties":{"minutes":{"type":"integer"}},
             "required":["minutes"],"additionalProperties":false}),
     }];
-    let old = [("Me llamo Vera".to_owned(), "Hola, Vera".to_owned())];
+    let old = [crate::mind::wire::Old {
+        ask: "Me llamo Vera".into(),
+        answer: "Hola, Vera".into(),
+        ..Default::default()
+    }];
     for (name, text, before, tools) in [
         (
             "Pregunta",
@@ -82,6 +86,7 @@ pub fn trial() {
             system: "Answer briefly, in the language of the question.",
             before,
             text,
+            pics: &[],
             tools,
         };
         let end = service.talk(

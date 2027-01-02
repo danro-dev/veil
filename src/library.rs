@@ -17,12 +17,12 @@ use windows::{
         Foundation::{GENERIC_READ, PROPERTYKEY},
         Graphics::Imaging::*,
         System::Com::{StructuredStorage::PROPVARIANT, *},
-        UI::Shell::{IShellItem2, SHCreateItemFromParsingName},
+        UI::Shell::{IShellItem2, SHCreateItemFromParsingName, SHCreateMemStream},
     },
 };
 
 pub const SHOT: [i32; 2] = [320, 180];
-const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 10] = [
     "jpg", "jpeg", "jfif", "png", "bmp", "webp", "heic", "heif", "avif", "tiff",
 ];
 /// Las que Windows acepta de fondo sin convertir.
@@ -217,6 +217,22 @@ pub fn open(path: &Path, most: u32) -> Option<([i32; 2], Vec<u8>)> {
             CoUninitialize()
         }
         p.map(|p| ([p.w as i32, p.h as i32], p.data))
+    }
+}
+/// Esos píxeles como un JPEG. Para un hilo propio, como `open`.
+pub fn jpeg([w, h]: [i32; 2], data: &[u8]) -> Option<Vec<u8>> {
+    unsafe {
+        let ready = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let p = Picture {
+            w: w as usize,
+            h: h as usize,
+            data: data.to_vec(),
+        };
+        let out = p.coded().ok();
+        if ready {
+            CoUninitialize()
+        }
+        out
     }
 }
 /// Una imagen entera con los mismos retoques que lleva un fondo. Para un hilo propio.
@@ -574,6 +590,38 @@ impl Picture {
             frame.WritePixels(self.h as u32, self.w as u32 * 3, &flat)?;
             frame.Commit()?;
             encoder.Commit()
+        }
+    }
+    /// Como JPEG, en la memoria.
+    fn coded(&self) -> windows::core::Result<Vec<u8>> {
+        unsafe {
+            let wic = Self::factory()?;
+            let stream = SHCreateMemStream(None).ok_or_else(windows::core::Error::empty)?;
+            let flat: Vec<u8> = (self.data.as_chunks::<4>().0.iter())
+                .flat_map(|p| [p[0], p[1], p[2]])
+                .collect();
+            let encoder = wic.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())?;
+            encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
+            let mut frame = None;
+            encoder.CreateNewFrame(&mut frame, std::ptr::null_mut())?;
+            let frame = frame.ok_or_else(windows::core::Error::empty)?;
+            frame.Initialize(None)?;
+            frame.SetSize(self.w as u32, self.h as u32)?;
+            let mut kind = GUID_WICPixelFormat24bppBGR;
+            frame.SetPixelFormat(&mut kind)?;
+            frame.WritePixels(self.h as u32, self.w as u32 * 3, &flat)?;
+            frame.Commit()?;
+            encoder.Commit()?;
+            let mut size = 0;
+            stream.Seek(0, STREAM_SEEK_END, Some(&mut size))?;
+            stream.Seek(0, STREAM_SEEK_SET, None)?;
+            let mut out = vec![0; size as usize];
+            let mut read = 0;
+            stream
+                .Read(out.as_mut_ptr().cast(), out.len() as u32, Some(&mut read))
+                .ok()?;
+            out.truncate(read as usize);
+            Ok(out)
         }
     }
     /// Tres pasadas de promedio: se ve como un desenfoque gaussiano.

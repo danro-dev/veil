@@ -190,7 +190,7 @@ const frame = gl.createFramebuffer()
 // ---- Bosque, loma y cabaña: se pintan una vez, sin color; el color lo pone la hora.
 const S = 1240, X = x => (x / SPAN + .5) * S * SPAN
 const ink = (snow, wood, lit) => `rgb(${snow * 255 | 0} ${wood * 255 | 0} ${lit * 255 | 0})`
-function paper(tall) { const c = document.createElement('canvas'); c.width = Math.round(S * SPAN); c.height = Math.round(S * tall); const g = c.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round'; return g }
+function paper(tall) { const c = document.createElement('canvas'); c.width = Math.round(S * SPAN); c.height = Math.round(S * tall); const g = c.getContext('2d', { willReadFrequently: true }); g.lineCap = 'round'; g.lineJoin = 'round'; return g }
 function pine(g, x, y, h, detail) {
   const w = h * r(.2, .27), rows = Math.round(8 + detail * 24)
   g.fillStyle = ink(0, .4, .3); g.fillRect(x - h * .012, y - h * .16, h * .024, h * .17); g.strokeStyle = ink(.35, 0, .5); g.lineWidth = Math.max(1, h * .006); g.beginPath(); g.moveTo(x, y - h * 1.03); g.lineTo(x, y - h * .8); g.stroke()
@@ -256,7 +256,7 @@ function painted() {
   }
   for (const [x, h] of [[-.98, .42], [.93, .44], [-1.2, .36], [1.17, .4]]) pine(b, X(x), b.canvas.height + S * .03, S * h, 1)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  for (const [i, g] of [a, b].entries()) { gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, paints[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.canvas); gl.generateMipmap(gl.TEXTURE_2D) }
+  for (const [i, g] of [a, b].entries()) { gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, paints[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, g.canvas); gl.generateMipmap(gl.TEXTURE_2D); g.canvas.width = g.canvas.height = 0 }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
 }
 const paints = [3, 4].map(i => tex(i, gl.MIRRORED_REPEAT, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR)); let hut = null
@@ -288,7 +288,7 @@ function light(all) {
   gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
 }
 function size() {
-  const k = Math.min(devicePixelRatio, Math.sqrt(2.1e6 / Math.max(1, innerWidth * innerHeight)))
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.5e6 / Math.max(1, innerWidth * innerHeight)))
   canvas.width = innerWidth * k; canvas.height = innerHeight * k; wide = canvas.width / canvas.height; focus = Math.max(0, Math.min(.36, (1.5 - wide) * .4))
   sides.forEach(t => gl.deleteTexture(t)); sides = [1, 2].map(i => { const t = tex(i, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE, gl.LINEAR); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, canvas.width, canvas.height); return t })
   lit = null; wake()

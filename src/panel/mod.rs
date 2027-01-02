@@ -12,6 +12,7 @@ mod links;
 mod look;
 mod media;
 mod mind;
+pub mod models;
 mod network;
 mod notices;
 mod quick;
@@ -41,7 +42,7 @@ pub use links::{Slot, Web};
 pub use look::{dressed, Incoming};
 #[cfg(debug_assertions)]
 pub use mind::example as talked;
-pub use mind::{written, Press, Talk};
+pub use mind::{written, Over, Press, Talk};
 pub use quick::Do as Tap;
 #[cfg(test)]
 pub use settings::Button;
@@ -479,6 +480,8 @@ pub struct Panel {
     pub web: Web,
     /// Alto de las páginas que dependen de su contenido.
     own_tall: Option<i32>,
+    /// El ancho que la persona le dio al asistente.
+    mind_wide: i32,
 }
 impl Default for Panel {
     fn default() -> Self {
@@ -586,6 +589,7 @@ impl Default for Panel {
             talk: Default::default(),
             web: Default::default(),
             own_tall: None,
+            mind_wide: 0,
         }
     }
 }
@@ -921,7 +925,10 @@ impl Panel {
         } else if self.page == Page::Media && self.music.sessions.len() > 1 {
             (404, 300)
         } else {
-            let (w, h) = self.page.size();
+            let (mut w, h) = self.page.size();
+            if self.page == Page::Mind && self.mind_wide > 0 {
+                w = self.mind_wide
+            }
             (w, self.own_tall.unwrap_or(h))
         }
     }
@@ -1223,9 +1230,15 @@ impl Panel {
         }
         if !page.rows() && !matches!(page, Page::Calendar | Page::Agenda | Page::Welcome) {
             let name = ui.p.title();
-            b.text(&name, [18, 9, w - 80, 33], 18, t.fg, true, false);
+            let lead = if page == Page::Mind {
+                ui.p.talk.lead()
+            } else {
+                0
+            };
+            let left = 18 + lead;
+            b.text(&name, [left, 9, w - 62 - left, 33], 18, t.fg, true, false);
             // El adorno del tema, si queda lugar antes de los botones.
-            let x = 32 + b.measure(&name, 18, true);
+            let x = left + 14 + b.measure(&name, 18, true);
             if x + 14 < w - 96 {
                 t.charm.draw(b, [x as f32, 25.], 19., -8., t)
             }
@@ -1542,6 +1555,9 @@ fn full_panel() -> Panel {
 /// Momentos del asistente que también se miran con todo el alto de la pantalla.
 #[cfg(test)]
 const TALL: [usize; 4] = [0, 1, 7, 12];
+/// Y los momentos del asistente que se agregaron después.
+#[cfg(test)]
+const RICH: [usize; 9] = [21, 22, 23, 24, 25, 26, 27, 28, 29];
 /// Cuántos casos hay que dibujar de una página.
 #[cfg(test)]
 fn cases(page: Page) -> usize {
@@ -1552,7 +1568,7 @@ fn cases(page: Page) -> usize {
     } else if page == Page::Agenda {
         crate::agenda::sample::CASES.len()
     } else if page == Page::Mind {
-        17 + TALL.len()
+        17 + TALL.len() + RICH.len()
     } else if matches!(
         page,
         Page::Folder | Page::Welcome | Page::Bluetooth | Page::Eject
@@ -1613,7 +1629,10 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
     let mut c = c.clone();
     let tall = case.checked_sub(17).filter(|_| page == Page::Mind);
     if page == Page::Mind {
-        p.sample_mind(tall.map_or(case, |i| TALL[i]))
+        p.sample_mind(tall.map_or(case, |i| match TALL.get(i) {
+            Some(n) => *n,
+            None => RICH[i - TALL.len()],
+        }))
     }
     if page == Page::Settings && case >= last + 12 {
         // Conexiones con todo encendido: andando y con errores.
@@ -1687,7 +1706,10 @@ fn check_page(p: &mut Panel, t: &Theme, c: &Config, case: usize, wanted: f32) {
                 } else {
                     (y, h)
                 };
-                assert!(apart || t + h <= p.top || *t >= p.top + p.height, "{what}");
+                assert!(
+                    apart || t + h <= p.top || *t >= p.top + p.height,
+                    "{what} y {other:?}"
+                );
                 continue;
             }
             assert!(

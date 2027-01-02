@@ -377,25 +377,75 @@ impl crate::Ui {
 #[cfg(debug_assertions)]
 pub fn promo(busy: bool) -> Board {
     let own = [
-        event("Gym", "20261202T070000", 60, "FREQ=WEEKLY;BYDAY=WE;COUNT=5"),
-        event("Coffee tasting", "20261205T110000", 60, ""),
-        event("Movie night", "20261211T203000", 120, ""),
-        event("Trip to the coast", "20261218", 3, ""),
-        event("Pottery class", "20261215T183000", 120, ""),
-        event("New Year’s Eve", "20261231", 1, ""),
+        event(
+            pick("Gimnasio", "Gym"),
+            "20261202T070000",
+            60,
+            "FREQ=WEEKLY;BYDAY=WE;COUNT=5",
+        ),
+        event(
+            pick("Cata de café", "Coffee tasting"),
+            "20261205T110000",
+            60,
+            "",
+        ),
+        event(
+            pick("Noche de cine", "Movie night"),
+            "20261211T203000",
+            120,
+            "",
+        ),
+        event(
+            pick("Viaje a la costa", "Trip to the coast"),
+            "20261218",
+            3,
+            "",
+        ),
+        event(
+            pick("Clase de cerámica", "Pottery class"),
+            "20261215T183000",
+            120,
+            "",
+        ),
+        event(pick("Fin de año", "New Year’s Eve"), "20261231", 1, ""),
     ];
     let work = [
-        event("Team lunch", "20261203T123000", 60, ""),
         event(
-            "Sprint planning",
+            pick("Almuerzo del equipo", "Team lunch"),
+            "20261203T123000",
+            60,
+            "",
+        ),
+        event(
+            pick("Plan de la semana", "Sprint planning"),
             "20261207T100000",
             60,
             "FREQ=WEEKLY;INTERVAL=2;COUNT=2",
         ),
-        event("Client demo", "20261210T150000", 45, ""),
-        event("Budget review", "20261214T110000", 60, ""),
-        event("Ship 1.2", "20261230T170000", 30, ""),
-        event("Design review", "20261230T150000", 45, ""),
+        event(
+            pick("Demo con el cliente", "Client demo"),
+            "20261210T150000",
+            45,
+            "",
+        ),
+        event(
+            pick("Presupuesto", "Budget review"),
+            "20261214T110000",
+            60,
+            "",
+        ),
+        event(
+            pick("Día de estreno", "Launch day"),
+            "20261230T170000",
+            30,
+            "",
+        ),
+        event(
+            pick("Revisión de diseño", "Design review"),
+            "20261230T150000",
+            45,
+            "",
+        ),
     ];
     freeze(home().utc(at("20261230T100800")));
     let (own, work) = if busy {

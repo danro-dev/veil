@@ -17,6 +17,10 @@ const PART: u64 = 4 << 20;
 /// Sin red, sin formularios y sin otros orígenes, aunque el filtro de pedidos fallara.
 const POLICY: &str = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; \
     connect-src 'self' data: blob:; form-action 'none'; base-uri 'self'; object-src 'none'";
+/// Con los clics encendidos, una página podría pedir esto sin preguntarle a nadie.
+const REFUSED: &str =
+    "clipboard-read=(), clipboard-write=(), fullscreen=(), picture-in-picture=(), \
+    camera=(), microphone=(), geolocation=(), display-capture=()";
 
 pub struct Answer {
     pub code: i32,
@@ -35,10 +39,12 @@ fn refuse(code: i32, reason: &'static str) -> Answer {
 fn kind(path: &Path) -> &'static str {
     let ext = path.extension().unwrap_or_default().to_string_lossy();
     match ext.to_lowercase().as_str() {
-        "html" => "text/html; charset=utf-8",
+        "html" | "htm" => "text/html; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json",
+        "gltf" => "model/gltf+json",
+        "glb" => "model/gltf-binary",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" | "jfif" => "image/jpeg",
@@ -46,9 +52,11 @@ fn kind(path: &Path) -> &'static str {
         "gif" => "image/gif",
         "avif" => "image/avif",
         "bmp" => "image/bmp",
-        "ico" => "image/x-icon",
+        "ico" | "cur" => "image/x-icon",
         "mp4" | "m4v" => "video/mp4",
         "webm" => "video/webm",
+        "ogv" => "video/ogg",
+        "m4a" => "audio/mp4",
         "ogg" => "audio/ogg",
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
@@ -60,7 +68,7 @@ fn kind(path: &Path) -> &'static str {
         _ => "text/plain; charset=utf-8",
     }
 }
-fn decoded(text: &str) -> Option<String> {
+pub fn decoded(text: &str) -> Option<String> {
     let mut out = vec![];
     let mut bytes = text.bytes();
     while let Some(b) = bytes.next() {
@@ -72,6 +80,18 @@ fn decoded(text: &str) -> Option<String> {
         })
     }
     String::from_utf8(out).ok()
+}
+/// La dirección de un archivo de la escena: su nombre puede llevar espacios, acentos o un `#`.
+pub fn address(id: &str, path: &str) -> String {
+    let mut out = home(id);
+    for b in path.replace('\\', "/").bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            out.push(b as char)
+        } else {
+            out.push_str(&format!("%{b:02X}"))
+        }
+    }
+    out
 }
 /// Principio y fin pedidos, dentro del archivo y sin pasar del tope.
 fn part(range: Option<&str>, size: u64) -> Result<Option<(u64, u64)>, ()> {
@@ -133,7 +153,7 @@ pub fn answer(
         let mut headers = format!(
             "Content-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n\
              Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
-             Content-Security-Policy: {POLICY}",
+             Content-Security-Policy: {POLICY}\r\nPermissions-Policy: {REFUSED}",
             kind(&path),
             body.len()
         );
@@ -186,6 +206,11 @@ mod tests {
             assert_eq!(ask(bad).code, 403, "{bad}");
         }
         assert_eq!(ask("https://uno.escena.veil/falta.js").code, 404);
+        // Un nombre raro llega igual.
+        std::fs::write(dir.join("adentro/año #1.html"), "1").unwrap();
+        let odd = address("uno", "año #1.html");
+        assert_eq!(odd, "https://uno.escena.veil/a%C3%B1o%20%231.html");
+        assert_eq!(ask(&odd).body, b"1");
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]

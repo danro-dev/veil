@@ -128,6 +128,34 @@ pub enum Want {
     /// Uno nuevo en el escritorio.
     Widget(&'static str),
 }
+impl Want {
+    /// El dibujo con que se cuenta lo que hizo.
+    pub fn glyph(&self) -> char {
+        match self {
+            Want::Timer(_) => '\u{e916}',
+            Want::Quiet(_) => '\u{e708}',
+            Want::Event(_) | Want::Agenda { .. } | Want::Change(_) => '\u{e787}',
+            Want::Cancel(..) => '\u{e74d}',
+            Want::Look(_) => '\u{e790}',
+            Want::Back => '\u{e7a7}',
+            Want::Open(_) => '\u{e8a7}',
+            Want::Search { .. } => '\u{e721}',
+            Want::Find(_) => '\u{e774}',
+            Want::Machine(_) => '\u{e977}',
+            Want::Run(_) => '\u{e945}',
+            Want::Pages | Want::Page(_) | Want::Write { .. } => '\u{e70b}',
+            Want::Tasks { .. } | Want::Check { .. } => '\u{e9d5}',
+            Want::Widget(_) => '\u{e71d}',
+        }
+    }
+    /// Fue a mirar algo: se puede ver qué encontró.
+    pub fn looks(&self) -> bool {
+        matches!(
+            self,
+            Want::Agenda { .. } | Want::Find(_) | Want::Machine(_) | Want::Pages | Want::Page(_)
+        )
+    }
+}
 /// Cómo tiene que quedar VEIL. Tema, modo y escena, por su identificador; lo demás, de la lista.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Look {
@@ -147,6 +175,8 @@ pub struct Choices {
     pub look: Vec<String>,
     /// El servicio no busca en internet: lo que hay es Wikipedia.
     pub wiki: bool,
+    /// El servicio no puede recibir datos personales: lo que lee lo de la persona no se ofrece.
+    pub trial: bool,
 }
 fn widgets() -> Vec<&'static str> {
     crate::desk::KINDS.iter().map(|k| k.id).collect()
@@ -397,6 +427,18 @@ pub fn list(c: &Choices) -> Vec<Tool> {
                 &["name"],
             ),
         })
+    }
+    if c.trial {
+        const OWN: [&str; 7] = [
+            "read_calendar",
+            "change_event",
+            "cancel_event",
+            "check_tasks",
+            "list_notes",
+            "read_note",
+            "read_computer",
+        ];
+        out.retain(|t| !OWN.contains(&t.name))
     }
     out
 }

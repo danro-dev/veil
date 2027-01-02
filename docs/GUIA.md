@@ -76,7 +76,7 @@ Un punto marca lo que cambiaste; pulsalo para volver al valor de fábrica. **Ctr
 - **Widgets**: agregarlos, moverlos, sus opciones y la vista de reposo.
 - **Isla**, **Calendario y clima** y **Conexiones** tienen su propia explicación más abajo.
 - **Controles**: mosaicos, indicador de volumen y brillo, espacios de trabajo, avisos, esquinas activas, juegos y reglas.
-- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta. De fábrica VEIL solo usa internet para saber si salió otra versión. El clima, los calendarios suscritos, el asistente y las conexiones lo usan si los encendés, y la descarga del reconocedor de voz, si la pedís.
+- **Privacidad**: qué lee VEIL, un interruptor para cada cosa, **Apagar todo** y **Borrar datos**. Lo guardado queda en tu carpeta. De fábrica VEIL solo usa internet para saber si salió otra versión. El clima, los calendarios suscritos, el asistente y las conexiones lo usan si los encendés, y las descargas del reconocedor de voz y de las voces naturales, si las pedís.
 - **Música**, **Buscador**, **Atajos** y **Pantallas** reúnen el resto. En **Avanzado** están **Actualizar VEIL solo**, que se puede apagar, abrir VEIL con Windows, la bienvenida, el diagnóstico y **Acerca de VEIL**.
 
 **Editar barra** permite arrastrar los módulos entre izquierda, centro y derecha. Los que sueltes afuera quedan disponibles, junto a segunda hora, CPU y memoria, separador, espacio y texto fijo. Con teclado: flechas para elegir, Alt y flechas para mover, Supr para quitar y Enter para guardar.
@@ -133,7 +133,15 @@ En **Personalización → Calendario y clima** escribí tu ciudad y elegila. El 
 
 **Con tu plan de ChatGPT, sin una clave.** Pulsá **Continuar con ChatGPT**, entrá con tu cuenta en la página de OpenAI y aceptá. VEIL no ve tu contraseña. Hace falta ChatGPT Plus o Pro, y lo que preguntes gasta del mismo uso que ChatGPT: **Ver uso** muestra cuánto queda. [Cómo funciona y cómo se desconecta](CONEXIONES.md#chatgpt-con-tu-plan).
 
-**Con otro servicio.** También sirve tu clave de Claude o de OpenAI, cualquier dirección que hable como OpenAI, o un modelo en tu equipo con Ollama, sin internet. Se elige en **Personalización → Conexiones**. La clave y la sesión quedan en el Administrador de credenciales de Windows y nunca en los archivos de VEIL.
+**Gratis, con OpenRouter.** Pulsá **Empezar gratis con OpenRouter**, entrá en su página y aceptá. Son hasta 50 pedidos por día con los modelos gratis, sin copiar ninguna clave. [Qué pasa con lo que escribís](CONEXIONES.md#openrouter-con-modelos-gratis).
+
+**Con otro servicio.** También sirve tu clave de Claude, OpenAI o NVIDIA, cualquier dirección que hable como OpenAI, o un modelo en tu equipo con Ollama, sin internet. Se elige en **Personalización → Conexiones**. La clave y la sesión quedan en el Administrador de credenciales de Windows y nunca en los archivos de VEIL.
+
+**Vel y Tul.** Un robot y un gato. El que elijas vive en la barra y te atiende en su panel: saluda, escucha, piensa y festeja. Hacele un clic. Se cambia en **Personalización → Conexiones → Quién te atiende**, donde también están el logo y un icono quieto.
+
+**La conversación.** Las respuestas traen tablas, código con colores y fórmulas. Tocá el nombre del modelo, arriba, para cambiarlo. Con el lápiz cambiás una pregunta; con las flechas pedís otra respuesta, también de otro modelo. Pegá una imagen o arrastrala para preguntar por ella. El reloj de arriba abre las conversaciones anteriores, si elegís guardarlas.
+
+**Algo para ver.** «Haceme una calculadora de propinas», «un gráfico con estos números», «un fondo con estrellas que sigan al ratón». Escribe una página: **Ver** la abre en su ventana y **Usar como fondo** la pone en tu escritorio.
 
 Preguntale lo que quieras o pedile cosas: «poné 25 minutos», «no molestar hasta las 5», «poné un tema rosa». Antes de cambiar tu calendario o correr una automatización te muestra qué va a hacer y espera tu sí. No manda mensajes y no corre comandos.
 
@@ -152,7 +160,7 @@ Preguntale lo que quieras o pedile cosas: «poné 25 minutos», «no molestar ha
 
 **Hablarle.** Pulsá el micrófono, en la página o en la isla, o `Ctrl + Alt + H`. Vas viendo lo que entiende y se manda solo al terminar; **Esc** lo descarta. La primera vez VEIL ofrece descargar el reconocedor, 34 MB, y desde ahí funciona sin internet, en español, inglés, italiano y portugués. [Qué oye y qué no](CONEXIONES.md#hablarle-al-asistente).
 
-**Que te conteste en voz.** Viene apagado: encendé **Contestar en voz cuando le hablás**. Podés elegir la voz de Windows y pedir que vuelva a escuchar al terminar, para seguir la charla sin tocar nada. El parlante debajo de cada respuesta la lee cuando quieras.
+**Que te conteste en voz.** Viene apagado: encendé **Contestar en voz cuando le hablás**. En **Quién te contesta** elegís la voz, con un botón para escuchar cada una: las de Windows o, si las bajás, diez [voces naturales](CONEXIONES.md#voces-naturales) que también funcionan sin internet. Podés pedir que vuelva a escuchar al terminar, para seguir la charla sin tocar nada. El parlante debajo de cada respuesta la lee cuando quieras.
 
 ### Conexiones
 
@@ -169,10 +177,14 @@ Preguntale lo que quieras o pedile cosas: «poné 25 minutos», «no molestar ha
 - **Videos.** Agregá una carpeta o un archivo MP4, M4V, MOV, MKV o WebM. Tocá uno para dejarlo puesto o pulsá **Pasar todos** y elegí cada cuánto cambia. Podés ajustarlo, oscurecerlo, desenfocarlo y darle volumen. Si alguno no se puede ver, VEIL lo salta y te dice por qué. Necesitan a VEIL abierto.
 - **Presentación.** Elegí una carpeta de fotos, los minutos y el orden, y pulsá **Empezar**. Windows las alterna incluso al cerrar VEIL. También podés programar hasta cuatro imágenes según la hora.
 - **Volver al que tenía** recupera el fondo anterior al primer cambio.
-- **Escenas.** Veinte fondos animados que reaccionan al puntero, a la música, a la hora o al tema. Cada uno muestra qué recibe y cuánto consume, y tiene sus opciones. **En una ventana** lo muestra sin tocar el escritorio. Los de VEIL quedan encendidos al elegirlos. Los que importás se prueban 15 segundos la primera vez y se quitan solos si no confirmás.
+- **Escenas.** Veinte fondos animados que reaccionan al puntero, a la música, a la hora o al tema. Cada uno muestra qué recibe y cuánto consume, y tiene sus opciones. **En una ventana** lo muestra sin tocar el escritorio. Los de VEIL quedan encendidos al elegirlos. Los que agregás se prueban 15 segundos la primera vez y se quitan solos si no confirmás.
   - **Con tu hora:** Cerezo en flor, Cielo vivo, Mar abierto y Refugio en la nieve cambian durante el día. En «Momento» o «Cielo» podés dejar fijo el que más te guste.
   - **Con tu música:** Neón y Velo de letras.
   - **Con el puntero:** Galaxia, Luciérnagas, Seda y Vidrio líquido.
+- **Un HTML tuyo o bajado.** En Escenas, **Agregar un HTML** acepta un archivo o una carpeta, también los de Lively Wallpaper. Después, en cada escena:
+  - **Interactivo** tiene tres lugares: quieto, sigue al ratón, o con clics y rueda. Los clics llegan solo desde el escritorio vacío; los iconos, los widgets y las ventanas siguen igual. El clic derecho le llega a la página y también abre el menú de Windows.
+  - **Mirar también sobre las ventanas** hace que un ojo, por ejemplo, te siga mirando mientras trabajás. La página sabe dónde está el puntero y nada más.
+  - **Lo que le falta** aparece si la página pide un archivo de internet, que las escenas no tienen. Dice cuál es, para que lo bajes y lo guardes en su carpeta.
 
 Las escenas se detienen cuando una ventana las tapa y se cierran con juegos, la sesión bloqueada o al ahorrar energía. No tienen red ni reciben el teclado. Si ya usás LiveWall u otro programa de fondos animados, cerralo antes. [Cómo hacer la tuya](ESCENAS.md).
 

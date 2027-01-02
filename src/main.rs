@@ -2,6 +2,7 @@
 #[macro_use]
 mod lang;
 mod adjust;
+mod adopt;
 mod agenda;
 mod ambient;
 mod appbar;
@@ -52,6 +53,7 @@ mod leave;
 mod library;
 mod light;
 mod logon;
+mod mascot;
 mod measure;
 mod media;
 mod menu;
@@ -158,6 +160,8 @@ impl Display {
 const HELLO: u32 = WM_APP + 16;
 /// Además de asomar el dock, abre la ventana de VEIL.
 const SHOW: usize = 1;
+/// Mira si el puntero llama al dock escondido.
+const EDGE: usize = 76;
 /// Lo que se queda el dock al arrancar aunque una ventana ocupe su lugar.
 const GREETING: std::time::Duration = std::time::Duration::from_secs(5);
 /// Pantalla inventada de las capturas: con ella salen iguales en cualquier equipo.
@@ -522,6 +526,7 @@ struct Ui {
     weather: weather::State,
     island: island::State,
     mind: mind::State,
+    pet: mascot::stage::Stage,
     voice: voice::State,
     hooks: hooks::State,
     control: control::Control,
@@ -670,6 +675,7 @@ impl Ui {
             weather: Default::default(),
             island: Default::default(),
             mind: Default::default(),
+            pet: Default::default(),
             voice: Default::default(),
             hooks: Default::default(),
             update: Default::default(),
@@ -1267,8 +1273,12 @@ impl Ui {
         }
         self.echo()
     }
-    /// Dibuja el de ahora, y solo ese.
+    /// Dibuja el de ahora, y solo ese. Cerrado soltó su lienzo: que el puntero salga o que llegue una
+    /// miniatura después de cerrarlo no dibuja nada.
     fn paint_panel(&mut self) {
+        if self.card.w <= 1 {
+            return;
+        }
         let _timing = measure::scope(2);
         self.panel.undo = self.history.can();
         if self.panel.page == Page::Settings && self.panel.section == section::ADVANCED {
@@ -1347,7 +1357,8 @@ impl Ui {
         self.panel.open(page);
         self.voice_left();
         if page == Page::Mind {
-            self.fill_mind()
+            self.fill_mind();
+            self.pet_enter()
         }
         if matches!(page, Page::Calendar | Page::Agenda) {
             self.board_fill()
@@ -1727,6 +1738,7 @@ impl Ui {
         }
         self.render();
         self.island_start();
+        self.pet_pick();
         self.topbar();
         show_bar(
             &self.metrics(self.scale),
@@ -2689,14 +2701,14 @@ impl Ui {
             bottom: o.y + r.bottom,
         }
     }
-    fn scene(&self, full: bool) -> Scene {
+    /// Si el puntero está en el borde que lo hace volver y si se lo está usando.
+    fn beckoned(&self) -> (bool, bool) {
         let px = |v: f32| (v * self.scale).round() as i32;
         // Se mira como si el dock estuviera abajo.
         let edge = self.l.edge;
         let (p, dock) = (cursor(), edge.flat_rect(self.dock_rest()));
         let [x, y, ..] = edge.flat([p.x, p.y, 1, 1], 0);
         let (work, bounds) = (edge.flat_rect(self.work), edge.flat_rect(self.bounds));
-        let windows = || self.apps.iter().flat_map(|a| &a.windows);
         // Con el borde de la pantalla el puntero se frena solo: bastan dos píxeles.
         let strip = if work.bottom == bounds.bottom && !self.dock_shared {
             2
@@ -2722,21 +2734,29 @@ impl Ui {
         let panel = self.menu.opened()
             || self.floating() && !self.mind_docked() && screen.is_none()
             || self.window_shows_dock();
+        let edge = (work.left..work.right).contains(&x) && (work.bottom - strip..end).contains(&y);
+        let used = over
+            || panel
+            || self.peek.shown()
+            || self.pressed.is_some()
+            || self.hello.is_some_and(|t| t.elapsed() < GREETING)
+            || self.reach.is_some_and(|r| r.0 == self.dock as isize);
+        (edge, used)
+    }
+    fn scene(&self, full: bool) -> Scene {
+        let (edge, used) = self.beckoned();
+        let slack = (4. * self.scale).round() as i32;
+        let mut windows = self.apps.iter().flat_map(|a| &a.windows);
         Scene {
             full,
             covered: self.c.auto_hide
-                && windows()
-                    .filter_map(|w| shell::frame(w.id))
-                    .any(|r| dodge::covers(&self.dock_rest(), &r, px(4.))),
-            edge: (work.left..work.right).contains(&x) && (work.bottom - strip..end).contains(&y),
+                && windows.any(|w| {
+                    shell::frame(w.id).is_some_and(|r| dodge::covers(&self.dock_rest(), &r, slack))
+                }),
+            edge,
             shared: self.dock_shared,
             dragging: unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0,
-            used: over
-                || panel
-                || self.peek.shown()
-                || self.pressed.is_some()
-                || self.hello.is_some_and(|t| t.elapsed() < GREETING)
-                || self.reach.is_some_and(|r| r.0 == self.dock as isize),
+            used,
         }
     }
     /// Una aplicación ocupa toda la pantalla del dock.
@@ -2752,7 +2772,8 @@ impl Ui {
     fn edge_tick(&mut self) {
         let full = self.filled();
         if std::mem::replace(&mut self.full, full) != full {
-            self.island_changed()
+            self.island_changed();
+            self.watch_edge()
         }
         let mut scene = self.scene(full);
         // Vuelve al acercar el puntero, como cuando lo tapa una ventana.
@@ -2772,9 +2793,7 @@ impl Ui {
                 }
             }
             self.animate();
-            unsafe {
-                SetTimer(self.dock, 5, if hide && !full { 25 } else { 500 }, None);
-            }
+            self.watch_edge()
         }
         unsafe {
             KillTimer(self.dock, 8);
@@ -2792,6 +2811,23 @@ impl Ui {
             [self.top, self.fold],
             self.c.bar && !full && room,
         );
+    }
+    /// Escondido, el dock no recibe el puntero: se mira si llegó al borde. Solo eso, porque pasa todo
+    /// el tiempo que haya una ventana encima; lo demás espera a la revisión de siempre.
+    pub fn watch_edge(&self) {
+        unsafe {
+            if self.dodge.hidden() && !self.full {
+                SetTimer(self.dock, EDGE, 40, None);
+            } else {
+                KillTimer(self.dock, EDGE);
+            }
+        }
+    }
+    fn edge_look(&mut self) {
+        let (edge, used) = self.beckoned();
+        if edge || used {
+            self.edge_tick()
+        }
     }
     pub fn edge_again(&mut self) {
         self.edge_tick()
@@ -2988,9 +3024,14 @@ impl Ui {
         }
         if msg.message == island::DROPPED {
             self.island_dropped();
+            self.mind_dropped();
             return true;
         }
         if msg.message == WM_TIMER && msg.hwnd == self.dock && self.island_timer(msg.wParam) {
+            return true;
+        }
+        if msg.message == WM_TIMER && msg.hwnd == self.dock && msg.wParam == mascot::stage::TIMER {
+            self.pet_frame();
             return true;
         }
         if msg.message == events::CHANGE {
@@ -3189,6 +3230,7 @@ impl Ui {
                 self.show_hint()
             }
             WM_TIMER if msg.wParam == 8 => self.edge_tick(),
+            WM_TIMER if msg.wParam == EDGE => self.edge_look(),
             WM_TIMER if msg.wParam == 9 => unsafe { PostQuitMessage(0) },
             WM_TIMER if msg.wParam == 2 => self.frame(),
             WM_TIMER if msg.wParam == 4 => self.drag_tick(),
@@ -3772,6 +3814,9 @@ impl Ui {
             if part == "centro" {
                 return self.preview_middle();
             }
+            if part == "mascotas" {
+                return self.preview_mascots();
+            }
             if part == "asistente" {
                 return self.preview_hands();
             }
@@ -3786,6 +3831,12 @@ impl Ui {
             }
             if part == "chatgpt" {
                 return self.preview_plan();
+            }
+            if part == "modelos" {
+                return self.preview_models();
+            }
+            if part == "fondos" {
+                return self.preview_walls();
             }
             if part == "isla-clara" {
                 self.preview_island_page();
@@ -3993,6 +4044,45 @@ impl Ui {
                 self.card.save(&format!("fondos-{name}-fin.preview.png"))
             }
         }
+        // Una página agregada, a la que le faltan archivos.
+        let text = "format = 1\nid = \"ojo\"\nname = \"Ojo que sigue al ratón\"\npermissions = [\"mouse\"]";
+        let miss = |site: &str, file: &str| scene::Miss {
+            site: site.into(),
+            file: file.into(),
+        };
+        let back = &mut self.panel.back;
+        back.scenes.push(stage::Known {
+            scene: scene::Scene::parse(text).unwrap(),
+            dir: back.scenes[1].dir.clone(),
+        });
+        back.missing = [(
+            "ojo".to_owned(),
+            vec![
+                miss("cdn.jsdelivr.net", "three.min.js"),
+                miss("fonts.googleapis.com", "css2"),
+                miss("", "texturas/estrellas.png"),
+            ],
+        )]
+        .into();
+        for (name, reach, whole) in [
+            ("html", scene::Reach::Mouse, true),
+            ("html-clics", scene::Reach::Clicks, true),
+            ("html-lista", scene::Reach::Clicks, false),
+        ] {
+            let back = &mut self.panel.back;
+            back.tab = 1;
+            back.scene = whole.then_some(back.scenes.len() - 1);
+            self.c.scenes.active = "ojo".into();
+            self.c.scenes.interactive = [("ojo".to_owned(), reach)].into();
+            self.panel.scroll = 0;
+            self.panel();
+            self.card.save(&format!("fondos-{name}.preview.png"));
+            self.panel.scroll_by(4000);
+            self.panel();
+            self.card.save(&format!("fondos-{name}-fin.preview.png"))
+        }
+        self.panel.back.scenes.pop();
+        self.panel.back.missing.clear();
         self.c = own.clone();
         self.preview_films();
         self.panel.back.rest();
@@ -4347,6 +4437,11 @@ fn main() {
             return;
         }
         #[cfg(debug_assertions)]
+        if std::env::args().any(|arg| arg == "--check-pet") {
+            ui.check_pet();
+            return;
+        }
+        #[cfg(debug_assertions)]
         if std::env::args().any(|arg| arg == "--check-links") {
             ui.check_links();
             return;
@@ -4421,6 +4516,7 @@ fn main() {
         ui.sync_extras();
         ui.watch_corners();
         ui.island_start();
+        ui.pet_pick();
         ui.dock_in.set(true, motion::allowed(&ui.c));
         ui.hello = Some(Instant::now());
         // El dock aparece completo. Recién encendido el equipo un icono puede tardar segundos: con eso
@@ -4448,6 +4544,7 @@ fn main() {
         let mut msg = MSG::default();
         frame::lend(&mut ui);
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            let _wake = measure::wake(&msg);
             if frame::handle(&msg) != Some(true) {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);

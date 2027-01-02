@@ -34,6 +34,17 @@ fn migrate(mut data: toml::Table) -> Result<toml::Table, String> {
             island.entry("color").or_insert("bar".into());
         }
     }
+    // Hasta la 1.3 los clics se encendían para todas las escenas a la vez.
+    if let Some(toml::Value::Table(scenes)) = data.get_mut("scenes") {
+        if scenes.remove("clicks") == Some(true.into()) {
+            let own = scenes
+                .entry("interactive")
+                .or_insert(toml::Table::new().into());
+            if let Some(own) = own.as_table_mut() {
+                own.entry(crate::stage::EVERY).or_insert("clicks".into());
+            }
+        }
+    }
     Ok(data)
 }
 fn line(s: &str, field: &str) -> usize {
@@ -138,12 +149,10 @@ pub fn parse(s: &str) -> Result<Config, String> {
         ("island.open", &["click", "hover"]),
         ("agenda.first", &["auto", "monday", "saturday", "sunday"]),
         ("agenda.view", &["month", "week", "agenda"]),
-        (
-            "mind.provider",
-            &["claude", "chatgpt", "openai", "compatible", "ollama"],
-        ),
+        ("mind.provider", &crate::mind::client::Who::ALL.map(|w| w.0)),
         ("mind.hear", &["auto", "en", "es", "it", "pt"]),
         ("mind.side", &["left", "right", "center"]),
+        ("mind.pet", &crate::mascot::CHOICES.map(|c| c.0)),
         ("rest.lock", &["never", "after", "now"]),
         (
             "rest.background",
@@ -464,6 +473,22 @@ fn recovery() {
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir.join("copias")).unwrap();
     fs::remove_dir(dir).unwrap();
+}
+#[test]
+fn clicks_became_one_choice_per_scene() {
+    use crate::{scene::Reach, stage::EVERY};
+    let old = |line: &str| {
+        let all = include_str!("../config.example.toml");
+        parse(&all.replace("[scenes]", &format!("[scenes]\n{line}"))).unwrap()
+    };
+    assert_eq!(old("clicks = false"), Config::factory());
+    let c = old("clicks = true");
+    assert_eq!(c.scenes.interactive.get(EVERY), Some(&Reach::Clicks));
+    // Lo nuevo se guarda y se vuelve a leer igual.
+    assert_eq!(parse(&toml::to_string(&c).unwrap()).unwrap(), c);
+    let both = old("clicks = true\ninteractive = { ojo = \"mouse\" }\nbeyond = [\"ojo\"]");
+    assert_eq!(both.scenes.interactive.len(), 2);
+    assert_eq!(both.scenes.interactive["ojo"], Reach::Mouse);
 }
 #[test]
 fn the_glass_island_became_a_color() {

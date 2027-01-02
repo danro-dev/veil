@@ -7,6 +7,7 @@ use super::{
     window::{compose, Layer, Look, Scene},
     Do, Island, Live, News, Tab, Toast,
 };
+use crate::lang::pick;
 use crate::{
     agenda::Happening,
     ambient,
@@ -768,22 +769,37 @@ impl Ui {
         let t = paint::dress(&theme, &c);
         let now = ambient::unix() / 60 * 60;
         let mut song = song();
-        song.title = "Hills at Dusk".into();
+        song.title = pick("Cerros a la tarde", "Hills at Dusk").into();
         song.artist = "VEIL".into();
         let dial = Dial {
-            name: "Focus".into(),
+            name: pick("Foco", "Focus").into(),
             text: "24:59".into(),
             running: true,
             pomodoro: true,
             part: 0.99,
         };
-        let mut review = happening("Design review", now + 5 * 60, 45, 0x5b8def);
+        let mut review = happening(
+            pick("Revisión de diseño", "Design review"),
+            now + 5 * 60,
+            45,
+            0x5b8def,
+        );
         review.link = "https://example.com/review".into();
         let next = vec![
             review,
-            happening("Team lunch", now + 2 * 3600, 60, 0xf2a65a),
-            happening("Gym", now + 8 * 3600, 60, 0x63c08c),
-            happening("Ship 1.2", now + 86_400, 30, 0xe5737f),
+            happening(
+                pick("Almuerzo del equipo", "Team lunch"),
+                now + 2 * 3600,
+                60,
+                0xf2a65a,
+            ),
+            happening(pick("Gimnasio", "Gym"), now + 8 * 3600, 60, 0x63c08c),
+            happening(
+                pick("Día de estreno", "Launch day"),
+                now + 86_400,
+                30,
+                0xe5737f,
+            ),
         ];
         let calm = Facts {
             clock: "10:08".into(),
@@ -851,17 +867,25 @@ impl Ui {
             &shot(&count, None, None, Face::Peek, &mut icons),
             "isla-temporizador",
         );
-        let mut flow = toast("n8n", "Workflow finished", "Weekly report sent");
+        let mut flow = toast(
+            "n8n",
+            pick("Flujo terminado", "Workflow finished"),
+            pick("Informe semanal enviado", "Weekly report sent"),
+        );
         (flow.news.glyph, flow.news.color) = ("\u{e945}", Some(0xffea_4b71));
         keep(
             &shot(&calm, Some(&flow), None, Face::Toast, &mut icons),
             "isla-n8n",
         );
-        let mut meet = toast("Calendar", "Design review", "in 5 min");
+        let mut meet = toast(
+            pick("Calendario", "Calendar"),
+            pick("Revisión de diseño", "Design review"),
+            pick("en 5 min", "in 5 min"),
+        );
         meet.news.glyph = "\u{e787}";
         meet.news.acts = vec![
-            ("Join".into(), Action::Close),
-            ("Snooze".into(), Action::Close),
+            (pick("Entrar", "Join").into(), Action::Close),
+            (pick("Posponer", "Snooze").into(), Action::Close),
         ];
         keep(
             &shot(&calm, Some(&meet), None, Face::Toast, &mut icons),

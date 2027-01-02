@@ -214,7 +214,6 @@ toggles! {
     WallColors "wallpapers.colors" "VEIL usa los colores de la imagen" wallpapers.colors;
     Shuffle "wallpapers.shuffle" "Orden al azar" wallpapers.shuffle;
     Schedule "wallpapers.schedule" "Cambiar el fondo según la hora" wallpapers.schedule;
-    SceneClicks "scenes.clicks" "Pasarle los clics a la escena" scenes.clicks;
     Desk "show_desk" "Mostrar los widgets" show_desk;
     Spectrum "scenes.spectrum" "Pasarle el ritmo de lo que suena" scenes.spectrum;
     Osd "osd.on" "Mostrarlo al cambiar algo" osd.on;
@@ -247,6 +246,7 @@ toggles! {
     MindSpeak "mind.speak" "Contestar en voz cuando le hablás" mind.speak;
     MindTalk "mind.talk" "Volver a escuchar después de contestar" mind.talk;
     MindPin "mind.pin" "Dejarlo abierto al costado" mind.pin;
+    MindKeep "mind.keep" "Guardar las conversaciones" mind.keep;
     Flows "hooks.flows" "Mirar los flujos de n8n" hooks.flows;
     Topics "hooks.topics" "Escuchar un tema de ntfy" hooks.topics;
     SceneDesk "scenes.desktop" "Escenas en el escritorio" scenes.desktop;
@@ -309,7 +309,7 @@ impl Item {
     }
 }
 /// Acciones de cada medida que no tienen texto propio más arriba: subir y bajar un paso.
-const STEPS: [(Knob, [&str; 2], [&str; 2]); 28] = [
+const STEPS: [(Knob, [&str; 2], [&str; 2]); 30] = [
     (
         Knob::Shine,
         ["cristal.brillo.aumentar", "cristal.brillo.reducir"],
@@ -461,6 +461,19 @@ const STEPS: [(Knob, [&str; 2], [&str; 2]); 28] = [
         Knob::RestDim,
         ["reposo.oscuro.aumentar", "reposo.oscuro.reducir"],
         ["Oscurecer más el reposo", "Oscurecer menos el reposo"],
+    ),
+    (
+        Knob::MindWide,
+        ["asistente.ancho.aumentar", "asistente.ancho.reducir"],
+        ["Ensanchar el asistente", "Angostar el asistente"],
+    ),
+    (
+        Knob::MindText,
+        ["asistente.letra.aumentar", "asistente.letra.reducir"],
+        [
+            "Agrandar la letra de la conversación",
+            "Achicar la letra de la conversación",
+        ],
     ),
 ];
 /// Interruptores sin más texto que el suyo.
@@ -616,6 +629,12 @@ const FLIPS: [(Toggle, &str, &str, &str); 56] = [
         "ia inteligencia artificial panel lateral fijar siempre",
     ),
     (
+        Toggle::MindKeep,
+        "asistente.guardar",
+        "Guardar las conversaciones con el asistente",
+        "ia inteligencia artificial historial chat charlas cifradas",
+    ),
+    (
         Toggle::Updates,
         "veil.actualizar",
         "Actualizar VEIL solo",
@@ -722,12 +741,6 @@ const FLIPS: [(Toggle, &str, &str, &str); 56] = [
         "fondo.horario",
         "Fondo según la hora",
         "momento día noche",
-    ),
-    (
-        Toggle::SceneClicks,
-        "escena.clics",
-        "Clics en la escena",
-        "fondo html animado",
     ),
     (
         Toggle::Spectrum,
@@ -1471,6 +1484,15 @@ pub fn all() -> Vec<Item> {
             icon: "\u{e8b2}",
             group: Veil,
             action: Action::Wall(Wall::Off),
+            ready: |_| Ready::Yes,
+        },
+        Item {
+            id: "escena.clics",
+            title: tr!("Clics en la escena"),
+            words: tr!("fondo html animado interactivo"),
+            icon: "\u{e8b2}",
+            group: Veil,
+            action: Action::Wall(Wall::Clicks),
             ready: |_| Ready::Yes,
         },
         Item {

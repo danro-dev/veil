@@ -1,4 +1,4 @@
-//! Donde el navegador trae la respuesta de OpenAI: una dirección de este equipo que vive lo que tarda
+//! Donde el navegador trae la respuesta de OpenAI o de OpenRouter: una dirección de este equipo que vive lo que tarda
 //! la persona en entrar. Cualquier programa o página puede llamarla, así que solo vale el pedido que
 //! trae el secreto de esta vuelta; los demás no cortan la espera.
 use crate::{
@@ -20,6 +20,8 @@ const CROWD: usize = 8;
 pub struct Door {
     listener: TcpListener,
     pub port: u16,
+    /// OpenRouter no devuelve el secreto si la persona dice que no: alcanza con que lo diga.
+    pub shy: bool,
 }
 /// Alguien que llamó y todavía no terminó de decir qué quiere.
 struct Guest {
@@ -48,10 +50,18 @@ impl Door {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
-        Ok(Self { listener, port })
+        Ok(Self {
+            listener,
+            port,
+            shy: false,
+        })
     }
     pub fn url(&self) -> String {
         format!("http://127.0.0.1:{}{PATH}", self.port)
+    }
+    /// La misma, como la pide OpenRouter para un programa de este equipo.
+    pub fn named(&self) -> String {
+        format!("http://localhost:{}{PATH}", self.port)
     }
     /// Espera a que vuelva el navegador con ese secreto.
     pub fn wait(&self, state: &str, most: Duration, halt: &Halt) -> Result<(Back, Page), Fault> {
@@ -104,8 +114,8 @@ impl Door {
             key.eq_ignore_ascii_case("host").then(|| value.trim())
         });
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        let own = format!("127.0.0.1:{}", self.port);
-        if method != "GET" || path != PATH || host != Some(&own) {
+        let own = ["127.0.0.1", "localhost"].map(|h| format!("{h}:{}", self.port));
+        if method != "GET" || path != PATH || !own.iter().any(|o| host == Some(o)) {
             answer(&mut g.stream, 404, "VEIL", "");
             return None;
         }
@@ -114,6 +124,14 @@ impl Door {
             let found = all.find(|p| p.0 == name).and_then(|p| plain(p.1));
             found.filter(|v| !v.is_empty() && v.len() <= 4000 && !v.contains(char::is_control))
         };
+        // Lo peor que logra alguien de afuera con esto es que haya que empezar de nuevo.
+        let no = self.shy && get("state").is_none() && get("code").is_none();
+        if let (true, error @ Some(_)) = (no, get("error")) {
+            return Some(Back {
+                error,
+                ..Default::default()
+            });
+        }
         if !get("state").is_some_and(|s| seal::same(&s, state)) {
             let text = tr!("Este enlace no es de la conexión que VEIL está esperando. Volvé a VEIL y empezá de nuevo.");
             answer(&mut g.stream, 400, tr!("No se pudo conectar"), text);

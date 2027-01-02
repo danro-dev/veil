@@ -23,7 +23,7 @@ mod privacy;
 mod shelf;
 mod speak;
 mod window;
-pub use drop::NEWS as DROPPED;
+pub use drop::{listen, Registration, Shared as Inbox, NEWS as DROPPED};
 pub use motion::{outline, FRAME};
 #[cfg(debug_assertions)]
 pub use paint::Face;

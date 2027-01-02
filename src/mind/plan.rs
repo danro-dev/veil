@@ -2,7 +2,7 @@
 //! recibe un permiso para preguntar con ese plan. La contraseña nunca pasa por acá. Es la vía que
 //! OpenAI da a los programas de código abierto: sin registro previo ni secreto en el programa.
 //! Lo que llega vive en el almacén de Windows y no se muestra, no se anota y no va en una dirección.
-mod door;
+pub(super) mod door;
 mod keep;
 use super::client::Fault;
 use crate::{
@@ -26,7 +26,7 @@ const SCOPES: &str =
 /// Dónde se ve cuánto queda del plan.
 pub const USAGE: &str = "https://chatgpt.com/settings/usage";
 /// Cuánto se espera a que la persona entre.
-const PATIENCE: Duration = Duration::from_secs(600);
+pub(super) const PATIENCE: Duration = Duration::from_secs(600);
 /// Se renueva un poco antes de que venza, en segundos.
 const EARLY: u64 = 120;
 /// Lo que pueden diferir dos relojes, en segundos.
@@ -38,6 +38,8 @@ pub struct Site {
     issuer: String,
     accounts: String,
     pub api: String,
+    /// La de OpenRouter, que tiene su propia entrada.
+    pub router: String,
 }
 impl Site {
     #[cfg(any(test, debug_assertions))]
@@ -46,6 +48,7 @@ impl Site {
             issuer: base.into(),
             accounts: format!("{base}/api/accounts"),
             api: format!("{base}/v1"),
+            router: base.into(),
         }
     }
     fn real() -> Self {
@@ -53,6 +56,7 @@ impl Site {
             issuer: "https://auth.openai.com".into(),
             accounts: "https://auth.openai.com/api/accounts".into(),
             api: "https://api.openai.com/v1".into(),
+            router: "https://openrouter.ai".into(),
         }
     }
 }
@@ -73,7 +77,7 @@ pub fn site() -> Site {
     }
     Site::real()
 }
-/// Abre la página de OpenAI en el navegador de la persona.
+/// Abre la página del servicio en el navegador de la persona.
 pub fn browse(url: &str) {
     #[cfg(debug_assertions)]
     if let Some((_, open)) = &*FAKE.lock().unwrap_or_else(PoisonError::into_inner) {
@@ -99,7 +103,7 @@ pub fn ended() -> Option<String> {
     let own = Account::load().filter(|a| !a.live())?;
     (!own.subject.is_empty()).then_some(own.email)
 }
-fn form(pairs: &[(&str, &str)]) -> String {
+pub(super) fn form(pairs: &[(&str, &str)]) -> String {
     let one = |(k, v): &(&str, &str)| format!("{k}={}", encode(v));
     pairs.iter().map(one).collect::<Vec<_>>().join("&")
 }
@@ -275,7 +279,7 @@ fn go_in(site: &Site, halt: &Halt, open: &dyn Fn(&str), own: &Account) -> Result
     }
     done
 }
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     let text = text.replace('&', "&amp;");
     text.replace('<', "&lt;").replace('>', "&gt;")
 }

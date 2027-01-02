@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.0.7.4",
+  "Title": "Botones y rueda",
+  "Thumbnail": "arte/lively_t.jpg",
+  "Preview": null,
+  "Desc": "Dos botones, un contador y una rueda.",
+  "Author": "Prueba",
+  "License": null,
+  "Contact": null,
+  "Type": 1,
+  "FileName": "tablero.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

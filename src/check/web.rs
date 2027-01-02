@@ -79,7 +79,7 @@ impl Ui {
         assert!(!sent.contains("Dale"), "salió la conversación: {sent}");
         let turn = self.mind.chat.last().unwrap().clone();
         assert_eq!(turn.sources.len(), 1, "{:?}", turn.sources);
-        assert!(turn.did[0].contains("altura de la torre"));
+        assert!(turn.did[0].text.contains("altura de la torre"));
         assert!(turn.whole().ends_with("wiki/Torre_Eiffel"));
         assert!(turn.shown().ends_with("[1] es.wikipedia.org"));
         self.keep_shot("internet-fuentes");

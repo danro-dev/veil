@@ -94,8 +94,8 @@ const H = 1300, W = Math.round(H * SPAN)
 let seed = 4021
 const r = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a) }
 function woods() {
-  // Se dibuja con margen; lo que sale por un costado se pega del otro. Todo queda en la placa: leer los puntos tardaba segundos.
-  const M = 420, paper = w => { const c = document.createElement('canvas'); c.width = w; c.height = H; return c.getContext('2d') }
+  // Se dibuja con margen; lo que sale por un costado se pega del otro. Se dibuja en memoria común: en la placa, las capas a medio hacer quedaban guardadas y sumaban más de 1 GB.
+  const M = 420, paper = w => { const c = document.createElement('canvas'); c.width = w; c.height = H; return c.getContext('2d', { willReadFrequently: true }) }
   const g = paper(W + M * 2), sheets = [paper(W), paper(W)]
   for (const s of sheets) { s.fillRect(0, 0, W, H); s.globalCompositeOperation = 'lighter' }
   const X = x => (x / SPAN + .5) * W, moonX = X(.33)
@@ -174,6 +174,8 @@ function woods() {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheets[i].canvas); finish(gl.CLAMP_TO_EDGE)
   }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+  // Ya están en la placa: las telas se sueltan ahora, sin esperar a que el navegador junte basura.
+  for (const s of [g, ...sheets]) s.canvas.width = s.canvas.height = 0
 }
 function finish(vertical) {
   gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)

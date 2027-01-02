@@ -133,7 +133,6 @@ active = ""
 desktop = true
 battery = "pause"
 place = "ask"
-clicks = false
 spectrum = false
 screens = []
 videos = []
@@ -231,12 +230,15 @@ rain = false
 # Keys are never written here: they live in Windows Credential Manager.
 [mind]
 on = false
-# "claude", "chatgpt" (your plan; connect it in Personalization → Connections), "openai",
+# "claude", "chatgpt" (your plan) or "openrouter" (it has free models), both connected in
+# Personalization → Connections; "openai", "nvidia" (to try models; no personal data),
 # "compatible" (any OpenAI-style address) or "ollama" (this computer).
 provider = "claude"
 claude = "claude-opus-5-6"
 chatgpt = ""
+openrouter = "openrouter/free"
 openai = ""
+nvidia = ""
 compatible = ""
 ollama = ""
 address = ""
@@ -256,12 +258,21 @@ hear = "auto"
 # Reads the answers aloud when you asked by voice, and then listens again.
 speak = false
 talk = false
-# Name of a Windows voice. Empty: the first one in that language.
+# Who answers: the name of a Windows voice, or "natural:F1" to "natural:F5" and "natural:M1" to
+# "natural:M5" if you downloaded the natural ones. Empty: the first Windows voice in that language.
 tone = ""
 # Where it opens: "left" or "right", as tall as the screen, or "center".
 side = "left"
 # On a side, it stays open while you use other windows.
 pin = false
+# Keeps your conversations in `charlas/`, encrypted for your Windows account. Turning it off
+# deletes the ones it kept.
+keep = false
+# Width of the panel (400 to 760) and size of the text in the conversation (13 to 20).
+wide = 460
+text = 15
+# Who it is: "robot" (Vel), "cat" (Tul), or a still "logo" or "icon".
+pet = "robot"
 
 # "on" listens on 127.0.0.1 only and asks for a secret token.
 [hooks]

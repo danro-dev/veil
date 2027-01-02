@@ -59,9 +59,11 @@ Hacen falta Python con Pillow y Microsoft Edge. El paisaje, la canción y las no
 
 ```powershell
 .\build.cmd run --locked -- --preview --aislado target\en --capturas --idioma en
+.\build.cmd run --locked -- --preview --aislado target\en --capturas --promo --pieza charla --idioma en
 .\build.cmd run --locked -- --preview --aislado target\en --capturas --movimiento --idioma en
 python docs\desarrollo\plan\recetas\portada.py target\en\capturas docs\capturas en
 .\build.cmd run --locked -- --preview --aislado target\es --capturas --idioma es
+.\build.cmd run --locked -- --preview --aislado target\es --capturas --promo --pieza charla --idioma es
 python docs\desarrollo\plan\recetas\portada.py target\es\capturas docs\capturas\es es
 ```
 
@@ -85,7 +87,7 @@ Abren docks y paneles de verdad mientras duran. Cada carpeta de `--aislado` admi
 |---|---|
 | `--check-overview` | Vista general, búsqueda y paneles. Se corre con VEIL cerrado |
 | `--check-controls` | Menús, barra, Personalización y Editar barra, con un puntero ficticio |
-| `--check-walls` | Fondos y una escena fuera de la pantalla. No cambia tu fondo |
+| `--check-walls` | Fondos y escenas fuera de la pantalla: agregar un HTML, las tres posiciones de «Interactivo» con un puntero inventado y el aviso de lo que falta. Usa las páginas de `tests/escenas/`. No cambia tu fondo |
 | `--check-desk` | Los once widgets, el modo edición y la vista de reposo. No bloquea la sesión |
 | `--check-control` | Volumen, brillo, avisos, ventanas propias y cero repintados en modo tranquilo |
 | `--check-costado` | El asistente al costado: su icono, fijarlo, convivir con otras ventanas, y cambiar el aspecto y deshacerlo con un servicio de mentira |
@@ -101,6 +103,12 @@ Para que no aparezcan en tu pantalla, correlas en un escritorio de Windows apart
 
 ```powershell
 python docs\desarrollo\plan\recetas\oculto.py 90 target\debug\veil.exe --check-controls --aislado target\prueba
+```
+
+Qué del ratón le llega a una escena detrás de los iconos, entre ventanas y sobre un icono, se prueba contra un escritorio de mentira con las mismas clases que el de Explorer:
+
+```powershell
+python docs\desarrollo\plan\recetas\oculto.py 110 --escenas python -u docs\desarrollo\plan\recetas\escritorio_falso.py target\tmp\falso
 ```
 
 Otras dos pruebas arrancan procesos propios:

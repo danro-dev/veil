@@ -9,7 +9,7 @@ A single 18 MB program that sits on top of Windows without replacing it.
 
 **English** · [Español](README.es.md)
 
-![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-7b5cf0?style=flat-square&labelColor=241a55)
+![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-7b5cf0?style=flat-square&labelColor=241a55)
 ![Windows 11, 64-bit](https://img.shields.io/badge/Windows_11-x64-4b5bdc?style=flat-square&labelColor=241a55)
 ![Made with Rust](https://img.shields.io/badge/Rust-native_Win32-4b5bdc?style=flat-square&labelColor=241a55&logo=rust&logoColor=white)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-4b5bdc?style=flat-square&labelColor=241a55)
@@ -48,6 +48,16 @@ It lives in the middle of the bar and grows when something matters: a song, a ti
 
 It works with **n8n**, Make, Zapier, Home Assistant and anything that can send a request. [How to connect them](docs/GUIDE.md#connections).
 
+## An assistant you’ll want to say hi to
+
+Vel is a robot. Tul is a cat. Choose one and it lives in your bar: it waves, listens, thinks and celebrates with you. Ask it anything and it answers with tables, code and formulas. Ask for a calculator, a chart or a wallpaper, and it makes it.
+
+<img alt="Vel the robot and Tul the cat waving from the assistant, each saying hi by name" src="docs/capturas/mascotas.webp" width="100%">
+
+<img alt="The assistant open beside the desktop, with Vel the robot, a question about three loans, a table and the formula" src="docs/capturas/asistente.webp" width="100%">
+
+Start for free with an OpenRouter account, or use your ChatGPT plan, your own key or a model on your computer. It only reads your notes and your calendar if you let it. [How to connect it](docs/CONNECTIONS.md).
+
 ## A calendar that really works
 
 Write “lunch with Sam on Friday at 1” and it’s there. Repeating events, reminders, time zones, and month, week and list views. Subscribe to Google, Outlook or iCloud with a link; your own events stay in a plain `.ics` file on your computer.
@@ -75,7 +85,7 @@ Write “lunch with Sam on Friday at 1” and it’s there. Repeating events, re
 
 <img alt="The built-in animated wallpapers, among them Sakura, Neon, Galaxy, Sea, Snow and Aurora" src="docs/capturas/escenas.webp" width="100%">
 
-Twenty scenes come built in. Some follow the pointer or the music, and they all stop during full-screen games. Your own videos work too, one or a whole folder, played by Windows itself. You can also [make a scene in HTML](docs/SCENES.md).
+Twenty scenes come built in. Some follow the pointer or the music, and they all stop during full-screen games. Your own videos work too, one or a whole folder, played by Windows itself. You can also add an HTML wallpaper you downloaded, and let it follow the mouse or get your clicks, or [make your own](docs/SCENES.md).
 
 <details>
 <summary><b>See everything it includes</b></summary>
@@ -86,12 +96,12 @@ Twenty scenes come built in. Some follow the pointer or the music, and they all 
 | **Dock** | On any of the four edges, with live thumbnails, folders, Recycle Bin and notifications per app. It steps aside only when a window covers it. |
 | **Island** | Music, timer, events, notifications, weather, privacy lights and your automations. Notch or pill, three sizes, and you choose what it shows. |
 | **Calendar** | Month, week and list, repeating events, reminders, time zones, quick phrases, `.ics` import and export, and subscriptions. |
-| **Assistant** | Your ChatGPT plan with no key, your own Claude or OpenAI key, or a local model. It writes your notes and tasks, checks and moves your calendar, sets timers, changes how VEIL looks, searches the internet with its sources and tells you what’s slowing your computer down: it asks before reading what’s yours, and almost everything can be undone. It opens beside your windows from its icon on the bar. You can talk to it, and it can answer out loud. |
+| **Assistant** | Free models with OpenRouter, your ChatGPT plan with no key, your own Claude, OpenAI or NVIDIA key, or a local model. You pick the model from a list. A robot or a cat helps you. It understands pictures, makes pages you can open or use as a wallpaper, and keeps your conversations, encrypted, if you ask. It writes your notes and tasks, checks and moves your calendar, sets timers, changes how VEIL looks, searches the internet with its sources and tells you what’s slowing your computer down: it asks before reading what’s yours, and almost everything can be undone. It opens beside your windows from its icon on the bar. You can talk to it, and it can answer out loud, with natural voices that run on your computer. |
 | **Connections** | n8n, webhooks, ntfy and a local inbox so any program can show a notice. |
 | **Bar** | 23 modules you arrange by dragging. Open hidden Windows tray icons from Processes and use each app’s own menu. |
 | **Search** | Apps, windows, files, actions, emoji, math and conversions. It understands typos and learns from what you open most. |
 | **Look** | Twenty-six themes, nine icon styles, six icon shapes, four profiles, glass, borders, shadows and every measure. Themes export to a file you can share. |
-| **Wallpapers** | An image per display, slideshow, changes by time of day, your videos and twenty animated scenes. You can [make your own](docs/SCENES.md) in HTML. |
+| **Wallpapers** | An image per display, slideshow, changes by time of day, your videos and twenty animated scenes. You can add an HTML page that follows the mouse or gets your clicks, or [make your own](docs/SCENES.md). |
 | **Widgets** | Twenty-three: clock, weather, calendar, next events, music, system, battery, notes, tasks, habits, focus timer, world clock, moon, photos, quote, pet, quick links, buttons, volume, Recycle Bin, countdown, ornament and scene. |
 | **Menus** | Ten right-click menus with quick buttons. Hide, reorder or add your own actions. |
 | **Controls** | Wi-Fi, connecting Bluetooth headphones, choosing the output and the microphone, night light, airplane mode, volume per app and brightness per display. |
@@ -110,7 +120,7 @@ There are two ways to use it:
 
 | | Installed | Portable |
 |---|---|---|
-| File | `VEIL-1.3.1.exe` | `VEIL-1.3.1-portable.zip` |
+| File | `VEIL-1.4.0.exe` | `VEIL-1.4.0-portable.zip` |
 | How to use it | Open it and choose **Install** | Extract it and open `veil.exe` |
 | Your data | `%LOCALAPPDATA%\VEIL` | The program’s own folder |
 | Removing it | Settings → Apps | Quit VEIL and delete the folder |
@@ -147,7 +157,7 @@ The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in t
 
 ## Privacy
 
-**Nothing of yours leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it makes one connection: once a day it asks GitHub whether there’s a new version, and sends nothing about you. You can turn it off. Six more things can connect, only if you turn them on or ask for them:
+**Nothing of yours leaves your computer unless you turn it on.** VEIL has no account and doesn’t track how you use it. Out of the box it makes one connection: once a day it asks GitHub whether there’s a new version, and sends nothing about you. You can turn it off. Seven more things can connect, only if you turn them on or ask for them:
 
 | If you turn on | What it sends | Where |
 |---|---|---|
@@ -156,6 +166,7 @@ The rest is in the **[full guide](docs/GUIDE.md)** and, if something fails, in t
 | The AI assistant | What you write or say to it, as text, and what you attach. Your notes, your calendar and how your computer is doing, only if you allow it | The service you choose, or your own computer |
 | The assistant’s web search | What is being searched, without the conversation | The service you choose, or [Wikipedia](https://www.wikipedia.org) if it can’t search |
 | Talking to the assistant | Nothing; it downloads the speech recognizer once | [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR) |
+| Natural voices | Nothing; it downloads them once | [Hugging Face](https://huggingface.co/Supertone/supertonic-3) and [GitHub](https://github.com/microsoft/onnxruntime/releases/tag/v1.32.0) |
 | Automations | What each one says | The address you set |
 | **On by default:** automatic updates | Nothing; it downloads the new version | This project’s [releases](https://github.com/danro-dev/veil/releases) on GitHub |
 
@@ -165,7 +176,7 @@ Your keys are kept in Windows Credential Manager, never in a file.
 - **Your voice is understood on your computer.** No audio leaves it or is saved. The microphone opens with a button or a shortcut, and you can see it while it listens.
 - The clipboard and the notifications are off by default. Neither is saved to disk.
 - You can delete the history, notes and logs in one step, and keep your themes and settings.
-- Scenes run in a separate process, with no network or keyboard.
+- Scenes run in a separate process, with no network or keyboard. The pages the assistant writes open there too, with no network.
 
 ## How it works
 
@@ -201,7 +212,7 @@ Six features use parts of Windows with no public contract: hiding its taskbar, r
 
 ## Status
 
-Version 1.3 passes 501 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, speaking to it through a real microphone, and internet search, Claude and OpenAI keys, automations and calendar subscriptions against the real services: they were tested with stand-ins. ChatGPT with a plan was tested with a real account. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
+Version 1.4 passes 605 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, speaking to it through a real microphone, clicking a wallpaper with a real mouse, downloading the natural voices, and internet search, OpenRouter, NVIDIA, Claude and OpenAI accounts, automations and calendar subscriptions against the real services: they were tested with stand-ins. ChatGPT with a plan was tested with a real account. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
 
 Found a problem? [Open an issue](https://github.com/danro-dev/veil/issues), in English or Spanish, with the text from **Personalization → Advanced → Diagnostics**: it doesn’t include window titles or paths.
 

@@ -21,7 +21,6 @@ use crate::{
 /// Lo que se escribe a mano en esta sección. Una clave no está acá: esa no se puede volver a leer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Slot {
-    Model,
     Address,
     Ollama,
     Port,
@@ -44,13 +43,14 @@ pub struct Web {
     pub account: Option<String>,
     /// Hubo una, pero OpenAI terminó la sesión.
     pub ended: bool,
-    /// Se espera que entre en el navegador.
-    pub entering: bool,
-    /// Hablarle: cómo va, si ya está el reconocedor, la voz elegida y cuántas hay en ese idioma.
+    /// Se espera que entre en el navegador, y a cuál.
+    pub entering: Option<Who>,
+    /// Pedidos gratis que quedan hoy y cuántos eran.
+    pub left: Option<[u32; 2]>,
+    /// Hablarle: cómo va, si ya está el reconocedor y qué voces pueden contestar.
     pub voice: crate::voice::Show,
     pub heard: bool,
-    pub tone: Option<String>,
-    pub tones: usize,
+    pub voices: crate::voice::choose::View,
     /// Todavía no leyó que usa su plan.
     pub fresh: bool,
     pub mail: Health,
@@ -66,6 +66,8 @@ impl Web {
         Some(&found.1)
     }
 }
+/// Las condiciones de prueba de NVIDIA, en su sitio.
+const TERMS: &str = "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf";
 fn address(text: &str) -> Result<String, &'static str> {
     match net::check(text) {
         _ if text.is_empty() => Ok(String::new()),
@@ -86,7 +88,6 @@ impl Slot {
                 .unwrap_or_default()
         };
         match self {
-            Self::Model => c.mind.model().into(),
             Self::Address => c.mind.address.clone(),
             Self::Ollama => c.mind.ollama_at.clone(),
             Self::Port => c.hooks.port.to_string(),
@@ -103,7 +104,6 @@ impl Slot {
         let text = text.trim();
         let usual = crate::hooks::Hooks::default();
         match self {
-            Self::Model => c.mind.choose(text),
             Self::Address => c.mind.address = address(text)?,
             Self::Ollama => {
                 c.mind.ollama_at = if text.is_empty() {
@@ -156,7 +156,6 @@ impl Slot {
         match self {
             Self::Body(_) => 2000,
             Self::Address | Self::Ollama | Self::Flows | Self::Server | Self::Url(_) => 1000,
-            Self::Model => 200,
             Self::Topic => 64,
             Self::Port => 5,
             Self::Name(_) => 40,
@@ -166,7 +165,9 @@ impl Slot {
     /// Qué se ve cuando está vacío.
     pub fn hint(self) -> Option<&'static str> {
         Some(match self {
-            Self::Address => "https://openrouter.ai/api/v1",
+            Self::Address => {
+                crate::lang::pick("https://ia.ejemplo.com/v1", "https://ai.example.com/v1")
+            }
             Self::Flows => crate::lang::pick("https://n8n.ejemplo.com", "https://n8n.example.com"),
             Self::Url(_) => "https://…/webhook/…",
             Self::Body(_) => "{ }",
@@ -243,19 +244,16 @@ impl Panel {
             };
             (name, Action::Set("mind.provider", id), w == who)
         });
-        let mut service = Row::new(
-            tr!("Servicio"),
-            "mind.provider",
-            Kind::Choice(list.to_vec()),
-        );
+        let list = list.map(|(name, act, on)| (name.to_owned(), act, on));
+        let mut service = Row::new(tr!("Servicio"), "mind.provider", Kind::Names(list.to_vec()));
         service.keys.extend(["mind.address", "mind.ollama_at"]);
         let mut rows = vec![
             Row::title(tr!("Asistente")),
             Row::toggle(Toggle::Mind, c).words(tr!(
-                "ia inteligencia artificial claude openai chat gpt ollama"
+                "ia inteligencia artificial claude openai chat gpt ollama openrouter nvidia gratis"
             )),
             service.words(tr!(
-                "ia inteligencia artificial claude openai chat gpt ollama"
+                "ia inteligencia artificial claude openai chat gpt ollama openrouter nvidia gratis"
             )),
         ];
         match who {
@@ -263,29 +261,53 @@ impl Panel {
             Who::Ollama => rows.push(write(tr!("Dirección de Ollama"), Slot::Ollama)),
             _ => {}
         }
+        if who.trial() {
+            // Antes de la clave, no después: son condiciones para aceptar o no.
+            rows.push(Row::note(tr!("NVIDIA deja probar sus modelos sin pagar. Sus condiciones permiten solo probar y evaluar, prohíben mandarle datos personales y dicen que lo que escribas se usa para mejorar sus productos y sus modelos."), 3));
+            let to = |url: &str| Action::Mind(Ask::Link(url.into()));
+            rows.push(Row::pair(
+                tr!("La clave se crea en su página"),
+                (
+                    tr!("Crear una clave"),
+                    to("https://build.nvidia.com/settings/api-keys"),
+                ),
+                (tr!("Condiciones"), to(TERMS)),
+            ))
+        }
         if who == Who::Plan {
             rows.extend(self.plan_rows())
+        } else if who == Who::Router {
+            rows.extend(self.router_rows())
         } else if who != Who::Ollama {
             rows.push(key(tr!("Tu clave de API"), who.id()));
             rows.extend(self.stored(who.id(), who.name()))
         }
         // Sin una cuenta no hay modelos que elegir ni nada que probar.
-        let bare = who == Who::Plan && self.web.account.is_none();
-        let mut model = write(tr!("Modelo"), Slot::Model);
+        let bare = match who {
+            Who::Plan => self.web.account.is_none(),
+            Who::Router => self.web.key(who.id()).is_none(),
+            _ => false,
+        };
+        let now = self.model_name(c);
+        let now = if now.is_empty() {
+            tr!("Elegir…").to_owned()
+        } else {
+            now
+        };
+        let mut model = Row::button(tr!("Modelo"), &now, Action::Pick(Pick::Model));
         model.keys = vec![
             "mind.claude",
             "mind.chatgpt",
+            "mind.openrouter",
             "mind.openai",
+            "mind.nvidia",
             "mind.compatible",
             "mind.ollama",
         ];
         if !bare {
             rows.push(model);
-            rows.push(Row::pair(
-                tr!("Comprobar"),
-                (tr!("Probar"), Action::Mind(Ask::Probe)),
-                (tr!("Ver los modelos…"), Action::Mind(Ask::Models)),
-            ))
+            let try_it = Action::Mind(Ask::Probe);
+            rows.push(Row::button(tr!("Comprobar"), tr!("Probar"), try_it))
         }
         if !bare || self.web.mind.mood != Mood::Idle {
             rows.push(self.state(&self.web.mind, tr!("Todavía no se probó")))
@@ -293,9 +315,10 @@ impl Panel {
         rows.push(Row::toggle(Toggle::MindTools, c));
         if c.mind.tools {
             rows.push(Row::toggle(Toggle::MindWeb, c));
-            rows.push(Row::toggle(Toggle::MindMachine, c));
-            rows.push(Row::toggle(Toggle::MindNotes, c));
-            rows.push(Row::toggle(Toggle::MindAgenda, c))
+            let why = tr!("NVIDIA no acepta datos personales");
+            for own in [Toggle::MindMachine, Toggle::MindNotes, Toggle::MindAgenda] {
+                rows.push(Row::toggle(own, c).unless(who.trial(), why))
+            }
         }
         let mut note = match who {
             Who::Ollama if !c.mind.away() => {
@@ -303,6 +326,12 @@ impl Panel {
             }
             Who::Plan => {
                 tr!("Solo cuando preguntás, viajan a OpenAI tu pregunta, esa conversación y el texto que sumes. No se cobra aparte: gasta del uso que incluye tu plan, el mismo que usás en ChatGPT.").to_owned()
+            }
+            Who::Router => {
+                tr!("Solo cuando preguntás, tu pregunta, esa conversación y el texto que sumes van a OpenRouter, que se los pasa a quien corre el modelo elegido. Con un modelo gratis, ese tercero puede guardarlos para mejorar los suyos: lo decidís en los ajustes de privacidad de tu cuenta.").to_owned()
+            }
+            Who::Nvidia => {
+                tr!("Solo cuando preguntás, viajan a NVIDIA tu pregunta, esa conversación y el texto que sumes.").to_owned()
             }
             _ if !c.mind.away() => {
                 tr!("Ese servicio está en tu equipo. Lo que haga después con lo que recibe depende de él.").to_owned()
@@ -347,10 +376,27 @@ impl Panel {
         );
         let why = tr!("Solo a un costado");
         rows.push(Row::toggle(Toggle::MindPin, c).unless(c.mind.side == "center", why));
+        rows.push(Row::knob(Knob::MindWide));
+        rows.push(Row::knob(Knob::MindText));
+        rows.push(Row::toggle(Toggle::MindKeep, c));
+        rows.push(Row::note(
+            tr!("Quedan cifradas en este equipo. Al apagarlo se borran las guardadas."),
+            1,
+        ));
+        rows.push(Row::title(tr!("Quién te atiende")));
+        rows.push(
+            Row::new(
+                tr!("Mascota del asistente"),
+                "mind.pet",
+                Kind::Tiles(style::Tiles::Mascots),
+            )
+            .words(tr!("vel tul robot gato mascota personaje avatar logo")),
+        );
         rows.extend(self.voice_rows(c));
+        rows.extend(self.tone_rows(c));
         rows
     }
-    /// Hablarle: el reconocedor, el idioma, si contesta en voz y con cuál.
+    /// Hablarle: el reconocedor, el idioma y si contesta en voz.
     fn voice_rows(&self, c: &Config) -> Vec<Row> {
         use crate::voice::{pack, Do as Voice};
         let act = |what| Action::Mind(Ask::Voice(what));
@@ -403,33 +449,177 @@ impl Panel {
         rows.push(Row::toggle(Toggle::MindSpeak, c));
         let why = tr!("Con las respuestas en voz");
         rows.push(Row::toggle(Toggle::MindTalk, c).unless(!c.mind.speak, why));
-        rows.push(
-            match &web.tone {
-                Some(tone) => {
-                    let label = say!("Voz · {tone}", "Voice · {tone}");
-                    let hear = (tr!("Escuchar"), act(Voice::Try));
-                    if web.tones > 1 {
-                        Row::pair(&label, (tr!("Otra voz"), act(Voice::Next)), hear)
-                    } else {
-                        Row::button(&label, hear.0, hear.1)
-                    }
-                }
-                None => {
-                    let label = tr!("Windows no tiene una voz en ese idioma");
-                    Row::button(label, tr!("Agregar en Windows"), act(Voice::Tones))
-                }
-            }
-            .with("mind.tone"),
-        );
         let note = tr!("Lo que decís se entiende en este equipo: ningún audio sale ni se guarda. Al asistente le llega el texto. El micrófono se abre con su botón o con el atajo, y mientras escucha se ve en pantalla.");
         rows.push(Row::note(note, note.chars().count().div_ceil(96) as i32));
         rows
     }
+    /// Quién contesta: las voces de Windows y las naturales, con su descarga.
+    fn tone_rows(&self, c: &Config) -> Vec<Row> {
+        use crate::voice::{
+            choose::Do as Own,
+            natural::pack::{BYTES, MEMORY, ROOM},
+            Do as Voice,
+        };
+        let act = |what| Action::Mind(Ask::Voice(what));
+        let own = |what| act(Voice::Natural(what));
+        let v = &self.web.voices;
+        let size = |n: u64| n / 1_000_000;
+        let lines = |text: &str| text.chars().count().div_ceil(96) as i32;
+        let words = tr!("voz voces hablar leer natural supertonic humana");
+        let line = |(i, t): (usize, &crate::voice::choose::Tone)| {
+            let (on, trying) = (v.now == Some(i), v.trying == Some(i));
+            let row = Row::new(&t.name, "", Kind::Tone { i, on, trying });
+            if on {
+                row.with("mind.tone")
+            } else {
+                row
+            }
+        };
+        let some = |natural| {
+            let own = v.list.iter().enumerate();
+            own.filter(move |(_, t)| t.natural == natural).map(line)
+        };
+        let mut rows = vec![Row::title(tr!("Quién te contesta"))];
+        rows.extend(some(false));
+        if rows.len() == 1 {
+            let label = tr!("Windows no tiene una voz en ese idioma");
+            let add = tr!("Agregar en Windows");
+            rows.push(Row::button(label, add, act(Voice::Tones)).words(words))
+        }
+        rows.push(Row::title(tr!("Voces naturales")));
+        rows.extend(some(true));
+        let all = size(BYTES);
+        let name = tr!("Supertonic 3, de Supertone");
+        let more = match v.getting {
+            Some(part) => {
+                let n = (part * 100.) as i32;
+                let label = say!(
+                    "Bajando las voces · {n} % de {all} MB",
+                    "Downloading the voices · {n}% of {all} MB"
+                );
+                Row::button(&label, tr!("Cancelar"), own(Own::Quit))
+            }
+            None if v.ready => {
+                let label = format!("{name} · {} MB", size(ROOM));
+                Row::button(&label, tr!("Borrar"), own(Own::Forget))
+            }
+            None if v.kept > 0 => {
+                let left = size(BYTES.saturating_sub(v.kept)).max(1);
+                let label = say!("Faltan {left} MB", "{left} MB left");
+                let go = (tr!("Seguir bajando"), own(Own::Get));
+                Row::pair(&label, go, (tr!("Borrar"), own(Own::Forget)))
+            }
+            None => {
+                let text = say!("Bajar ({all} MB)", "Download ({all} MB)");
+                Row::button(name, &text, own(Own::Get))
+            }
+        };
+        rows.push(more.words(words));
+        if let Some(why) = &v.fault {
+            rows.push(Row::new(why, "", Kind::State(Mood::Bad)))
+        }
+        if v.ready {
+            // Lo que se midió acá, no lo que promete nadie.
+            let (mood, text) = match v.pace {
+                _ if v.pacing => (
+                    Mood::Busy,
+                    tr!("Midiendo en este equipo, sin que suene…").into(),
+                ),
+                Some(p) => {
+                    let ten = crate::lang::decimal(format!("{:.1}", p.ratio * 10.));
+                    if p.good() {
+                        (Mood::Good, say!(
+                            "Recomendadas para este equipo: prepara 10 segundos de voz en {ten} s",
+                            "Recommended for this computer: it prepares 10 seconds of speech in {ten} s"
+                        ))
+                    } else {
+                        (Mood::Bad, say!(
+                            "Lentas en este equipo: 10 segundos de voz le llevan {ten} s. Conviene una de Windows",
+                            "Slow on this computer: 10 seconds of speech take {ten} s. A Windows voice fits better"
+                        ))
+                    }
+                }
+                None => (Mood::Idle, tr!("Todavía no se midió en este equipo").into()),
+            };
+            rows.push(Row::new(&text, "", Kind::State(mood)));
+            if !v.pacing {
+                let label = tr!("Cuánto demora en este equipo");
+                let text = if v.pace.is_some() {
+                    tr!("Medir de nuevo")
+                } else {
+                    tr!("Medir")
+                };
+                rows.push(Row::button(label, text, own(Own::Pace)))
+            }
+        } else {
+            let (room, memory) = (size(ROOM), MEMORY);
+            let note = say!(
+                "Diez voces que suenan más a persona. Se bajan una vez de Hugging Face y GitHub, ocupan {room} MB y usan unos {memory} MB de memoria solo mientras hablan. Andan sin internet, en español, inglés, italiano, portugués y 27 idiomas más. Al terminar, VEIL mide si este equipo las prepara a tiempo. Su licencia, OpenRAIL-M, prohíbe algunos usos.",
+                "Ten voices that sound more like a person. They’re downloaded once from Hugging Face and GitHub, take {room} MB and use about {memory} MB of memory only while they speak. They work offline, in English, Spanish, Italian, Portuguese and 27 more languages. When it’s done, VEIL measures whether this computer prepares them in time. Their license, OpenRAIL-M, prohibits some uses."
+            );
+            rows.push(Row::note(&note, lines(&note)))
+        }
+        if v.lacks {
+            let why = tr!("Necesitan Microsoft Visual C++, que no está en este equipo");
+            let open = (tr!("Abrir su página"), own(Own::Needs));
+            rows.push(Row::new(why, "", Kind::State(Mood::Bad)));
+            rows.push(Row::button("Microsoft Visual C++", open.0, open.1))
+        }
+        let label = tr!("Gratis, con usos prohibidos");
+        rows.push(Row::button(label, tr!("Ver la licencia"), own(Own::Terms)));
+        // Solo el interruptor de contestar en voz las hace hablar.
+        if !c.mind.speak {
+            let note = tr!(
+                "Con «Contestar en voz» apagado, leen una respuesta solo cuando tocás su parlante."
+            );
+            rows.push(Row::note(note, lines(note)))
+        }
+        rows
+    }
     /// La cuenta de ChatGPT: entrar, salir y cuánto queda del plan. No hay clave que mostrar.
+    /// La cuenta de OpenRouter: entrar, o lo que queda gratis y salir.
+    fn router_rows(&self) -> Vec<Row> {
+        let web = &self.web;
+        let words = tr!("cuenta gratis iniciar sesión login openrouter");
+        let name = Who::Router.id();
+        if web.entering == Some(Who::Router) {
+            let label = tr!("Terminá de entrar en el navegador");
+            return vec![Row::button(label, tr!("Cancelar"), Action::Mind(Ask::Quit)).words(words)];
+        }
+        let Some(hint) = web.key(name) else {
+            let enter = Action::Mind(Ask::Enter(Who::Router));
+            return vec![
+                Row::button(
+                    tr!("Hay modelos gratis, sin copiar una clave"),
+                    tr!("Continuar con OpenRouter"),
+                    enter,
+                )
+                .words(words),
+                Row::note(tr!("Gratis son hasta 20 pedidos por minuto y 50 por día; 1000 por día si alguna vez compraste 10 créditos."), 1),
+                key(tr!("O pegá una clave tuya"), name),
+            ];
+        };
+        let label = say!(
+            "Cuenta conectada · clave {hint}",
+            "Account connected · key {hint}"
+        );
+        let keys = (tr!("Ver mis claves"), Action::Mind(Ask::Keys));
+        let today = match web.left {
+            Some([left, most]) => say!(
+                "Gratis hoy: quedan {left} de {most} pedidos",
+                "Free today: {left} of {most} requests left"
+            ),
+            None => tr!("Los modelos gratis tienen un tope de pedidos por día").to_owned(),
+        };
+        vec![
+            Row::button(&label, tr!("Desconectar"), Action::Mind(Ask::Leave)).words(words),
+            Row::button(&today, keys.0, keys.1),
+        ]
+    }
     fn plan_rows(&self) -> Vec<Row> {
         let web = &self.web;
         let words = tr!("cuenta plan suscripción iniciar sesión login plus pro codex");
-        if web.entering {
+        if web.entering == Some(Who::Plan) {
             let label = tr!("Terminá de entrar en el navegador");
             return vec![Row::button(label, tr!("Cancelar"), Action::Mind(Ask::Quit)).words(words)];
         }
@@ -440,7 +630,9 @@ impl Panel {
                 tr!("Usá tu plan de ChatGPT, sin una clave")
             };
             let enter = tr!("Continuar con ChatGPT");
-            return vec![Row::button(label, enter, Action::Mind(Ask::Enter)).words(words)];
+            return vec![
+                Row::button(label, enter, Action::Mind(Ask::Enter(Who::Plan))).words(words),
+            ];
         };
         let label = if mail.is_empty() {
             tr!("Cuenta conectada").into()
@@ -639,14 +831,6 @@ impl Panel {
         ));
         rows
     }
-    pub(super) fn model_choices(&self) -> Vec<(String, String, &'static str)> {
-        let all = self.web.models.iter();
-        all.map(|m| {
-            let detail = if m.away { tr!("Corre en la nube") } else { "" };
-            (m.id.clone(), m.name.clone(), detail)
-        })
-        .collect()
-    }
 }
 impl Painter<'_> {
     pub(super) fn flow(&mut self, i: usize, unit: i32, c: &Config) {
@@ -664,6 +848,48 @@ impl Painter<'_> {
             self.icon(area, glyph(id), &name, act, id == now);
             self.option(true, id == now)
         }
+    }
+    /// Una voz: se elige tocando el renglón y se escucha con su botón.
+    pub(super) fn tone_line(
+        &mut self,
+        [y, h]: [i32; 2],
+        label: &str,
+        i: usize,
+        [on, trying, show]: [bool; 3],
+    ) {
+        use crate::voice::Do as Voice;
+        let (b, t) = (self.b, self.t);
+        let act = |what| Action::Mind(Ask::Voice(what));
+        let (hear, hush) = (tr!("Escuchar"), tr!("Parar"));
+        // El mismo ancho en las dos formas: el botón no baila.
+        let small = b.measure(hear, 13, false).max(b.measure(hush, 13, false)) + 32;
+        let area = [
+            self.l.left + 24,
+            y,
+            self.l.edge - small - self.l.left - 32,
+            h,
+        ];
+        self.glow(area, t.inner);
+        self.push(area, label, act(Voice::Pick(i)));
+        self.option(true, on);
+        if show {
+            let dot = [self.l.text, y + h / 2 - 8, 16, 16];
+            b.stroke(dot, 8, 1.5, if on { t.accent } else { t.muted });
+            if on {
+                b.rect(dot[0] + 4, dot[1] + 4, 8, 8, 4, t.accent)
+            }
+            let area = [
+                self.l.text + 26,
+                y,
+                self.l.edge - small - self.l.text - 40,
+                h,
+            ];
+            b.text(label, area, 13, t.fg, on, false)
+        }
+        let text = if trying { hush } else { hear };
+        let name = format!("{text}: {label}");
+        let area = [self.l.edge - small, y + 2, small, h - 4];
+        self.named(area, text, &name, act(Voice::Sample(i)), trying)
     }
     /// Cómo anda una conexión: un punto de color y lo que pasó, en palabras.
     pub(super) fn health(&self, mood: Mood, text: &str, [x, y, w, h]: Area, lines: i32) {
@@ -699,7 +925,7 @@ impl Panel {
         c.mind.provider = Who::Plan.id().into();
         c.mind.chatgpt = if case == 2 { "gpt-6.2-sol" } else { "" }.into();
         let web = &mut self.web;
-        web.entering = case == 1;
+        web.entering = (case == 1).then_some(Who::Plan);
         web.models.clear();
         web.mind = match case {
             0 => Health::default(),
@@ -712,6 +938,166 @@ impl Panel {
         };
         if case < 2 {
             web.account = None
+        }
+    }
+    /// OpenRouter sin conectar, entrando y conectado; NVIDIA, y la lista para elegir un modelo.
+    #[cfg(debug_assertions)]
+    pub fn show_models(&mut self, c: &mut Config, case: usize) {
+        let who = if case == 3 { Who::Nvidia } else { Who::Router };
+        c.mind.provider = who.id().into();
+        let web = &mut self.web;
+        web.entering = (case == 1).then_some(who);
+        web.left = (case == 2).then_some([43, 50]);
+        web.keys.retain(|k| k.0 != who.id());
+        if case == 2 || case > 3 {
+            web.keys.push((who.id().into(), "•••• 9c1e".into()))
+        }
+        web.mind = match case {
+            0 | 3 => Health::default(),
+            1 => Health::busy(tr!("Esperando al navegador…")),
+            5 => Health::bad(crate::mind::client::Fault::Down.text(who)),
+            _ => Health::good(say!(
+                "{n} modelos disponibles",
+                "{n} models available",
+                n = 326
+            )),
+        };
+        let one = |id: &str, name: &str, free, tools, sees, room| Model {
+            id: id.into(),
+            name: name.into(),
+            away: false,
+            free,
+            tools: Some(tools),
+            sees: Some(sees),
+            room,
+        };
+        web.models = vec![
+            one(
+                "openrouter/free",
+                "Free Models Router",
+                true,
+                true,
+                true,
+                200,
+            ),
+            one(
+                "google/gemma-5-27b-it:free",
+                "Google: Gemma 5 27B",
+                true,
+                true,
+                true,
+                262,
+            ),
+            one(
+                "z-ai/glm-5.3-air:free",
+                "Z.AI: GLM 5.3 Air",
+                true,
+                true,
+                false,
+                131,
+            ),
+            one(
+                "meta-llama/llama-5-8b:free",
+                "Meta: Llama 5 8B",
+                true,
+                false,
+                false,
+                128,
+            ),
+            one(
+                "anthropic/claude-opus-5.6",
+                "Anthropic: Claude Opus 5.6",
+                false,
+                true,
+                true,
+                1000,
+            ),
+            one(
+                "anthropic/claude-sonnet-5.6",
+                "Anthropic: Claude Sonnet 5.6",
+                false,
+                true,
+                true,
+                1000,
+            ),
+            one(
+                "deepseek/deepseek-v4.2",
+                "DeepSeek: DeepSeek V4.2",
+                false,
+                true,
+                false,
+                1049,
+            ),
+            one(
+                "mistralai/mistral-large-4",
+                "Mistral: Mistral Large 4",
+                false,
+                true,
+                true,
+                262,
+            ),
+            one("openai/gpt-6.2", "OpenAI: GPT-6.2", false, true, true, 1049),
+            one(
+                "qwen/qwen4-35b-a3b",
+                "Qwen: Qwen4 35B A3B",
+                false,
+                true,
+                true,
+                262,
+            ),
+        ]
+    }
+    /// Las voces sin bajar, bajando, a medias, listas, en un equipo lento y con algo que falló.
+    #[cfg(debug_assertions)]
+    pub fn show_voices(&mut self, c: &mut Config, case: usize) {
+        use crate::voice::{
+            choose::{Tone, View},
+            natural::{self, pack::Pace},
+        };
+        self.show_links(c, false);
+        let ready = matches!(case, 3..=6);
+        let windows = ["Helena", "Laura", "Pablo"].map(|n| Tone {
+            key: n.into(),
+            name: format!("Microsoft {n} (Windows)"),
+            natural: false,
+        });
+        let more = natural::STYLES.iter().filter(|_| ready).map(|s| Tone {
+            key: natural::key(s),
+            name: natural::name(s),
+            natural: true,
+        });
+        let pace = |ratio| Pace {
+            ratio,
+            load: 1.2,
+            memory: 495,
+        };
+        c.mind.speak = case != 0;
+        self.web.voices = View {
+            list: windows.into_iter().chain(more).collect(),
+            now: Some(if case == 3 { 3 } else { 1 }),
+            trying: (case == 3).then_some(9),
+            ready,
+            getting: (case == 1).then_some(0.42),
+            kept: if case == 2 { 310_000_000 } else { 0 },
+            lacks: case == 7,
+            pacing: case == 5,
+            pace: match case {
+                3 | 6 => Some(pace(0.44)),
+                4 => Some(pace(1.63)),
+                _ => None,
+            },
+            fault: match case {
+                2 => Some(
+                    tr!("Se cortó la descarga. Lo que ya bajó queda: podés seguir desde ahí")
+                        .into(),
+                ),
+                6 => Some(say!(
+                    "La voz natural no anduvo y contesta la de Windows ({why})",
+                    "The natural voice didn’t work, so the Windows one answers ({why})",
+                    why = "vocoder.onnx"
+                )),
+                _ => None,
+            },
         }
     }
     /// Datos inventados para dibujar la sección sin conectarse a nada.
@@ -750,8 +1136,7 @@ impl Panel {
                 .map(|k| (k.to_owned(), "•••• 4f2a".to_owned()))
                 .into(),
             heard: true,
-            tone: Some("Laura".into()),
-            tones: 3,
+            voices: Default::default(),
             voice: Default::default(),
             mind: state(
                 Mood::Good,
@@ -760,8 +1145,7 @@ impl Panel {
             models: ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]
                 .map(|m| Model {
                     id: m.into(),
-                    name: m.into(),
-                    away: false,
+                    ..Default::default()
                 })
                 .into(),
             mail: state(
@@ -774,7 +1158,8 @@ impl Panel {
             ),
             account: Some("vera@example.com".into()),
             ended: false,
-            entering: false,
+            entering: None,
+            left: None,
             fresh: true,
             last: Some(("Claude Code".into(), 14 * 60 + 20)),
             flows: state(

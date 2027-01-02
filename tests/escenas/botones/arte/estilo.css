@@ -1,0 +1,5 @@
+html, body { margin: 0; height: 100%; overflow: hidden; font: 600 40px "Segoe UI", sans-serif; color: #eaf2ff; background: linear-gradient(140deg, #12233f, #3b1f4d) }
+body { display: flex; align-items: center; justify-content: center; gap: 40px }
+button { font: inherit; color: inherit; padding: 40px 60px; border: 2px solid #8fb8ff; border-radius: 28px; background: #ffffff18 }
+button:hover { background: #ffffff40 }
+#cuenta { min-width: 140px; text-align: center; font-size: 90px }

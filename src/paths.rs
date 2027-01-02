@@ -27,6 +27,10 @@ pub fn tame() -> bool {
 pub fn root() -> &'static Path {
     ROOT.get().expect(tr!("Carpeta de datos sin inicializar"))
 }
+/// Ya se sabe dónde van los datos.
+pub fn known() -> bool {
+    ROOT.get().is_some()
+}
 pub fn config() -> PathBuf {
     root().join("config.toml")
 }

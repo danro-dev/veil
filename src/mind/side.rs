@@ -189,6 +189,8 @@ impl Ui {
     }
     /// El icono de la barra se enciende mientras el asistente está abierto, escucha o contesta.
     pub fn mind_light(&mut self) {
+        self.mind_door();
+        self.pet_wake();
         let on = self.on_page(Page::Mind) || self.mind.busy || self.voice.show.phase != Phase::Off;
         if std::mem::replace(&mut self.mind.side.lit, on) != on {
             self.topbar()
@@ -205,7 +207,7 @@ impl Ui {
             0
         };
         let dock = own.then(|| (self.dock_rest(), self.l.edge));
-        let wide = (Page::Mind.size().0 as f32 * scale) as i32;
+        let wide = (self.c.mind.wide as f32 * scale) as i32;
         let gap = (GAP * scale).round() as i32;
         strip(work, bar, dock, self.mind_edge() == Some(true), wide, gap)
     }

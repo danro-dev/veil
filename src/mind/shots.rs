@@ -1,5 +1,6 @@
 //! Imágenes de las conexiones, con datos inventados: no se le pregunta nada a nadie.
 use crate::{
+    mascot::{self, stage, Mood},
     panel::{section, Page, Pick, View},
     themes, Theme, Ui,
 };
@@ -14,6 +15,14 @@ impl Ui {
     /// La página del asistente en cada momento.
     fn shoot_mind(&mut self, tail: &str, cases: &[usize]) {
         for case in cases {
+            stage::pick(&self.c.mind.pet, false);
+            stage::pose(match case {
+                0..=1 | 28 => Mood::Hello,
+                22 => Mood::Write,
+                2 | 21 => Mood::Glad,
+                _ => Mood::Idle,
+            });
+            self.panel.talk.pet.away();
             self.panel.open(Page::Mind);
             self.panel.sample_mind(*case);
             self.shoot_card(&format!("asistente-{case}{tail}"))
@@ -39,6 +48,43 @@ impl Ui {
         self.panel.show_plan(&mut self.c, case);
         self.shoot_card(&format!("chatgpt-{case}{tail}"))
     }
+    /// Los servicios con modelos gratis y cómo se elige uno.
+    fn shoot_models(&mut self, tail: &str, cases: &[usize]) {
+        for case in cases {
+            self.panel.section = section::LINKS;
+            self.panel.open(Page::Settings);
+            self.panel.view = if *case > 3 {
+                View::Pick(Pick::Model)
+            } else {
+                View::Rows
+            };
+            self.panel.show_links(&mut self.c, false);
+            self.panel.show_models(&mut self.c, *case);
+            self.panel.find = match case {
+                6 => "gratis".into(),
+                7 => "acme/otro-modelo".into(),
+                _ => String::new(),
+            };
+            self.shoot_card(&format!("modelos-{case}{tail}"));
+            self.panel.find.clear()
+        }
+    }
+    /// Solo elegir el modelo, con los temas y la letra que más lo aprietan.
+    pub fn preview_models(&mut self) {
+        let (own, theme) = (self.c.clone(), self.t.clone());
+        self.shoot_models("", &[0, 1, 2, 3, 4, 5, 6, 7]);
+        self.shoot_mind("", &[0]);
+        self.c.mode = "light".into();
+        self.t = Theme::with(&self.c, "", true);
+        self.shoot_models("-claro", &[4]);
+        self.t = Theme::plain();
+        self.shoot_models("-contraste", &[3, 4]);
+        self.t = theme;
+        self.c.text_scale = 1.5;
+        self.shoot_models("-grande", &[2, 3, 4]);
+        self.shoot_mind("-grande", &[0]);
+        self.c = own
+    }
     /// Solo lo de ChatGPT, con los temas y la letra que más lo aprietan.
     pub fn preview_plan(&mut self) {
         let (own, theme) = (self.c.clone(), self.t.clone());
@@ -56,16 +102,79 @@ impl Ui {
         self.shoot_mind("-grande", &[0, 9]);
         self.c = own
     }
+    /// Las dos mascotas en cada estado, de cuerpo entero y en los lugares chicos, con cada tema.
+    pub fn preview_mascots(&mut self) {
+        let own = self.t.clone();
+        let light = {
+            let mut c = self.c.clone();
+            c.mode = "light".into();
+            Theme::with(&c, "", true)
+        };
+        for (name, t) in [
+            ("oscuro", own),
+            ("claro", light),
+            ("contraste", Theme::plain()),
+        ] {
+            let moods = mascot::MOODS;
+            let (w, h) = (moods.len() as i32 * 128, 560);
+            let b = crate::Canvas::new(w, h);
+            b.rect(0, 0, w, h, 0, t.bg | 0xff00_0000);
+            for (row, id) in ["robot", "cat"].into_iter().enumerate() {
+                for (i, mood) in moods.into_iter().enumerate() {
+                    stage::pick(id, false);
+                    stage::pose(mood);
+                    let (x, y) = (i as i32 * 128, row as i32 * 280);
+                    let seat = stage::Seat::whole(x as f32 + 64., y as f32 + 168., 120.);
+                    stage::Place::default().put(&b, &t, seat, false);
+                    let face = stage::Seat::ring([x + 8, y + 196, 44]);
+                    stage::Place::default().put(&b, &t, face, false);
+                    for (n, side) in [(0, 28.), (1, 20.)] {
+                        let at = [(x + 64 + n * 32) as f32, y as f32 + 204., side];
+                        stage::mark(&b, &t, at, 16, t.fg, 1.)
+                    }
+                    b.text(
+                        &format!("{mood:?}"),
+                        [x, y + 246, 128, 22],
+                        12,
+                        t.muted,
+                        false,
+                        true,
+                    )
+                }
+            }
+            b.save(&format!("conexiones-mascotas-{name}.preview.png"))
+        }
+        // La conversación y los ajustes con cada una.
+        for id in ["cat", "logo", "icon"] {
+            self.c.mind.pet = id.into();
+            self.shoot_mind(&format!("-{id}"), &[0, 1, 21, 28])
+        }
+        self.c.mind.pet = "robot".into();
+        self.shoot_mind("", &[0, 1, 21, 22, 28]);
+        self.c.text_scale = 1.5;
+        self.shoot_mind("-grande", &[0, 21, 28]);
+        self.c.text_scale = 1.;
+        self.shoot_links("", false, 3)
+    }
     /// Solo el asistente con lo de la persona, para mirarlo rápido.
     pub fn preview_hands(&mut self) {
         let (own, theme) = (self.c.clone(), self.t.clone());
-        self.shoot_mind("", &[1, 4, 10, 11]);
+        self.shoot_mind("", &[1, 10, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
         self.shoot_links("", false, 2);
+        self.c.mode = "light".into();
+        self.t = Theme::with(&self.c, "", true);
+        self.shoot_mind("-claro", &[21, 25]);
+        self.c.mode = own.mode.clone();
         self.t = Theme::plain();
-        self.shoot_mind("-contraste", &[10]);
+        self.shoot_mind("-contraste", &[10, 21, 26]);
         self.t = theme;
         self.c.text_scale = 1.5;
-        self.shoot_mind("-grande", &[1, 10, 11]);
+        self.shoot_mind("-grande", &[1, 10, 21, 25]);
+        self.c.text_scale = own.text_scale;
+        self.c.mind.wide = 400;
+        self.shoot_mind("-angosto", &[21, 26, 30]);
+        self.c.mind.wide = 680;
+        self.shoot_mind("-ancho", &[21, 23]);
         self.c = own
     }
     /// Solo el panel del costado, de los dos lados, y su botón en la barra.
@@ -110,8 +219,23 @@ impl Ui {
         self.shoot_links("-grande", false, 1);
         self.c = own
     }
+    /// Quién contesta, en cada momento de las voces que se bajan.
+    fn shoot_voices(&mut self, tail: &str, cases: &[usize], parts: usize) {
+        for case in cases {
+            self.panel.section = section::LINKS;
+            self.panel.open(Page::Settings);
+            self.panel.view = View::Rows;
+            self.panel.show_voices(&mut self.c, *case);
+            self.panel.scroll_by(-(1 << 21));
+            for part in 0..parts {
+                self.shoot_card(&format!("voces-{case}-{part}{tail}"));
+                self.panel.scroll_by(self.panel.height - 40)
+            }
+        }
+    }
     /// Solo hablarle: en la página, en la isla y en Conexiones.
     pub fn preview_voice(&mut self) {
+        self.preview_tones();
         let (own, theme) = (self.c.clone(), self.t.clone());
         self.c.mind.speak = true;
         self.shoot_mind("", &[1, 12, 13, 14, 15, 16]);
@@ -125,6 +249,20 @@ impl Ui {
         self.t = theme;
         self.c.text_scale = 1.5;
         self.shoot_mind("-grande", &[12, 13, 15]);
+        self.c = own
+    }
+    fn preview_tones(&mut self) {
+        let (own, theme) = (self.c.clone(), self.t.clone());
+        self.shoot_voices("", &[0, 1, 2, 3, 4, 5, 6, 7], 4);
+        self.c = own.clone();
+        self.c.mode = "light".into();
+        self.t = Theme::with(&self.c, "", true);
+        self.shoot_voices("-claro", &[3], 4);
+        self.t = Theme::plain();
+        self.shoot_voices("-contraste", &[3], 4);
+        self.t = theme;
+        self.c.text_scale = 1.5;
+        self.shoot_voices("-grande", &[0, 3], 6);
         self.c = own
     }
     pub fn preview_links(&mut self) {

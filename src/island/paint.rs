@@ -59,6 +59,8 @@ pub struct Out {
     pub hero: Option<Hero>,
     /// Dónde van las barras de la música y su color.
     pub beat: Option<([i32; 4], u32)>,
+    /// Dónde va la mascota.
+    pub pet: Option<[i32; 3]>,
     /// El recorrido de la canción.
     pub track: Option<[i32; 4]>,
     /// Alto de lo que se desplaza y de su ventana.
@@ -275,6 +277,7 @@ impl Pen<'_> {
                     b.arc(area, width, [0., 360. * part.min(1.)], color)
                 }
             }
+            Mark::Pet => self.out.pet = Some([x - 3, y - 3, side + 6]),
             Mark::Dots => {
                 let d = (side / 5).max(3);
                 for i in 0..3 {

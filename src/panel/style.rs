@@ -26,6 +26,8 @@ pub enum Tiles {
     Materials,
     Styles,
     Shapes,
+    /// Con qué se muestra el asistente.
+    Mascots,
 }
 impl Tiles {
     fn list(self) -> &'static [(&'static str, &'static str)] {
@@ -33,6 +35,7 @@ impl Tiles {
             Self::Materials => &crate::theme::MATERIALS,
             Self::Styles => &plates::STYLES,
             Self::Shapes => &plates::SHAPES,
+            Self::Mascots => &crate::mascot::CHOICES,
         }
     }
     fn key(self) -> &'static str {
@@ -40,6 +43,7 @@ impl Tiles {
             Self::Materials => "material",
             Self::Styles => "icon_style",
             Self::Shapes => "icon_shape",
+            Self::Mascots => "mind.pet",
         }
     }
     /// Columnas y alto de cada muestra.
@@ -48,6 +52,7 @@ impl Tiles {
             Self::Materials => (4, 104),
             Self::Styles => (3, 88),
             Self::Shapes => (6, 74),
+            Self::Mascots => (4, 124),
         }
     }
     pub fn height(self) -> i32 {
@@ -197,6 +202,7 @@ impl Painter<'_> {
             Tiles::Materials => &c.material,
             Tiles::Styles => &c.icon_style,
             Tiles::Shapes => &c.icon_shape,
+            Tiles::Mascots => &c.mind.pet,
         };
         let (cols, tall) = kind.grid();
         let list = kind.list();
@@ -235,6 +241,11 @@ impl Painter<'_> {
                         } else {
                             b.paint(&form, &ink)
                         }
+                    }
+                    Tiles::Mascots => {
+                        b.rect(x, top, w, h, t.inner, self.surface);
+                        self.glow(r, t.inner);
+                        crate::mascot::stage::sample(b, t, id, [x + w / 2, top + h - 32], 76)
                     }
                 }
                 let label = [x + 4, top + h - 27, w - 8, 24];

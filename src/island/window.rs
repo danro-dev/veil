@@ -10,7 +10,9 @@ use super::{
 use crate::{
     active, bar, cursor, display, displays,
     draw::Cache,
-    glass, media,
+    glass,
+    mascot::stage,
+    media,
     menu::{Origin, Side},
     menus::{Command, Item},
     monitor_at, osd,
@@ -356,6 +358,11 @@ pub fn compose(b: &Canvas, axis: i32, s: &Scene) -> [i32; 4] {
             let left = start + x + i as i32 * (bar + gap);
             b.rect(left, y + (h - tall) / 2, bar, tall, bar / 2, ink)
         }
+    }
+    if let Some(area) = s.new.out.pet {
+        let start = (axis - s.new.canvas.w / 2) as f32;
+        let [x, y, side] = area.map(|v| v as f32 * k);
+        stage::mark(b, s.t, [start + x, y, side], 0, 0, seen)
     }
     let f = f.ceil() as i32 + 1;
     [left - f, 0, wide + 2 * f, tall + 1]
@@ -1051,7 +1058,8 @@ impl Ui {
         let animate = crate::motion::allowed(&self.c);
         let c = &self.c.island;
         let Some(v) = &self.island.view else { return };
-        let beat = v.shown && v.new.out.beat.is_some() && animate && !v.pace.running();
+        let lively = v.new.out.beat.is_some() || v.new.out.pet.is_some();
+        let beat = v.shown && lively && animate && !v.pace.running();
         timer(self.dock, BEAT, beat.then_some(66));
         // Lo que avanza por segundo: la canción mientras se ve su recorrido.
         let song = v.facts.song.as_ref().is_some_and(|s| s.playing) && v.new.out.track.is_some();

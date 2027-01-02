@@ -782,6 +782,8 @@ impl Ui {
         self.panel.recording = None;
         self.panel.samples.clear();
         visible(self.window, false);
+        // Un ejemplo de voz se escucha desde acá.
+        self.voice_left();
         FACE.with_borrow_mut(|f| f.dc = 0);
         self.card = Canvas::new(1, 1);
         uia::touch(uia::PANEL);

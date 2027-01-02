@@ -75,7 +75,7 @@ let theme = TONES.vino, map = null, wide = 1.78, time = 70, last = 0, queued = f
 const hand = [0, 0, 0], goal = [0, 0]; let seen = -1e9
 addEventListener('pointermove', e => { goal[0] = (e.clientX / innerWidth - .5) * wide; goal[1] = .5 - e.clientY / innerHeight; seen = performance.now() })
 function size() {
-  const k = Math.min(devicePixelRatio, Math.sqrt(2.1e6 / Math.max(1, innerWidth * innerHeight)))
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.1e6 / Math.max(1, innerWidth * innerHeight)))
   canvas.width = innerWidth * k; canvas.height = innerHeight * k; wide = canvas.width / canvas.height
   // La tela no tiene detalle fino: con un tercio de los puntos alcanza.
   const h = Math.round(Math.min(canvas.height, 1080) / 2.6), w = Math.round(h * wide)

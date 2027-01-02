@@ -3,6 +3,7 @@ use crate::{
     catalog,
     draw::steady,
     glass::Shape,
+    mascot,
     modules::{self, Lists, Module, Spot, Want},
     panel::{Action, Page},
     system::{self, Command as Cmd},
@@ -91,6 +92,8 @@ pub struct Targets {
     pub list: Vec<Target>,
     /// Recorrido y avance de la canción, en píxeles.
     pub progress: Option<(i32, i32)>,
+    /// La mascota del asistente: lo que hay atrás y dónde va.
+    pub pet: Option<(crate::draw::Patch, [f32; 3])>,
 }
 impl Targets {
     pub fn find(&self, x: i32) -> Option<&Target> {
@@ -523,14 +526,30 @@ fn module(
             Key(Cmd::Advanced),
         ),
         // El botón derecho no abre el micrófono: eso se pide a propósito.
-        Module::Mind => p.button(
-            Module::Mind.icon(),
-            x,
-            w,
-            if s.mind { t.accent } else { t.fg },
-            Open(Page::Mind),
-            Action::Settings(crate::panel::section::LINKS),
-        ),
+        Module::Mind => {
+            let set = Action::Settings(crate::panel::section::LINKS);
+            p.target(x, w, Open(Page::Mind), set);
+            let [l, top, wide, tall] = p.area(x, w);
+            let side = (m.icon * 3 / 2).min(tall - px(4)).min(wide);
+            let (cx, cy) = (l + wide / 2, top + tall / 2);
+            let spot = [cx - side / 2, cy - side / 2, side];
+            if p.c.mind.pet == "icon" {
+                let col = if s.mind { t.accent } else { t.fg };
+                return p.icon(Module::Mind.icon(), x, w, col);
+            }
+            // Con el asistente a la vista se enciende de atrás: la cara ya tiene sus colores.
+            if s.mind {
+                let wide = side + px(4);
+                let at = [cx - wide / 2, cy - wide / 2];
+                p.b.rect(at[0], at[1], wide, wide, wide / 2, t.tile)
+            }
+            let spot = spot.map(|v| v as f32);
+            if mascot::stage::who().is_some() {
+                let area = [cx - side, top, side * 2, tall];
+                p.hits.pet = Some((p.b.grab(area), spot))
+            }
+            mascot::stage::mark(p.b, t, spot, m.icon, t.fg, 1.)
+        }
         Module::Search => p.button(
             "\u{e721}",
             x,
@@ -807,6 +826,7 @@ fn music(p: &mut Painter, f: &Facts, s: &State, cache: &mut Cache, x: i32, w: i3
 #[test]
 fn bounds() {
     let map = Targets {
+        pet: None,
         list: vec![Target {
             x: 10,
             w: 30,

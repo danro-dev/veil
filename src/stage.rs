@@ -1,6 +1,9 @@
 //! La escena del escritorio vista desde VEIL: cuándo se abre, cuándo se detiene y qué se le cuenta.
 //! La página vive en `veil-scene.exe`; acá solo hay mensajes. El hilo de ventanas no espera.
-use crate::{ambient, events, films, job, paths, scene};
+use crate::{
+    ambient, events, films, job, paths, scene,
+    scene::{Miss, Reach},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -24,6 +27,8 @@ use windows_sys::Win32::{
 /// Tapado más de esto, conviene cerrar: suspenderlo casi no libera memoria.
 const HIDDEN: Duration = Duration::from_secs(60);
 const TRIAL: Duration = Duration::from_secs(15);
+/// Una página que no termina de abrir se queda sin vista.
+const SHOT: Duration = Duration::from_secs(25);
 /// Uso de la placa de video que se tolera, en porcentaje, y por cuánto tiempo.
 const HEAVY: f32 = 15.;
 const LONG: Duration = Duration::from_secs(30);
@@ -34,6 +39,8 @@ const NOTHING: i32 = 8;
 const NO_PLAYER: i32 = 9;
 /// La escena de fábrica que reproduce videos sin navegador.
 pub const VIDEO: &str = "video";
+/// En `interactive`, lo que vale para las que no tienen nada anotado. Solo viene de una versión vieja.
+pub const EVERY: &str = "*";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -50,12 +57,17 @@ pub struct Scenes {
     pub battery: String,
     /// `ask` hasta que la persona lo pruebe, `icons` o `bottom`.
     pub place: String,
-    pub clicks: bool,
     pub spectrum: bool,
     /// Apagado, las escenas quedan solo para la vista de reposo.
     pub desktop: bool,
     /// Monitores donde se ve. Vacío es en todos.
     pub screens: Vec<String>,
+    /// Escenas que miran el puntero también sobre las ventanas.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub beyond: Vec<String>,
+    /// Cuánto del ratón le llega a cada escena, si la persona lo cambió.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub interactive: BTreeMap<String, Reach>,
     pub options: BTreeMap<String, BTreeMap<String, toml::Value>>,
 }
 impl Default for Scenes {
@@ -66,10 +78,11 @@ impl Default for Scenes {
             videos: vec![],
             battery: "pause".into(),
             place: "ask".into(),
-            clicks: false,
             spectrum: false,
             desktop: true,
             screens: vec![],
+            beyond: vec![],
+            interactive: BTreeMap::new(),
             options: BTreeMap::new(),
         }
     }
@@ -82,6 +95,59 @@ impl Scenes {
             && self.options.len() <= 200
             && self.videos.len() <= 40
             && self.options.keys().all(|id| scene::name(id))
+            && self.beyond.len() <= 200
+            && self.beyond.iter().all(|id| scene::name(id))
+            && self.interactive.len() <= 200
+            && self
+                .interactive
+                .keys()
+                .all(|id| id == EVERY || scene::name(id))
+    }
+    /// Lo más que se le puede dar. Las de VEIL no hacen nada con lo que no piden.
+    pub fn most(s: &scene::Scene) -> Reach {
+        if !factory(&s.id) || s.may(scene::Grant::Clicks) {
+            Reach::Clicks
+        } else if s.may(scene::Grant::Mouse) {
+            Reach::Mouse
+        } else {
+            Reach::Still
+        }
+    }
+    /// Lo que le llega si la persona no eligió: por dónde va el puntero, si su ficha lo pide.
+    fn usual(&self, s: &scene::Scene) -> Reach {
+        if !s.may(scene::Grant::Mouse) && !s.may(scene::Grant::Clicks) {
+            return Reach::Still;
+        }
+        let every = self.interactive.get(EVERY).copied();
+        every.unwrap_or(Reach::Mouse).min(Self::most(s))
+    }
+    pub fn reach(&self, s: &scene::Scene) -> Reach {
+        let own = self.interactive.get(&s.id).copied();
+        own.map_or_else(|| self.usual(s), |r| r.min(Self::most(s)))
+    }
+    pub fn set_reach(&mut self, s: &scene::Scene, r: Reach) {
+        self.interactive.remove(&s.id);
+        if self.usual(s) != r {
+            self.interactive.insert(s.id.clone(), r);
+        }
+    }
+    /// Mira el puntero también sobre las ventanas.
+    pub fn far(&self, s: &scene::Scene) -> bool {
+        self.reach(s) > Reach::Still && self.beyond.contains(&s.id)
+    }
+    pub fn flip_far(&mut self, id: &str) {
+        match self.beyond.iter().position(|b| b == id) {
+            Some(at) => {
+                self.beyond.remove(at);
+            }
+            None => self.beyond.push(id.into()),
+        }
+    }
+    /// Lo que se había elegido para una escena que se borra.
+    pub fn forget(&mut self, id: &str) {
+        self.options.remove(id);
+        self.interactive.remove(id);
+        self.beyond.retain(|b| b != id)
     }
     /// Hay un video de fondo, uno solo o una tanda.
     pub fn film(&self) -> bool {
@@ -358,6 +424,8 @@ pub enum Event {
     Clip(Clip),
     /// Un video que no se pudo ver y por qué.
     Skip(String, String),
+    /// Lo que la página pidió y no tiene. Va entero cada vez: vacío es que ya está todo.
+    Missing(Vec<Miss>),
     Ended(i32),
 }
 /// Por dónde iba el video: al reabrir sigue ahí. Lo escribe el hilo que lee, sin despertar a nadie.
@@ -402,6 +470,41 @@ fn told(line: &str, mark: Option<&Mark>) -> Option<Event> {
         _ => None,
     }
 }
+/// Lo que le falta a una página, si este renglón lo cuenta.
+fn missing(line: &str) -> Option<Vec<Miss>> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    if v["kind"] != "faltan" {
+        return None;
+    }
+    let list = v["lista"].as_array()?.iter().take(20);
+    let text = |v: &serde_json::Value| Some(v.as_str()?.to_owned());
+    let all = list.map(|m| {
+        Some(Miss {
+            site: text(&m[0])?,
+            file: text(&m[1])?,
+        })
+    });
+    all.collect()
+}
+/// Anota lo que le falta a una escena. Devuelve qué decirle a la persona, una sola vez: una página
+/// puede ir pidiendo archivos de a uno.
+fn lacks(all: &mut BTreeMap<String, Vec<Miss>>, spec: &Spec, list: Vec<Miss>) -> Option<String> {
+    let Some(first) = list.first().map(Miss::label) else {
+        all.remove(&spec.id);
+        return None;
+    };
+    let (name, n) = (&spec.name, list.len() - 1);
+    if all.insert(spec.id.clone(), list).is_some() {
+        return None;
+    }
+    Some(match n {
+        0 => say!("A «{name}» le falta {first}", "“{name}” is missing {first}"),
+        n => say!(
+            "A «{name}» le falta {first} y {n} más",
+            "“{name}” is missing {first} and {n} more"
+        ),
+    })
+}
 /// Por qué no se vio un video, para seguir la frase «Salteé «x»: …».
 pub fn reason(code: &str) -> &'static str {
     match code {
@@ -424,11 +527,12 @@ pub struct Spec {
     /// Carpeta de su navegador. Dos escenas abiertas a la vez no pueden compartirla.
     pub folder: String,
     pub zones: Vec<([i32; 4], f32)>,
-    pub clicks: bool,
     pub rhythm: bool,
     pub quiet: bool,
     pub english: bool,
     pub develop: bool,
+    /// Recibe el teclado, como cualquier ventana. Nunca una que va en el escritorio.
+    pub keys: bool,
 }
 impl Spec {
     fn arguments(&self, data: &Path) -> Vec<std::ffi::OsString> {
@@ -448,11 +552,11 @@ impl Spec {
             out.push(format!("{x},{y},{w},{h},{scale}").into())
         }
         for (on, name) in [
-            (self.clicks, "--clics"),
             (self.rhythm, "--ritmo"),
             (self.quiet, "--quieta"),
             (self.english, "--ingles"),
             (self.develop, "--desarrollo"),
+            (self.keys && self.place == "window", "--teclado"),
         ] {
             if on {
                 out.push(name.into())
@@ -606,6 +710,10 @@ fn run(
                 "Couldn’t open the scene: {e}"
             )
         })?;
+    if spec.keys {
+        // La abrió un clic en VEIL: puede quedar adelante, como cualquier ventana recién abierta.
+        unsafe { AllowSetForegroundWindow(child.id()) };
+    }
     // El navegador tarda en arrancar: el proceso entra al encierro mucho antes.
     if !job.take(child.as_raw_handle() as isize) {
         let _ = child.kill();
@@ -643,6 +751,8 @@ fn run(
                     Some(event) => event,
                     None => continue,
                 }
+            } else if let Some(list) = missing(&line) {
+                Event::Missing(list)
             } else {
                 Event::Line(line)
             };
@@ -685,6 +795,50 @@ fn run(
             tell(tx, Event::Used(used))
         }
     }
+}
+
+/// Saca la vista de una escena: la abre fuera de la pantalla, le da un momento y la cierra. Devuelve lo
+/// que le faltó, o nada si no se pudo.
+pub fn shoot(dir: &Path) -> Option<Vec<Miss>> {
+    browser()?;
+    let (exe, job) = (program()?, job::Job::new(job::MEMORY)?);
+    let data = paths::root().join("cache/webview/vista");
+    let to = dir.join(scene::PICTURE);
+    let mut child = Command::new(exe)
+        .arg("--datos")
+        .arg(&data)
+        .arg("--escena")
+        .arg(dir)
+        // A mitad de escala, la página cree que tiene 1280 × 720.
+        .args(["--lugar", "over", "--zona", "-12000,0,640,360,0.5"])
+        .args(["--espera", "3000", "--vista"])
+        .arg(&to)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(0x0800_0000)
+        .spawn()
+        .ok()?;
+    if !job.take(child.as_raw_handle() as isize) {
+        let _ = child.kill();
+        return None;
+    }
+    let output = child.stdout.take()?;
+    let read = std::thread::spawn(move || {
+        let lines = BufReader::new(output).lines().map_while(Result::ok);
+        lines.filter_map(|l| missing(&l)).last()
+    });
+    let start = Instant::now();
+    while matches!(child.try_wait(), Ok(None)) && start.elapsed() < SHOT {
+        std::thread::sleep(Duration::from_millis(50))
+    }
+    // Termina lo que quede, también los procesos del navegador.
+    drop(job);
+    let _ = child.wait();
+    let lost = read.join().ok()?.unwrap_or_default();
+    let _ = std::fs::remove_dir_all(data);
+    let seen = scene::jpeg(&std::fs::read(to).ok()?) == Some([640, 360]);
+    seen.then_some(lost)
 }
 
 /// Lo último que se contó, para no repetirlo y para ponerse al día con una que recién abre.
@@ -739,6 +893,12 @@ pub struct Stage {
     /// El video que se ve y los que no se pudieron ver, con el motivo.
     pub clip: Option<Clip>,
     pub skips: BTreeMap<String, String>,
+    /// Lo que le falta a cada escena que se abrió.
+    pub missing: BTreeMap<String, Vec<Miss>>,
+    /// Una prueba escucha a la página: lo que cuenta queda acá.
+    pub probe: bool,
+    #[cfg(debug_assertions)]
+    pub heard: Vec<String>,
     mark: Option<Mark>,
     retry: Option<Instant>,
     looked: Option<Instant>,
@@ -888,16 +1048,24 @@ impl Stage {
     }
     /// Lo que contaron los procesos. Devuelve si hay algo nuevo y un aviso para la persona.
     pub fn listen(&mut self) -> (bool, Option<String>) {
-        let (mut changed, mut notice) = (false, None);
+        let (mut changed, mut ended, mut notice) = (false, false, None);
         for e in self.window.iter().flat_map(|h| h.events.try_iter()) {
             match e {
                 Event::Ready(_) => self.shown = true,
-                Event::Ended(_) => changed = true,
+                Event::Ended(_) => ended = true,
                 Event::Line(text) if !text.starts_with('{') => notice = Some(text),
+                #[cfg(debug_assertions)]
+                Event::Line(text) if text.contains(r#""kind":"pagina""#) => self.heard.push(text),
+                Event::Missing(list) => {
+                    let Some(h) = &self.window else { continue };
+                    changed = true;
+                    notice = lacks(&mut self.missing, &h.spec, list).or(notice)
+                }
                 _ => {}
             }
         }
-        if changed {
+        if ended {
+            changed = true;
             self.stop_looking()
         }
         let Some(host) = &self.desk else {
@@ -940,6 +1108,12 @@ impl Stage {
                         self.heavy = None
                     }
                 }
+                Event::Missing(list) => {
+                    let Some(h) = &self.desk else { continue };
+                    notice = lacks(&mut self.missing, &h.spec, list).or(notice)
+                }
+                #[cfg(debug_assertions)]
+                Event::Line(text) if text.contains(r#""kind":"pagina""#) => self.heard.push(text),
                 Event::Line(text) if text.starts_with('{') => {}
                 Event::Line(text) => {
                     // No es un fallo de la página: reintentar no lo arregla.
@@ -1066,6 +1240,23 @@ impl Stage {
             }
         }
     }
+    /// Cambió cuánto del ratón le llega.
+    pub fn reach(&self, scene: &str, c: &Scenes, s: &scene::Scene) {
+        for h in self.desk.iter().chain(&self.window) {
+            if h.spec.id == scene {
+                h.say(reach(c, s))
+            }
+        }
+    }
+    /// Un movimiento inventado del ratón, para las pruebas.
+    #[cfg(debug_assertions)]
+    pub fn poke(&self, [x, y]: [i32; 2], act: &str, turn: i32) {
+        if let Some(h) = &self.desk {
+            h.say(format!(
+                r#"{{"kind":"raton","x":{x},"y":{y},"gesto":"{act}","n":{turn}}}"#
+            ))
+        }
+    }
     /// VEIL se abre antes que el escritorio: una escena debajo de los iconos espera a que estén, en
     /// lugar de fallar tres veces y quedar apagada. Con otro escritorio no se espera para siempre.
     pub fn early(&mut self, ready: bool) -> bool {
@@ -1099,13 +1290,19 @@ fn tape(c: &Scenes) -> String {
         .collect();
     format!(r#"{{"kind":"carpetas","rutas":[{}]}}"#, list.join(","))
 }
+fn reach(c: &Scenes, s: &scene::Scene) -> String {
+    reached(c.reach(s), c.far(s))
+}
+/// Hasta dónde le llega el ratón a la página.
+pub fn reached(r: Reach, far: bool) -> String {
+    let name = r.name();
+    format!(r#"{{"kind":"interactivo","hasta":"{name}","lejos":{far}}}"#)
+}
 /// Todas las opciones de una escena, con lo elegido por la persona.
 pub fn options(c: &Scenes, s: &scene::Scene) -> Vec<String> {
     let list = s.options.iter();
     let mut out: Vec<_> = list.map(|o| option(&o.id, &c.value(&s.id, o))).collect();
-    if s.id == VIDEO {
-        out.push(tape(c))
-    }
+    out.push(if s.id == VIDEO { tape(c) } else { reach(c, s) });
     out
 }
 /// La portada como dato local, para que la página no necesite ningún archivo.
@@ -1323,6 +1520,83 @@ mod tests {
         let codes = ["falta", "permiso", "codec", "mudo", "roto"];
         let all: std::collections::HashSet<_> = codes.map(reason).into();
         assert_eq!(all.len(), codes.len());
+    }
+    #[test]
+    fn how_far_the_mouse_gets() {
+        let sheet = |id: &str, grants: &str| {
+            let text = format!("format = 1\nid = \"{id}\"\nname = \"x\"\npermissions = [{grants}]");
+            scene::Scene::parse(&text).unwrap()
+        };
+        let (own, mute) = (sheet("ojo", "\"mouse\""), sheet("foto", ""));
+        let (rain, clock) = (sheet("lluvia", "\"mouse\""), sheet("reloj", "\"theme\""));
+        let all = |c: &Scenes| [&own, &mute, &rain, &clock].map(|s| c.reach(s));
+        use Reach::*;
+        let mut c = Scenes::default();
+        assert_eq!(all(&c), [Mouse, Still, Mouse, Still]);
+        // Con el interruptor viejo encendido, las que piden el ratón reciben también los clics. Las de
+        // VEIL siguen igual.
+        c.interactive.insert(EVERY.into(), Clicks);
+        assert_eq!(all(&c), [Clicks, Still, Mouse, Still]);
+        c.set_reach(&own, Mouse);
+        assert_eq!(c.reach(&own), Mouse);
+        c.set_reach(&own, Clicks);
+        assert!(!c.interactive.contains_key("ojo"));
+        // La persona decide aunque la ficha no lo pida, y una de VEIL no recibe lo que no usa.
+        c.set_reach(&mute, Clicks);
+        c.set_reach(&rain, Clicks);
+        c.set_reach(&clock, Mouse);
+        assert_eq!(all(&c), [Clicks, Clicks, Mouse, Still]);
+        c.set_reach(&rain, Still);
+        assert_eq!(c.reach(&rain), Still);
+        c.flip_far("ojo");
+        c.flip_far("lluvia");
+        assert!(c.valid() && c.far(&own) && !c.far(&rain));
+        assert_eq!(
+            options(&c, &own).last().unwrap(),
+            r#"{"kind":"interactivo","hasta":"clicks","lejos":true}"#
+        );
+        for id in ["ojo", "foto", "lluvia", "reloj"] {
+            c.forget(id)
+        }
+        assert!(c.beyond.is_empty() && c.interactive.len() == 1);
+        c.beyond.push("../ojo".into());
+        assert!(!c.valid());
+    }
+    #[test]
+    fn what_a_page_lacks() {
+        let line = r#"{"kind":"faltan","lista":[["ejemplo.com","a.js"],["","img/b.png"]]}"#;
+        let list = missing(line).unwrap();
+        assert_eq!(
+            (list[0].site.as_str(), list[1].file.as_str()),
+            ("ejemplo.com", "img/b.png")
+        );
+        for odd in [
+            "{",
+            r#"{"kind":"lista"}"#,
+            r#"{"kind":"faltan","lista":[7]}"#,
+        ] {
+            assert!(missing(odd).is_none(), "{odd}");
+        }
+        let spec = Spec {
+            id: "ojo".into(),
+            name: "Ojo".into(),
+            dir: PathBuf::new(),
+            place: "over",
+            under: 0,
+            folder: String::new(),
+            zones: vec![],
+            rhythm: false,
+            quiet: false,
+            english: false,
+            develop: false,
+            keys: false,
+        };
+        let mut all = BTreeMap::new();
+        let text = lacks(&mut all, &spec, list.clone()).unwrap();
+        assert!(text.contains("a.js") && text.contains("ejemplo.com") && text.contains('1'));
+        // Al volver a abrirla no se repite, y cuando ya está todo se olvida.
+        assert!(lacks(&mut all, &spec, list).is_none() && all.len() == 1);
+        assert!(lacks(&mut all, &spec, vec![]).is_none() && all.is_empty());
     }
     #[test]
     fn new_scenes_from_the_template() {
