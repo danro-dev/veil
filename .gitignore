@@ -23,6 +23,7 @@
 /copias/
 /agenda/
 /charlas/
+/modelos.json
 /voz/
 /cache/
 *.log
