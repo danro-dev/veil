@@ -212,7 +212,7 @@ Six features use parts of Windows with no public contract: hiding its taskbar, r
 
 ## Status
 
-Version 1.4 passes 605 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, speaking to it through a real microphone, clicking a wallpaper with a real mouse, downloading the natural voices, and internet search, OpenRouter, NVIDIA, Claude and OpenAI accounts, automations and calendar subscriptions against the real services: they were tested with stand-ins. ChatGPT with a plan was tested with a real account. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
+Version 1.4 passes 606 automated tests. It’s a new version and has been tried on one computer. **Still to check:** installing on a clean account, two displays with different scales, a full run with Narrator, games in exclusive full screen, speaking to it through a real microphone, clicking a wallpaper with a real mouse, downloading the natural voices, and internet search, OpenRouter, NVIDIA, Claude and OpenAI accounts, automations and calendar subscriptions against the real services: they were tested with stand-ins. ChatGPT with a plan was tested with a real account. [The whole list](docs/desarrollo/ROADMAP.md), in Spanish.
 
 Found a problem? [Open an issue](https://github.com/danro-dev/veil/issues), in English or Spanish, with the text from **Personalization → Advanced → Diagnostics**: it doesn’t include window titles or paths.
 
