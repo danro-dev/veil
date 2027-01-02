@@ -1,9 +1,11 @@
 //! Hablarle al asistente. El micrófono se abre solo con un botón o un atajo, mientras se ve en
 //! pantalla que escucha, y se entiende en este equipo: ningún audio sale ni se guarda. El trabajo lo
 //! hace otro proceso, que se va cuando no hace falta.
+pub mod choose;
 pub mod helper;
 mod mic;
 pub mod mouth;
+pub mod natural;
 pub mod pack;
 use crate::{
     events,
@@ -46,9 +48,11 @@ pub enum Do {
     Forget,
     /// Lee la respuesta de esa vuelta.
     Read(usize),
-    /// Un ejemplo de la voz, y pasar a la próxima.
-    Try,
-    Next,
+    /// Elegir una voz de la lista, y oír un ejemplo.
+    Pick(usize),
+    Sample(usize),
+    /// Las que se bajan aparte.
+    Natural(choose::Do),
     /// En Windows: el permiso del micrófono y las voces.
     Mic,
     Tones,
@@ -156,6 +160,44 @@ struct Getting {
     got: Arc<AtomicU64>,
     end: Receiver<Result<(), String>>,
 }
+impl Getting {
+    /// Baja en otro hilo `all` bytes, y avisa cada tanto cuánto va.
+    fn start(
+        dock: isize,
+        all: u64,
+        work: impl FnOnce(&Halt, &AtomicU64) -> Result<(), String> + Send + 'static,
+    ) -> Self {
+        let (tx, end) = channel();
+        let (halt, got) = (Halt::default(), Arc::new(AtomicU64::new(0)));
+        let (stop, count) = (halt.clone(), got.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(work(&stop, &count));
+            events::ready(dock)
+        });
+        // Quien baja no sabe de ventanas: otro hilo avisa cuánto va.
+        let (count, stop) = (got.clone(), halt.clone());
+        std::thread::spawn(move || {
+            while count.load(Ordering::Relaxed) < all && !stop.rest(Duration::from_millis(250)) {
+                events::ready(dock)
+            }
+        });
+        Self { halt, got, end }
+    }
+    /// Cómo terminó o, si todavía no, cuánto va de 0 a 1.
+    fn now(&self, all: u64) -> Result<Result<(), String>, f32> {
+        let end = match self.end.try_recv() {
+            Ok(v) => v,
+            Err(TryRecvError::Disconnected) => Err(tr!("No se pudo bajar").into()),
+            Err(TryRecvError::Empty) => {
+                let part = self.got.load(Ordering::Relaxed) as f32 / all as f32;
+                return Err((part * 100.).floor() / 100.);
+            }
+        };
+        // El que avisaba cuánto va ya no hace falta.
+        self.halt.raise();
+        Ok(end)
+    }
+}
 #[derive(Default)]
 pub struct State {
     pub show: Show,
@@ -163,6 +205,9 @@ pub struct State {
     /// El pedido en curso. Lo que llegue de otro es de algo que ya se canceló.
     id: u64,
     getting: Option<Getting>,
+    pub choice: choose::Choice,
+    /// Lo que dice una voz natural, por si se cae en el medio.
+    saying: Option<(String, bool)>,
     /// La última pregunta se dijo en voz alta: la respuesta también, si así se eligió.
     pub asked: bool,
     /// Se vuelve a escuchar al terminar de hablar.
@@ -302,7 +347,9 @@ pub fn spoken(answer: &str) -> String {
     for b in &doc.blocks {
         let line = match b {
             mark::Block::Text(_, s) | mark::Block::Item(_, _, s) => mark::words(s),
-            mark::Block::Code(_) => tr!("El código queda en pantalla.").to_owned(),
+            mark::Block::Code(..) => tr!("El código queda en pantalla.").to_owned(),
+            mark::Block::Table(_) => tr!("La tabla queda en pantalla.").to_owned(),
+            mark::Block::Sum(s) => s.clone(),
             _ => continue,
         };
         let line = clean(line);
@@ -350,7 +397,7 @@ impl Ui {
     }
     fn voice_order(&mut self, mut v: Value) -> bool {
         // Mandar lo dicho no es otro pedido: es el final del que está.
-        if v["do"] != "end" {
+        if v["do"] != "end" && v["do"] != "pace" {
             self.voice.id += 1;
             v["id"] = self.voice.id.into()
         }
@@ -401,7 +448,10 @@ impl Ui {
         show.phase = Phase::Waking;
         show.text.clear();
         show.level = 0.;
-        let order = json!({"do": "hear", "lang": self.voice_lang(), "words": ["VEIL"]});
+        // Si va a contestar una voz natural, se abre mientras tanto: así no hay que esperarla.
+        let warm = self.c.mind.speak && self.voice_natural();
+        let lang = self.voice_lang();
+        let order = json!({"do": "hear", "lang": lang, "words": ["VEIL"], "warm": warm});
         #[cfg(debug_assertions)]
         let order = {
             let mut order = order;
@@ -433,17 +483,26 @@ impl Ui {
     }
     /// Lo que mostraba que se escucha se cerró.
     pub fn voice_left(&mut self) {
-        if self.voice.show.phase != Phase::Off && !self.voice_seen() {
+        // Un ejemplo suena desde los ajustes, aunque el asistente esté apagado.
+        let sample = self.voice.choice.sampling() && self.on_page(Page::Settings);
+        if self.voice.show.phase != Phase::Off && !sample && !self.voice_seen() {
             self.voice_hush()
         }
     }
     /// Dice algo en voz alta. `again`: después vuelve a escuchar.
     pub fn voice_say(&mut self, text: &str, again: bool) {
+        self.voice.choice.trying(None);
+        let tone = self.voice_tone();
+        self.voice_say_as(text, again, &tone)
+    }
+    fn voice_say_as(&mut self, text: &str, again: bool, tone: &str) {
         if text.is_empty() {
             return;
         }
+        let natural = natural::style(tone).is_some();
+        self.voice.saying = natural.then(|| (text.into(), again));
         let lang = tongue(text, self.voice_lang());
-        let order = json!({"do": "say", "text": text, "lang": lang, "tone": self.c.mind.tone});
+        let order = json!({"do": "say", "text": text, "lang": lang, "tone": tone});
         #[cfg(debug_assertions)]
         let order = {
             let mut order = order;
@@ -460,6 +519,13 @@ impl Ui {
         }
         self.voice_changed()
     }
+    /// Como si el otro proceso se hubiera caído. Solo para las pruebas.
+    #[cfg(debug_assertions)]
+    pub fn voice_crash(&mut self) {
+        if let Some(h) = &mut self.voice.helper {
+            let _ = h.child.kill();
+        }
+    }
     /// Lee una respuesta que ya está en pantalla.
     pub fn voice_read(&mut self, turn: usize) {
         if self.voice.show.phase == Phase::Saying {
@@ -467,29 +533,6 @@ impl Ui {
         }
         let text = self.mind.chat.get(turn).map(|t| spoken(&t.answer));
         self.voice_say(&text.unwrap_or_default(), false)
-    }
-    /// Un ejemplo de la voz elegida.
-    pub fn voice_try(&mut self) {
-        let text = match self.voice_lang() {
-            "es" => "Hola, soy tu asistente.",
-            "it" => "Ciao, sono il tuo assistente.",
-            "pt" => "Olá, sou o seu assistente.",
-            _ => "Hi, I’m your assistant.",
-        };
-        self.voice_say(text, false)
-    }
-    /// Pasa a la próxima voz de ese idioma.
-    pub fn voice_next(&mut self) {
-        let (all, lang) = (mouth::tones(), self.voice_lang());
-        let own: Vec<_> = all.iter().filter(|t| t.lang == lang).collect();
-        let now = mouth::pick(&all, &self.c.mind.tone, lang);
-        let at = own.iter().position(|t| Some(*t) == now).unwrap_or(0);
-        if let Some(next) = own.get((at + 1) % own.len().max(1)) {
-            let mut c = self.c.clone();
-            c.mind.tone.clone_from(&next.name);
-            self.save(c);
-            self.voice_try()
-        }
     }
     /// Llegó la respuesta de algo que se preguntó hablando.
     pub fn voice_answer(&mut self) {
@@ -504,7 +547,10 @@ impl Ui {
         }
         let text = match &t.error {
             Some(why) => why.clone(),
-            None if t.answer.trim().is_empty() => t.did.join(". "),
+            None if t.answer.trim().is_empty() => {
+                let did = t.did.iter().map(|d| d.text.as_str());
+                did.collect::<Vec<_>>().join(". ")
+            }
             None => spoken(&t.answer),
         };
         let again = t.error.is_none() && self.c.mind.talk;
@@ -573,6 +619,7 @@ impl Ui {
     /// Lo que contó el otro proceso y lo que se bajó.
     pub fn voice_ready(&mut self) {
         self.voice_got();
+        self.natural_got();
         // Cómo suena y qué se entiende llega varias veces por segundo: se dibuja una vez por tanda.
         if self.voice_heard() {
             self.voice_changed()
@@ -590,12 +637,28 @@ impl Ui {
                 Err(TryRecvError::Disconnected) => {
                     // Se fue por no tener nada que hacer, o se cayó en el medio.
                     self.voice.helper = None;
+                    let paced = self.natural_lost();
+                    if self.voice.show.phase == Phase::Saying {
+                        // Lo que decía una voz natural lo dice entero la de Windows.
+                        let Some((text, again)) = self.voice.saying.take() else {
+                            self.voice_fault("voice");
+                            return false;
+                        };
+                        self.voice_note("veil.exe");
+                        self.voice_say_as(&text, again, "");
+                        return false;
+                    }
                     if self.voice.show.phase != Phase::Off {
                         self.voice_fault("mic")
                     }
-                    return false;
+                    return paced;
                 }
             };
+            if v["on"] == "pace" {
+                self.natural_paced(&v["v"]);
+                drawn = true;
+                continue;
+            }
             if v["id"] != self.voice.id {
                 continue;
             }
@@ -620,6 +683,7 @@ impl Ui {
                     drawn = true
                 }
                 "final" if hearing => self.voice_final(text.trim()),
+                "note" if self.voice.show.phase == Phase::Saying => self.voice_note(&text),
                 "said" if self.voice.show.phase == Phase::Saying => {
                     self.voice.show.phase = Phase::Off;
                     if self.voice.again && self.voice_seen() && pack::ready() {
@@ -638,23 +702,8 @@ impl Ui {
         if self.voice.getting.is_some() || pack::ready() {
             return;
         }
-        let (tx, end) = channel();
-        let (halt, got) = (Halt::default(), Arc::new(AtomicU64::new(0)));
-        let (stop, count, dock) = (halt.clone(), got.clone(), self.dock as isize);
-        std::thread::spawn(move || {
-            let _ = tx.send(pack::get(&stop, &count));
-            events::ready(dock)
-        });
-        // Quien baja no sabe de ventanas: otro hilo avisa cuánto va.
-        let (count, stop) = (got.clone(), halt.clone());
-        std::thread::spawn(move || {
-            while count.load(Ordering::Relaxed) < pack::BYTES
-                && !stop.rest(Duration::from_millis(250))
-            {
-                events::ready(dock)
-            }
-        });
-        self.voice.getting = Some(Getting { halt, got, end });
+        let get = Getting::start(self.dock as isize, pack::BYTES, pack::get);
+        self.voice.getting = Some(get);
         let show = &mut self.voice.show;
         (show.offer, show.fault, show.getting) = (false, None, Some(0.));
         self.voice_changed()
@@ -668,12 +717,9 @@ impl Ui {
     }
     fn voice_got(&mut self) {
         let Some(g) = &self.voice.getting else { return };
-        let part = g.got.load(Ordering::Relaxed) as f32 / pack::BYTES as f32;
-        let end = match g.end.try_recv() {
-            Ok(v) => v,
-            Err(TryRecvError::Disconnected) => Err(tr!("No se pudo bajar").into()),
-            Err(TryRecvError::Empty) => {
-                let part = (part * 100.).floor() / 100.;
+        let end = match g.now(pack::BYTES) {
+            Ok(end) => end,
+            Err(part) => {
                 if self.voice.show.getting != Some(part) {
                     self.voice.show.getting = Some(part);
                     self.voice_changed()
@@ -681,7 +727,6 @@ impl Ui {
                 return;
             }
         };
-        g.halt.raise();
         self.voice.getting = None;
         self.voice.show.getting = None;
         match end {
@@ -710,25 +755,25 @@ impl Ui {
             Do::Quit => self.voice_unget(),
             Do::Forget => self.voice_forget(),
             Do::Read(turn) => self.voice_read(turn),
-            Do::Try => self.voice_try(),
-            Do::Next => self.voice_next(),
+            Do::Pick(i) => self.voice_pick(i),
+            Do::Sample(i) => self.voice_sample(i),
+            Do::Natural(what) => self.natural_do(what),
             Do::Mic => shell::launch("ms-settings:privacy-microphone"),
             Do::Tones => shell::launch("ms-settings:speech"),
         }
     }
     /// Lo que muestran los ajustes.
     pub fn fill_voice(&mut self) {
-        let (all, lang) = (mouth::tones(), self.voice_lang());
-        let now = mouth::pick(&all, &self.c.mind.tone, lang);
+        let voices = self.voice_view();
         let web = &mut self.panel.web;
         web.voice = self.voice.show.clone();
         web.heard = pack::ready();
-        web.tone = now.map(|t| t.name.clone());
-        web.tones = all.iter().filter(|t| t.lang == lang).count()
+        web.voices = voices
     }
     /// Nada queda escuchando ni hablando.
     pub fn voice_end(&mut self) {
         self.voice_unget();
+        self.natural_quit();
         self.voice.show = Show::default();
         self.voice.again = false;
         self.voice.asked = false;

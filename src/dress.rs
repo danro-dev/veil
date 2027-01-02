@@ -459,7 +459,7 @@ impl Ui {
                 | Purpose::SlidesFolder
                 | Purpose::Videos(_)
                 | Purpose::Moment(_)
-                | Purpose::SceneFolder
+                | Purpose::SceneHtml(_)
                 | Purpose::SceneFile(..)
         );
         if walls {

@@ -731,7 +731,7 @@ impl Overview {
         let fits = ends.take_while(|e| *e <= area[3]).last().unwrap_or(0);
         let room = [area[1], area[1] + fits];
         b.clip([x + 2, y + 2, w - 4, h - 4]);
-        crate::panel::written(b, t, &laid, area, room, &mut measure, going);
+        crate::panel::written(b, t, &laid, area, room, &mut measure, going as usize);
         b.unclip()
     }
     fn line(

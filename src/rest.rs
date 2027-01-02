@@ -640,11 +640,11 @@ impl Ui {
             zones: shown
                 .map(|s| (s.at, (s.at[2] as f32 / 1600.).clamp(0.5, 5.)))
                 .collect(),
-            clicks: false,
             rhythm: self.c.scenes.spectrum && k.scene.may(Grant::Spectrum),
             quiet: !motion::allowed(&self.c),
             english: !crate::lang::spanish(),
             develop: false,
+            keys: false,
         };
         let options = stage::options(&self.c.scenes, &k.scene);
         let mut now = stage::power();

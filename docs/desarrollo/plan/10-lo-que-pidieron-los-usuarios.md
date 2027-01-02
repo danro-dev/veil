@@ -2,7 +2,7 @@
 
 [Volver al plan](README.md) · [Recorrido](../ROADMAP.md)
 
-Escrito el 1 de enero de 2027 sobre la 1.3.0, con lo que contó Danro después de usarla y de instalarla en dos equipos más. **La etapa 1 está programada y probada en un escritorio oculto; faltan los tres equipos de verdad. Las otras cinco no empezaron.**
+Escrito el 1 de enero de 2027 sobre la 1.3.0, con lo que contó Danro después de usarla y de instalarla en dos equipos más. **La etapa 1 salió con la 1.3.1. Las otras cinco están programadas y probadas en un escritorio oculto; lo que falta ver con cuentas y equipos de verdad está [al final](#qué-falta-probar).**
 
 Cada causa dice cuánto se sabe de ella:
 
@@ -233,6 +233,8 @@ Un personaje hecho con el logo: el sol es la cara y el velo de vidrio, la capuch
 
 **Se da por terminada** con una escena de prueba de un ojo, otra con botones y otra que pide una biblioteca de internet, en el escritorio oculto.
 
+**Hecho.** Las tres escenas están en `tests/escenas/` y las recorre `--check-walls`. Falta probarlo con un ratón de verdad sobre el escritorio real: las pruebas inventan el puntero.
+
 ---
 
 ## 6. Modelos de voz
@@ -282,3 +284,15 @@ Descartados por ahora: Pocket TTS, porque su descarga pide una cuenta, y Piper, 
 | Etapa 3 | Mostrar páginas creadas por el modelo con WebView2 | Sí, sin red y en el proceso aparte |
 | Etapa 4 | Cuál de los tres bocetos, y su nombre | Se elige viendo las imágenes |
 | Etapa 6 | Oír las voces y grabar unas frases | Con su permiso: suena y abre el micrófono |
+
+## Qué falta probar
+
+Todo lo de la 1.4 pasó sus pruebas en un escritorio oculto, contra servicios de mentira y con un puntero inventado. Esto pide una cuenta, un equipo o una persona de verdad:
+
+| Qué | Por qué no se pudo |
+|---|---|
+| Entrar en OpenRouter y usar una clave de NVIDIA | La cuenta es de cada uno |
+| Un fondo interactivo con el ratón de verdad, sobre los iconos de Explorer | No se prueba en la pantalla de quien trabaja |
+| Un paquete de Lively de los que se bajan | Solo se probó una carpeta armada igual |
+| Bajar las voces naturales y oírlas por el parlante | Son 498 MB y suenan |
+| Un equipo lento, y uno sin Visual C++ | No hay uno acá |

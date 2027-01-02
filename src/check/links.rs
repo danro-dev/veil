@@ -30,7 +30,7 @@ pub(super) fn said(parts: &[serde_json::Value], end: &str) -> String {
     )
 }
 /// Los archivos de la prueba que tienen adentro ese texto.
-fn holding(dir: &std::path::Path, text: &str, out: &mut Vec<std::path::PathBuf>) {
+pub(super) fn holding(dir: &std::path::Path, text: &str, out: &mut Vec<std::path::PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = e.path();
         if path.is_dir() {
@@ -52,7 +52,7 @@ impl Ui {
         let to = paths::root().join(format!("vivo-{name}.png"));
         self.card.export(&to).unwrap()
     }
-    fn write_in(&mut self, text: &str) {
+    pub(super) fn write_in(&mut self, text: &str) {
         for unit in text.encode_utf16() {
             self.send(self.popup, WM_CHAR, unit.into());
         }
@@ -71,9 +71,11 @@ impl Ui {
         assert!(!self.c.mind.on && !self.c.hooks.on && vault::get("buzon").is_none());
         self.check_mail();
         self.check_mind();
+        self.check_chat();
         self.check_hands();
         self.check_web();
         self.check_plan();
+        self.check_router();
         self.check_flows();
         self.shut();
         self.hooks_stop();
@@ -198,7 +200,10 @@ impl Ui {
             "function": {"name": "set_timer", "arguments": "{\"minutes\": 25}"}}]});
         let event = json!({"tool_calls": [{"index": 0, "id": "c2", "type": "function",
             "function": {"name": "create_event", "arguments": "{\"title\": \"Cena\", \"date\": \"2027-01-08\", \"time\": \"21:00\"}"}}]});
+        // Al guardar la clave se busca la lista sola.
+        let list = json!({"data": [{"id": "modelo-de-prueba"}, {"id": "otro"}]});
         let (url, seen) = mock::serve(vec![
+            mock::reply(200, "application/json", &list.to_string()),
             said(&[call], "tool_calls"),
             said(
                 &[
@@ -222,6 +227,12 @@ impl Ui {
         c.mind.compatible = "modelo-de-prueba".into();
         self.save(c);
         self.keep_key("compatible", KEY);
+        self.wait("Trajo los modelos", 30, |ui| ui.mind.models.len() == 2);
+        let list = seen.recv().unwrap();
+        assert!(
+            list.starts_with("GET /") && list.contains("/models ") && list.contains(KEY),
+            "{list}"
+        );
         self.open(Page::Mind);
         assert!(
             self.panel.talk.lacks.is_none(),
@@ -299,6 +310,99 @@ impl Ui {
         self.think(mind::Do::New);
         assert!(self.mind.chat.is_empty())
     }
+    /// La cuenta de OpenRouter: entra, elige un modelo de la lista, se le terminan los pedidos
+    /// gratis y sale sin dejar nada.
+    fn check_router(&mut self) {
+        use mind::{client::Who, plan, router};
+        let key = "sk-or-v1-prueba-que-no-sale";
+        let ok = |v: serde_json::Value| mock::reply(200, "application/json", &v.to_string());
+        let one = |id: &str, name: &str, price: &str| {
+            json!({"id": id, "name": name, "context_length": 128_000,
+                "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+                "pricing": {"prompt": price, "completion": price}, "supported_parameters": ["tools"]})
+        };
+        let list = json!({"data": [
+            one("acme/caro", "Acme: Caro", "0.000001"),
+            one("openrouter/free", "Free Models Router", "0"),
+            one("acme/chico:free", "Acme: Chico (free)", "0"),
+        ]});
+        let daily =
+            json!({"error": {"code": 429, "message": "Rate limit exceeded: free-models-per-day"}});
+        let (url, seen) = mock::serve(vec![
+            ok(json!({"key": key})),
+            ok(list),
+            ok(
+                json!({"data": {"free_model_daily_requests": {"used": 8, "limit": 50, "remaining": 42}}}),
+            ),
+            said(
+                &[json!({"content": "Hola desde un modelo gratis."})],
+                "stop",
+            ),
+            mock::reply(429, "application/json", &daily.to_string()),
+        ]);
+        plan::point(
+            plan::Site::pretend(&url),
+            router::browser(|state| format!("code=c1&state={state}")),
+        );
+        let mut c = self.c.clone();
+        (c.mind.on, c.mind.provider) = (false, "claude".into());
+        self.save(c);
+        self.open(Page::Mind);
+        assert!(self.panel.talk.enter && self.panel.talk.lacks.is_some());
+        self.action(crate::Action::Mind(mind::Do::Enter(Who::Router)));
+        self.keep_shot("openrouter-entrando");
+        self.wait("Entró a OpenRouter", 40, |ui| ui.mind.entering.is_none());
+        let own = &self.c.mind;
+        assert_eq!(
+            (own.on, own.provider.as_str(), own.openrouter.as_str()),
+            (true, "openrouter", "openrouter/free"),
+            "{}",
+            self.mind.health.text
+        );
+        assert_eq!(self.mind.left, Some([42, 50]));
+        assert!(self.panel.talk.lacks.is_none());
+        let get = || seen.recv().unwrap();
+        assert!(get().starts_with("POST /api/v1/auth/keys "));
+        let list = get();
+        assert!(list.starts_with("GET /api/v1/models ") && list.contains(key));
+        assert!(get().starts_with("GET /api/v1/key "));
+        self.action(crate::Action::Settings(section::LINKS));
+        self.keep_shot("openrouter-conectado");
+        // La lista ya está: abrirla no pide nada, y se elige el segundo de los gratis.
+        self.action(crate::Action::Pick(crate::panel::Pick::Model));
+        assert!(self.mind_shelf_idle());
+        self.keep_shot("openrouter-modelos");
+        let to = crate::Action::Picked("acme/chico:free".into());
+        assert!(self.panel.hits.iter().any(|h| h.1 == to));
+        self.action(to);
+        assert_eq!(self.c.mind.openrouter, "acme/chico:free");
+        self.open(Page::Mind);
+        assert_eq!(self.panel.talk.model, "Acme: Chico (free)");
+        let ask = |ui: &mut Ui, text: &str| {
+            ui.think(mind::Do::Suggest(text.into()));
+            ui.wait("Contestó OpenRouter", 30, |ui| !ui.mind.busy);
+            ui.mind.chat.last().unwrap().clone()
+        };
+        let turn = ask(self, "Hola");
+        assert_eq!(
+            (turn.answer.as_str(), turn.error),
+            ("Hola desde un modelo gratis.", None)
+        );
+        let sent = get();
+        assert!(
+            sent.starts_with("POST /api/v1/chat/completions ") && sent.contains("acme/chico:free")
+        );
+        let turn = ask(self, "Otra");
+        assert!(turn.error.is_some_and(|e| e.contains("1000")) && !turn.fix);
+        self.keep_shot("openrouter-sin-pedidos");
+        self.think(mind::Do::Leave);
+        assert!(crate::vault::get("openrouter").is_none());
+        self.wait("Se ve desconectado", 30, |ui| ui.panel.talk.lacks.is_some());
+        let mut found = vec![];
+        holding(paths::root(), key, &mut found);
+        assert!(found.is_empty(), "la clave quedó en {found:?}");
+        self.think(mind::Do::New)
+    }
     /// La cuenta de ChatGPT: entra, usa el plan, renueva la sesión, se le termina y sale.
     fn check_plan(&mut self) {
         use mind::plan::{self, fake};
@@ -339,10 +443,11 @@ impl Ui {
         self.save(c);
         self.open(Page::Mind);
         assert!(self.panel.talk.enter && self.panel.talk.lacks.is_some());
-        self.action(crate::Action::Mind(mind::Do::Enter));
-        assert!(self.mind.entering && self.panel.talk.entering);
+        let plan = mind::client::Who::Plan;
+        self.action(crate::Action::Mind(mind::Do::Enter(plan)));
+        assert!(self.mind.entering == Some(plan) && self.panel.talk.entering == Some(plan));
         self.keep_shot("chatgpt-entrando");
-        self.wait("Entró a ChatGPT", 40, |ui| !ui.mind.entering);
+        self.wait("Entró a ChatGPT", 40, |ui| ui.mind.entering.is_none());
         let own = &self.c.mind;
         assert_eq!(
             (own.on, own.provider.as_str(), own.chatgpt.as_str()),

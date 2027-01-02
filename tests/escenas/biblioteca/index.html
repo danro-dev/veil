@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<!-- Pide una biblioteca y una letra de internet, y una imagen que no vino en la carpeta. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1b1e url("texturas/estrellas.png") }
+  p { margin: 0; padding: 40vh 0 0; text-align: center; color: #9fe3d6; font: 600 48px Inter, "Segoe UI", sans-serif }
+</style>
+<p id="estado">Cargando…</p>
+<script>
+document.getElementById('estado').textContent = window.THREE ? 'Con la biblioteca' : 'Sin la biblioteca'
+</script></html>

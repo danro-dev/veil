@@ -75,6 +75,7 @@ impl Panel {
     }
     /// Alto de las páginas que cambian con su contenido. Hay que medirlo antes de ubicar el panel.
     pub fn settle(&mut self, c: &Config) {
+        self.mind_wide = c.mind.wide;
         self.own_tall = match self.page {
             Page::Controls => Some(self.plan(c).tall),
             Page::Bluetooth => Some(self.bluetooth_height()),

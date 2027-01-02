@@ -16,6 +16,7 @@ use std::{
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::{Gdi::*, GdiPlus::*},
+    System::Threading::{GetCurrentProcess, GetGuiResources, GR_GDIOBJECTS},
     UI::WindowsAndMessaging::*,
 };
 
@@ -53,6 +54,20 @@ fn info(w: i32, h: i32) -> BITMAPINFO {
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+/// Deja anotado un lienzo que no salió, una vez por lugar.
+fn odd(what: std::fmt::Arguments, from: &std::panic::Location) {
+    thread_local! {static TOLD: RefCell<Vec<(u32, u32)>> = const { RefCell::new(vec![]) };}
+    let spot = (from.line(), from.column());
+    let new = TOLD.with_borrow_mut(|t| {
+        !t.contains(&spot) && t.len() < 50 && {
+            t.push(spot);
+            true
+        }
+    });
+    if new {
+        crate::recovery::note(&what.to_string(), from)
     }
 }
 /// Centra lo que se ve, no el lienzo: muchos `.ico` traen márgenes desparejos.
@@ -549,6 +564,11 @@ fn rise(family: *mut GpFontFamily) -> f32 {
     }
     up as f32 / em.max(1) as f32
 }
+/// Un pedazo de un lienzo.
+pub struct Patch {
+    pub area: [i32; 4],
+    data: Vec<u8>,
+}
 pub struct Canvas {
     pub w: i32,
     pub h: i32,
@@ -566,6 +586,8 @@ pub struct Canvas {
     /// Lo escrito desde la última vez que se borró, si hay un lector de pantalla. Un texto vacío
     /// es el lugar de un control.
     words: RefCell<Option<Vec<Word>>>,
+    /// Los píxeles, cuando Windows no tuvo con qué guardarlos.
+    _spare: Vec<u8>,
 }
 pub type Word = ([i32; 4], String);
 thread_local! {
@@ -626,27 +648,48 @@ impl Drop for Canvas {
             }
             GdipDeleteGraphics(self.g);
             GdipDisposeImage(self.image.cast());
-            SelectObject(self.dc, self.old);
-            DeleteObject(self.dib);
+            if !self.dib.is_null() {
+                SelectObject(self.dc, self.old);
+                DeleteObject(self.dib);
+            }
             DeleteDC(self.dc);
         }
     }
 }
 impl Canvas {
+    /// Un lienzo nunca se lleva a VEIL por delante: con una medida vacía queda de un píxel y, si
+    /// Windows no tiene con qué hacerlo, se dibuja en memoria propia aunque no se pueda mostrar.
+    #[track_caller]
     pub fn new(w: i32, h: i32) -> Self {
+        let from = std::panic::Location::caller();
+        // En una prueba es un error de quien lo pidió, y así se ve cuál.
+        debug_assert!(w > 0 && h > 0, "lienzo de {w}×{h} pedido en {from}");
+        if w <= 0 || h <= 0 {
+            odd(format_args!("lienzo de {w}×{h}"), from)
+        }
+        let (w, h) = (w.max(1), h.max(1));
         unsafe {
             let dc = CreateCompatibleDC(null_mut());
             let mut data = null_mut();
             let dib = CreateDIBSection(dc, &info(w, h), DIB_RGB_COLORS, &mut data, null_mut(), 0);
-            assert!(!dib.is_null());
-            let old = SelectObject(dc, dib);
-            let bits = data.cast::<u8>();
+            let (mut old, mut spare) = (null_mut(), vec![]);
+            let bits = if dib.is_null() || data.is_null() {
+                let held = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+                odd(
+                    format_args!("sin lienzo de {w}×{h}, con {held} objetos"),
+                    from,
+                );
+                spare = vec![0u8; w as usize * h as usize * 4];
+                spare.as_mut_ptr()
+            } else {
+                old = SelectObject(dc, dib);
+                data.cast::<u8>()
+            };
             let mut image = null_mut();
             let mut g = null_mut();
-            assert_eq!(
-                GdipCreateBitmapFromScan0(w, h, w * 4, PARGB, bits, &mut image),
-                0
-            );
+            if GdipCreateBitmapFromScan0(w, h, w * 4, PARGB, bits, &mut image) != 0 {
+                odd(format_args!("sin imagen de {w}×{h}"), from)
+            }
             GdipGetImageGraphicsContext(image.cast(), &mut g);
             GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
             GdipSetInterpolationMode(g, InterpolationModeHighQualityBicubic);
@@ -679,6 +722,7 @@ impl Canvas {
                 symbols,
                 factor: Cell::new(1.),
                 words: RefCell::new(None),
+                _spare: spare,
             }
         }
     }
@@ -881,6 +925,39 @@ impl Canvas {
         unsafe {
             GdipFlush(self.g, 1);
             std::slice::from_raw_parts(self.bits, (self.w * self.h * 4) as usize).to_vec()
+        }
+    }
+    /// Copia un pedazo, en píxeles, para volver a ponerlo como estaba.
+    pub fn grab(&self, [x, y, w, h]: [i32; 4]) -> Patch {
+        let (l, t) = (x.clamp(0, self.w), y.clamp(0, self.h));
+        let (r, d) = ((x + w).clamp(l, self.w), (y + h).clamp(t, self.h));
+        let mut data = Vec::with_capacity(((r - l) * (d - t) * 4) as usize);
+        let all = unsafe {
+            GdipFlush(self.g, 1);
+            std::slice::from_raw_parts(self.bits, (self.w * self.h * 4) as usize)
+        };
+        for row in t..d {
+            let from = ((row * self.w + l) * 4) as usize;
+            data.extend_from_slice(&all[from..from + ((r - l) * 4) as usize])
+        }
+        Patch {
+            area: [l, t, r - l, d - t],
+            data,
+        }
+    }
+    pub fn put(&self, p: &Patch) {
+        let [x, y, w, h] = p.area;
+        // De otro tamaño: el lienzo cambió y ese pedazo ya no es de acá.
+        if w < 1 || x + w > self.w || y + h > self.h {
+            return;
+        }
+        let all = unsafe {
+            GdipFlush(self.g, 1);
+            std::slice::from_raw_parts_mut(self.bits, (self.w * self.h * 4) as usize)
+        };
+        for (i, row) in p.data.chunks_exact((w * 4) as usize).enumerate() {
+            let to = (((y + i as i32) * self.w + x) * 4) as usize;
+            all[to..to + row.len()].copy_from_slice(row)
         }
     }
     /// Mezcla con una copia anterior del mismo tamaño. Con 1 se ve solo la anterior.
@@ -2364,7 +2441,7 @@ impl Canvas {
         f: impl FnOnce(*mut GpFont, *mut GpStringFormat),
     ) {
         let (mut font, mut own, mut fmt) = (null_mut(), null_mut(), null_mut());
-        let family = if face == Face::Code {
+        let family = if face.mono() {
             mono().unwrap_or(self.family.get())
         } else {
             self.family.get()
@@ -2419,10 +2496,17 @@ impl Canvas {
     }
     pub fn write_in(&self, s: &str, [x, y]: [f32; 2], size: i32, col: u32, face: Face) {
         // Dos letras distintas en un renglón se apoyan en la misma línea.
-        let y = match mono().filter(|_| face == Face::Code) {
+        let y = match mono().filter(|_| face.mono()) {
             Some(own) => y + (rise(self.family.get()) - rise(own)) * size as f32,
             None => y,
         };
+        // La línea donde se apoyan cae en un píxel entero: entre dos, GDI+ sube una palabra y otra no.
+        let family = match mono().filter(|_| face.mono()) {
+            Some(own) => own,
+            None => self.family.get(),
+        };
+        let foot = rise(family) * size as f32;
+        let y = ((y + foot) * self.zoom()).round() / self.zoom() - foot;
         let area = RectF {
             X: x,
             Y: y,

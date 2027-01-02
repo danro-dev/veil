@@ -76,7 +76,7 @@ A dot marks what you changed; click it to go back to the factory value. **Ctrl +
 - **Widgets**: add them, move them, their options and the idle view.
 - **Island**, **Calendar and weather** and **Connections** are explained further down.
 - **Controls**: tiles, volume and brightness indicator, workspaces, notifications, hot corners, games and rules.
-- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder. Out of the box VEIL uses the internet only to know whether there’s a new version. Weather, subscribed calendars, the assistant and connections use it if you turn them on, and so does the speech recognizer download, if you ask for it.
+- **Privacy**: what VEIL reads, a switch for each thing, **Turn everything off** and deleting your data. What’s saved stays in your folder. Out of the box VEIL uses the internet only to know whether there’s a new version. Weather, subscribed calendars, the assistant and connections use it if you turn them on, and so do the speech recognizer and natural voices downloads, if you ask for them.
 - **Music**, **Search**, **Shortcuts** and **Displays** hold the rest. **Advanced** has **Update VEIL automatically**, which you can turn off, opening VEIL with Windows, the welcome, the diagnostics and **About VEIL**.
 
 **Edit bar** lets you drag the modules between left, center and right. The ones you drop outside stay available, along with a second clock, CPU and memory, separator, space and fixed text. With the keyboard: arrow keys to choose, Alt and arrow keys to move, Delete to remove and Enter to save.
@@ -133,7 +133,15 @@ In **Personalization → Calendar and weather** type your city and pick it. The 
 
 **With your ChatGPT plan, no key needed.** Press **Continue with ChatGPT**, sign in to your account on the OpenAI page and accept. VEIL never sees your password. It takes ChatGPT Plus or Pro, and what you ask counts toward the same usage as ChatGPT: **Manage usage** shows how much is left. [How it works and how to disconnect](CONNECTIONS.md#chatgpt-with-your-plan).
 
-**With another service.** Your Claude or OpenAI key, any address that speaks like OpenAI, or a model on your computer with Ollama, with no internet, work too. Choose it in **Personalization → Connections**. The key and the session stay in Windows Credential Manager and never in VEIL's files.
+**Free, with OpenRouter.** Press **Start free with OpenRouter**, sign in on their page and accept. You get up to 50 requests a day with the free models, with no key to copy. [What happens to what you write](CONNECTIONS.md#openrouter-with-free-models).
+
+**With another service.** Your Claude, OpenAI or NVIDIA key, any address that speaks like OpenAI, or a model on your computer with Ollama, with no internet, work too. Choose it in **Personalization → Connections**. The key and the session stay in Windows Credential Manager and never in VEIL's files.
+
+**Vel and Tul.** A robot and a cat. The one you choose lives in the bar and helps you in its panel: it waves, listens, thinks and celebrates. Click it. Change it in **Personalization → Connections → Who helps you**, where you’ll also find the logo and a still icon.
+
+**The conversation.** Answers come with tables, colored code and formulas. Press the model’s name at the top to change it. The pencil edits a question; the arrows ask for another answer, from another model too. Paste or drag a picture to ask about it. The clock at the top opens past conversations, if you choose to save them.
+
+**Something to look at.** “Make me a tip calculator”, “a chart with these numbers”, “a starry background that follows the mouse”. It writes a page: **View** opens it in its own window and **Use as wallpaper** puts it on your desktop.
 
 Ask anything, or ask it to do things: “set 25 minutes”, “do not disturb until 5”, “use a pink theme”. Before changing your calendar or running an automation it shows you what it is about to do and waits for your yes. It does not send messages or run commands.
 
@@ -152,7 +160,7 @@ Ask anything, or ask it to do things: “set 25 minutes”, “do not disturb un
 
 **Talk to it.** Press the microphone, on the page or in the island, or `Ctrl + Alt + H`. You see what it understands as you speak, and it is sent when you finish; **Esc** discards it. The first time, VEIL offers to download the recognizer, 34 MB, and from then on it works offline, in English, Spanish, Italian and Portuguese. [What it hears and what it doesn’t](CONNECTIONS.md#talk-to-the-assistant).
 
-**Let it answer out loud.** Off by default: turn on **Answer out loud when you talk to it**. You can choose the Windows voice and have it listen again when it finishes, to keep the conversation going hands-free. The speaker under each answer reads it whenever you want.
+**Let it answer out loud.** Off by default: turn on **Answer out loud when you talk to it**. Choose the voice under **Who answers you**, with a button to listen to each: the Windows ones or, if you download them, ten [natural voices](CONNECTIONS.md#natural-voices) that also work offline. You can have it listen again when it finishes, to keep the conversation going hands-free. The speaker under each answer reads it whenever you want.
 
 ### Connections
 
@@ -169,10 +177,14 @@ Ask anything, or ask it to do things: “set 25 minutes”, “do not disturb un
 - **Videos.** Add a folder or an MP4, M4V, MOV, MKV or WebM file. Click one to keep it on, or press **Play all** and choose how often it changes. You can fit it, darken it, blur it and give it sound. If one can’t be played, VEIL skips it and tells you why. VEIL must stay open.
 - **Slideshow.** Pick a photo folder, interval and order, then press **Start**. Windows cycles through them even after VEIL closes. You can also schedule up to four images by time of day.
 - **Go back to my previous one** recovers the wallpaper from before the first change.
-- **Scenes.** Twenty animated wallpapers that react to the pointer, the music, the hour or the theme. Each one shows what it receives and how much it uses, and has its own options. **In a window** shows it without touching the desktop. VEIL’s own scenes stay on once you choose them. Imported ones are tried for 15 seconds the first time and remove themselves if you don’t confirm.
+- **Scenes.** Twenty animated wallpapers that react to the pointer, the music, the hour or the theme. Each one shows what it receives and how much it uses, and has its own options. **In a window** shows it without touching the desktop. VEIL’s own scenes stay on once you choose them. Ones you add are tried for 15 seconds the first time and remove themselves if you don’t confirm.
   - **With your clock:** Cherry blossom, Living sky, Open sea and Snowy cabin change through the day. Under “Time of day” or “Sky” you can keep the one you like best.
   - **With your music:** Neon and Veil of letters.
   - **With the pointer:** Galaxy, Fireflies, Silk and Liquid glass.
+- **An HTML of your own, or a downloaded one.** Under Scenes, **Add an HTML** takes a file or a folder, including Lively Wallpaper ones. Then, in each scene:
+  - **Interactive** has three positions: still, follows the mouse, or clicks and wheel. Clicks only arrive from the empty desktop; icons, widgets and windows stay the same. A right click reaches the page and also opens the Windows menu.
+  - **Also follow over windows** keeps an eye, for example, looking at you while you work. The page knows where the pointer is and nothing else.
+  - **What it’s missing** shows up if the page asks for a file from the internet, which scenes don’t have. It says which one, so you can download it and save it in the scene’s folder.
 
 Scenes pause when a window covers them and close with games, a locked session or battery saver. They have no network and never receive the keyboard. If you already use LiveWall or another animated wallpaper program, close it first. [How to make your own](SCENES.md).
 

@@ -5,6 +5,7 @@
 use super::{
     mic::{self, PIECE, RATE},
     mouth::{self, Mouth},
+    natural::{self, End},
     pack,
 };
 use serde_json::{json, Value};
@@ -33,6 +34,8 @@ enum Msg {
     /// Una décima de segundo, de cuál de los pedidos.
     Sound(u64, Vec<f32>),
     Deaf(u64, &'static str),
+    /// Terminó lo que decía una voz natural.
+    Voiced(u64, End),
     Gone,
 }
 fn tell(id: u64, on: &str, v: Value) {
@@ -153,6 +156,9 @@ struct Desk {
     models: Option<&'static Models>,
     ear: Option<Ear>,
     mouth: Option<Mouth>,
+    natural: Option<natural::Voice>,
+    /// Lo que se le pidió decir, por si la voz natural no puede: en qué idioma y a qué archivo.
+    said: Value,
     /// El último pedido.
     last: u64,
 }
@@ -170,6 +176,10 @@ impl Desk {
     fn hear(&mut self, v: &Value) -> Result<(), &'static str> {
         self.hush();
         let played = v["file"].as_str().map(Into::into);
+        // Lo que se conteste va a sonar con una voz natural: se abre mientras la persona habla.
+        if v["warm"] == true && natural::pack::ready() {
+            self.natural().warm()
+        }
         let stop = open(self.last, &self.tx, played);
         let close = |why| {
             stop.store(true, Ordering::Relaxed);
@@ -207,8 +217,30 @@ impl Desk {
         tell(self.last, "ready", Value::Null);
         Ok(())
     }
+    fn natural(&mut self) -> &mut natural::Voice {
+        let tx = &self.tx;
+        self.natural.get_or_insert_with(|| {
+            let tx = tx.clone();
+            natural::Voice::start(move |id, end| {
+                let _ = tx.send(Msg::Voiced(id, end));
+            })
+        })
+    }
     fn say(&mut self, v: &Value) -> Result<(), &'static str> {
-        self.deafen();
+        self.hush();
+        let get = |k: &str| v[k].as_str().unwrap_or_default();
+        let style = natural::style(get("tone")).filter(|_| natural::pack::ready());
+        let Some(style) = style else {
+            return self.plain(get("text"), v);
+        };
+        self.said = v.clone();
+        let (id, file) = (self.last, v["file"].as_str().map(Into::into));
+        self.natural()
+            .say(id, get("text"), get("lang"), style, file);
+        Ok(())
+    }
+    /// Con una voz de Windows.
+    fn plain(&mut self, text: &str, v: &Value) -> Result<(), &'static str> {
         if self.mouth.is_none() {
             self.mouth = Some(Mouth::new().map_err(|_| "voice")?)
         }
@@ -220,12 +252,41 @@ impl Desk {
         if let Some(path) = v["file"].as_str() {
             mouth.write_to(path.as_ref()).map_err(|_| "voice")?
         }
-        mouth.say(get("text"), tone).map_err(|_| "voice")
+        mouth.say(text, tone).map_err(|_| "voice")
     }
     fn hush(&mut self) {
         self.deafen();
         if let Some(m) = &mut self.mouth {
             m.hush()
+        }
+        if let Some(n) = &mut self.natural {
+            n.hush()
+        }
+    }
+    /// Cómo le fue a la voz natural. Si no pudo, sigue la de Windows desde donde quedó.
+    fn voiced(&mut self, id: u64, end: End) {
+        if let Some(n) = &mut self.natural {
+            n.done(id, &end)
+        }
+        let end = match end {
+            End::Paced(p) => {
+                let v = match p {
+                    Ok(p) => json!({"ratio": p.ratio, "load": p.load, "memory": p.memory}),
+                    Err(why) => json!({ "fault": why }),
+                };
+                return tell(0, "pace", v);
+            }
+            end if id != self.last => return drop(end),
+            End::Said => return tell(id, "said", Value::Null),
+            End::Deaf => Err("voice"),
+            End::Mute { why, rest } => {
+                tell(id, "note", json!(why));
+                let v = std::mem::take(&mut self.said);
+                self.plain(&rest, &v)
+            }
+        };
+        if let Err(why) = end {
+            tell(id, "error", json!(why))
         }
     }
     /// Suelta el micrófono sin entender nada más.
@@ -247,6 +308,10 @@ impl Desk {
         let done = match what {
             "hear" => self.hear(v),
             "say" => self.say(v),
+            "pace" => {
+                self.natural().pace();
+                Ok(())
+            }
             "end" => {
                 self.end();
                 Ok(())
@@ -264,7 +329,8 @@ impl Desk {
     fn run(&mut self, rx: Receiver<Msg>) {
         loop {
             let busy = self.mouth.as_ref().is_some_and(|m| m.busy);
-            let wait = if busy {
+            let works = self.natural.as_ref().is_some_and(natural::Voice::busy);
+            let wait = if busy || works {
                 Duration::from_millis(60)
             } else {
                 IDLE
@@ -283,9 +349,20 @@ impl Desk {
                         tell(id, "error", json!(why))
                     }
                 }
+                Ok(Msg::Voiced(id, end)) => self.voiced(id, end),
                 Ok(Msg::Gone) | Err(RecvTimeoutError::Disconnected) => return,
-                Err(RecvTimeoutError::Timeout) if !busy => return,
+                Err(RecvTimeoutError::Timeout) if !busy && !works => return,
                 Err(RecvTimeoutError::Timeout) => {}
+            }
+            // Su hilo se cayó: el próximo pedido abre otro.
+            if let Some(rest) = self.natural.as_mut().and_then(natural::Voice::lost) {
+                self.natural = None;
+                let why = "panic".to_owned();
+                if rest.is_empty() {
+                    self.voiced(0, End::Paced(Err(why)))
+                } else {
+                    self.voiced(self.last, End::Mute { why, rest })
+                }
             }
             let said = busy && self.mouth.as_mut().is_some_and(Mouth::done);
             if said && self.ear.is_none() {
@@ -316,6 +393,8 @@ pub fn run() {
         models: None,
         ear: None,
         mouth: None,
+        natural: None,
+        said: Value::Null,
         last: 0,
     }
     .run(rx);

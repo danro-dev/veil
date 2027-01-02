@@ -189,6 +189,8 @@ pub struct Request {
     url: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
+    /// Desde qué byte, para seguir una descarga cortada.
+    from: u64,
     wait: Duration,
     limit: usize,
     stop: Option<Arc<AtomicBool>>,
@@ -224,6 +226,7 @@ impl Request {
             url: url.to_owned(),
             headers: vec![],
             body: vec![],
+            from: 0,
             wait: Duration::from_secs(20),
             limit: LIMIT,
             stop: None,
@@ -250,6 +253,11 @@ impl Request {
     /// Cuánto se espera cada paso, no el total.
     pub fn wait(mut self, seconds: u64) -> Self {
         self.wait = Duration::from_secs(seconds);
+        self
+    }
+    /// Pide desde ese byte. No es una cabecera de `with`: una descarga sí sigue redirecciones.
+    pub fn from(mut self, byte: u64) -> Self {
+        self.from = byte;
         self
     }
     pub fn limit(mut self, bytes: usize) -> Self {
@@ -328,7 +336,10 @@ impl Request {
             let set = |option: u32, value: u32| {
                 WinHttpSetOption(request.0, option, (&value as *const u32).cast(), 4);
             };
-            set(WINHTTP_OPTION_DECOMPRESSION, PACKED);
+            // Comprimida, la mitad de una respuesta empezaría en otro lado.
+            if self.from == 0 {
+                set(WINHTTP_OPTION_DECOMPRESSION, PACKED)
+            }
             // Ni galletas ni la sesión de Windows: el servidor solo ve lo que se le manda.
             set(
                 WINHTTP_OPTION_DISABLE_FEATURE,
@@ -340,7 +351,8 @@ impl Request {
                     WINHTTP_OPTION_REDIRECT_POLICY_NEVER,
                 )
             }
-            for (name, value) in &self.headers {
+            let from = (self.from > 0).then(|| ("Range".into(), format!("bytes={}-", self.from)));
+            for (name, value) in self.headers.iter().chain(&from) {
                 WinHttpAddRequestHeaders(
                     request.0,
                     wide(&format!("{name}: {value}")).as_ptr(),
@@ -603,6 +615,33 @@ pub mod mock {
                     return;
                 }
                 std::thread::sleep(gap)
+            }
+        });
+        (url, rx)
+    }
+    /// Contesta cada pedido con los bytes que arme `answer` al leerlo, mientras dure la prueba.
+    pub fn host(
+        mut answer: impl FnMut(&str) -> Vec<u8> + Send + 'static,
+    ) -> (String, Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for s in listener.incoming() {
+                let Ok(mut s) = s else { return };
+                let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let (mut all, mut part) = (vec![], [0; 4096]);
+                while !all.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut part) {
+                        Ok(n) if n > 0 => all.extend_from_slice(&part[..n]),
+                        _ => break,
+                    }
+                }
+                let ask = String::from_utf8_lossy(&all).into_owned();
+                let _ = s.write_all(&answer(&ask));
+                if tx.send(ask).is_err() {
+                    return;
+                }
             }
         });
         (url, rx)

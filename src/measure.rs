@@ -1,7 +1,8 @@
-use std::{cell::RefCell, time::Instant};
+use std::{cell::RefCell, collections::BTreeMap, time::Instant};
 use windows_sys::Win32::{
     Foundation::FILETIME,
     System::{ProcessStatus::*, Threading::*},
+    UI::WindowsAndMessaging::{MSG, WM_TIMER},
 };
 struct Run {
     start: Instant,
@@ -9,12 +10,40 @@ struct Run {
     gdi: u32,
     user: u32,
     times: [Vec<f64>; 6],
+    /// Por qué despertó: cuántas veces y cuántos milisegundos llevó en total.
+    wakes: BTreeMap<(u32, usize), (u32, f64)>,
 }
 thread_local! {static RUN:RefCell<Option<Run>>=const{RefCell::new(None)};}
 pub struct Scope(usize, Instant);
 /// Se está midiendo el consumo de una copia aislada.
 pub fn on() -> bool {
     RUN.with_borrow(Option::is_some)
+}
+/// Se mide en la pantalla de verdad: el fondo va detrás de los iconos y no fuera de la vista, que es
+/// la única forma de contar lo que gasta Windows al difuminarlo.
+pub fn on_screen() -> bool {
+    on() && std::env::args().any(|a| a == "--en-pantalla")
+}
+/// Cuenta lo que lleva atender un mensaje, separado por reloj.
+pub struct Wake((u32, usize), Instant);
+pub fn wake(msg: &MSG) -> Option<Wake> {
+    let clock = if msg.message == WM_TIMER {
+        msg.wParam
+    } else {
+        0
+    };
+    on().then(|| Wake((msg.message, clock), Instant::now()))
+}
+impl Drop for Wake {
+    fn drop(&mut self) {
+        RUN.with_borrow_mut(|r| {
+            if let Some(run) = r {
+                let w = run.wakes.entry(self.0).or_default();
+                w.0 += 1;
+                w.1 += self.1.elapsed().as_secs_f64() * 1000.
+            }
+        })
+    }
 }
 pub fn scope(i: usize) -> Option<Scope> {
     RUN.with_borrow(|r| r.as_ref().map(|_| Scope(i, Instant::now())))
@@ -61,6 +90,7 @@ impl Run {
                 gdi: GetGuiResources(GetCurrentProcess(), 0),
                 user: GetGuiResources(GetCurrentProcess(), 1),
                 times: Default::default(),
+                wakes: Default::default(),
             }
         }
     }
@@ -129,6 +159,17 @@ pub fn finish() {
         "cuadros_dock_fuera_de_16ms".into(),
         (r.times[0].iter().filter(|v| **v > 1000. / 60.).count() as i64).into(),
     );
+    let mut wakes: Vec<_> = r.wakes.into_iter().collect();
+    wakes.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+    let rows = wakes.iter().take(16).map(|((kind, clock), (n, ms))| {
+        let name = if *kind == WM_TIMER {
+            format!("reloj {clock}")
+        } else {
+            format!("mensaje {kind:#x}")
+        };
+        format!("{name}: {n} veces, {ms:.1} ms").into()
+    });
+    report.insert("despertares".into(), toml::Value::Array(rows.collect()));
     if let Err(e) = std::fs::write(
         crate::paths::root().join("medicion.toml"),
         report.to_string(),

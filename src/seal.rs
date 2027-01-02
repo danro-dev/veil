@@ -33,6 +33,18 @@ extern "system" {
         flags: u32,
     ) -> i32;
     fn BCryptDestroyKey(key: usize) -> i32;
+    fn BCryptCreateHash(
+        algorithm: usize,
+        hash: *mut usize,
+        room: *mut u8,
+        room_size: u32,
+        secret: *const u8,
+        secret_size: u32,
+        flags: u32,
+    ) -> i32;
+    fn BCryptHashData(hash: usize, input: *const u8, size: u32, flags: u32) -> i32;
+    fn BCryptFinishHash(hash: usize, output: *mut u8, size: u32, flags: u32) -> i32;
+    fn BCryptDestroyHash(hash: usize) -> i32;
 }
 /// Los algoritmos que Windows tiene siempre abiertos.
 const SHA: usize = 0x41;
@@ -60,6 +72,36 @@ pub fn sha256(data: &[u8]) -> Option<[u8; 32]> {
     let size = u32::try_from(data.len()).ok()?;
     let ok = unsafe { BCryptHash(SHA, null(), 0, data.as_ptr(), size, out.as_mut_ptr(), 32) };
     (ok == 0).then_some(out)
+}
+/// La suma de un archivo, de a pedazos: uno de cientos de megas no entra en la memoria de VEIL.
+pub fn sha256_of(file: &std::path::Path) -> Option<[u8; 32]> {
+    use std::io::Read;
+    struct Hash(usize);
+    impl Drop for Hash {
+        fn drop(&mut self) {
+            unsafe {
+                BCryptDestroyHash(self.0);
+            }
+        }
+    }
+    let mut file = std::fs::File::open(file).ok()?;
+    let (mut hash, mut out, mut part) = (Hash(0), [0; 32], vec![0; 1 << 20]);
+    unsafe {
+        let room = std::ptr::null_mut();
+        if BCryptCreateHash(SHA, &mut hash.0, room, 0, null(), 0, 0) != 0 {
+            return None;
+        }
+        loop {
+            let n = file.read(&mut part).ok()?;
+            if n == 0 {
+                break;
+            }
+            if BCryptHashData(hash.0, part.as_ptr(), n as u32, 0) != 0 {
+                return None;
+            }
+        }
+        (BCryptFinishHash(hash.0, out.as_mut_ptr(), 32, 0) == 0).then_some(out)
+    }
 }
 /// Si esa firma es de quien tiene la clave privada de este módulo y exponente.
 pub fn signed(data: &[u8], signature: &[u8], modulus: &[u8], exponent: &[u8]) -> bool {
@@ -250,6 +292,18 @@ mod test {
         assert!(decode("a").is_none() && decode("ab+d").is_none() && decode("ñ").is_none());
         assert_ne!(secret(), secret());
         assert!(same("abc", "abc") && !same("abc", "abd") && !same("abc", "ab") && !same("", "a"));
+    }
+    #[test]
+    fn a_file_adds_up_like_its_bytes() {
+        let file = std::env::temp_dir().join(format!("veil-suma-{}", std::process::id()));
+        // Más de una vuelta de lectura, y ninguna.
+        for size in [0, 5, (1 << 20) + 3] {
+            let data: Vec<u8> = (0..size).map(|i: u32| (i % 251) as u8).collect();
+            std::fs::write(&file, &data).unwrap();
+            assert_eq!(sha256_of(&file), sha256(&data), "{size}")
+        }
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(sha256_of(&file), None)
     }
     #[test]
     fn only_the_owner_signs() {

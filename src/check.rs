@@ -1,5 +1,6 @@
 //! Local interactive smoke check. Dispatch only to VEIL; no simulated system input.
 mod agenda;
+mod chat;
 mod control;
 mod desk;
 mod hands;
@@ -8,6 +9,7 @@ mod last;
 mod links;
 mod long;
 mod mono;
+mod pet;
 mod web;
 pub use mono::refuses;
 mod side;

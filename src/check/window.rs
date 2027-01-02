@@ -92,6 +92,7 @@ impl Ui {
         self.stays_beside_panels();
         self.keeps_going_while_held();
         self.comes_back_where_it_was();
+        self.closes_from_anywhere();
 
         self.shut();
         assert!(!self.window_up() && !self.opened());
@@ -421,6 +422,95 @@ impl Ui {
         let now = self.outside();
         assert_eq!((now.left, now.top), (at.left, at.top));
         println!("Ventana: mientras se la mueve, VEIL sigue")
+    }
+    /// Atiende todo lo que llega, relojes incluidos, durante un rato.
+    fn lived(&mut self, ms: u128) {
+        let (start, mut msg) = (std::time::Instant::now(), MSG::default());
+        while start.elapsed().as_millis() < ms {
+            unsafe {
+                while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    if !self.handle(&msg) {
+                        DispatchMessageW(&msg);
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2))
+        }
+    }
+    /// Como lo hace la persona: aprieta y suelta sobre la cruz.
+    fn click_close(&mut self) {
+        self.swap_to(true);
+        let close = |h: &&([i32; 4], Action)| h.1 == Action::Window(Do::Close);
+        let [x, y, w, h] = self.panel.hits.iter().find(close).expect("no hay cruz").0;
+        let k = self.panel_scale;
+        let (x, y) = ((x + w / 2) as f32 * k, (y + h / 2) as f32 * k);
+        let pt = POINT {
+            x: self.pos.x + x as i32,
+            y: self.pos.y + y as i32,
+        };
+        POINTER.set(Some((pt.x, pt.y)));
+        let over = [WM_NCMOUSEMOVE, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP];
+        for message in over.into_iter().chain([WM_NCMOUSELEAVE]) {
+            self.handle(&MSG {
+                hwnd: self.window,
+                message,
+                wParam: HTCLOSE as usize,
+                pt,
+                ..Default::default()
+            });
+        }
+    }
+    /// Cerrarla desde cualquier página, apenas abierta o con todo cargado, y con cosas que todavía
+    /// están llegando: nada puede dibujarse en el lienzo que ya se soltó.
+    fn closes_from_anywhere(&mut self) {
+        let sections = section::NAMES.len();
+        let pages = (0..sections)
+            .map(|i| (Page::Settings, i))
+            .chain((0..3).map(|i| (Page::Backgrounds, i)));
+        let mut times = 0;
+        for (page, i) in pages {
+            for (way, wait) in [(0, 0), (1, 120), (2, 30), (3, 0)] {
+                if page == Page::Settings {
+                    self.panel.section = i
+                } else {
+                    self.panel.back.tab = i
+                }
+                self.open(page);
+                self.lived(wait);
+                match way {
+                    0 => self.click_close(),
+                    1 => unsafe {
+                        SendMessageW(self.window, WM_CLOSE, 0, 0);
+                    },
+                    2 => {
+                        self.press_panel(&Action::Window(Do::Minimize));
+                        self.shut_window()
+                    }
+                    _ => {
+                        // Con otro panel por encima, que queda abierto.
+                        self.open(Page::Controls);
+                        self.shut_window()
+                    }
+                }
+                self.lived(60);
+                assert!(!self.window_up(), "{page:?} {i}, forma {way}: no se cerró");
+                // Lo que pide dibujar sin saber que ya no está.
+                for window in [true, false] {
+                    self.on(window, |ui| {
+                        ui.panel();
+                        ui.paint_panel()
+                    })
+                }
+                self.repaint();
+                self.lived(20);
+                self.shut();
+                times += 1
+            }
+        }
+        println!(
+            "Ventana: cerrada {times} veces desde {} páginas",
+            sections + 3
+        )
     }
     fn comes_back_where_it_was(&mut self) {
         let d = display(self.c.monitor).work;

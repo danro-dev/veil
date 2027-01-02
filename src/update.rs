@@ -377,7 +377,10 @@ impl Ui {
     /// Algo que se perdería al cerrar VEIL: por eso se espera a que termine.
     fn holding(&self) -> bool {
         let voice = &self.voice.show;
-        let (talks, gets) = (voice.phase != voice::Phase::Off, voice.getting.is_some());
+        let (talks, gets) = (
+            voice.phase != voice::Phase::Off,
+            voice.getting.is_some() || self.voice.choice.busy(),
+        );
         // Al volver del reposo hay que bloquear: sin VEIL no pasaría.
         let guards = self.rest.open() && self.c.rest.lock != "never" && self.sleep_mask & 1 == 0;
         // Cambiar los archivos tarda un instante, pero que no sea el último de la batería.

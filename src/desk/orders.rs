@@ -261,11 +261,11 @@ impl Ui {
             under,
             folder: format!("caja-{key}"),
             zones: vec![([x, y, w, h], scale)],
-            clicks: false,
             rhythm: self.c.scenes.spectrum && k.scene.may(Grant::Spectrum),
             quiet: !motion::allowed(&self.c),
             english: !crate::lang::spanish(),
             develop: false,
+            keys: false,
         };
         let given: Vec<_> = [Grant::Media, Grant::System]
             .into_iter()

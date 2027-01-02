@@ -18,17 +18,23 @@ pub enum Who {
     Claude,
     /// El plan de ChatGPT de quien usa VEIL, sin clave.
     Plan,
+    /// Muchos modelos con una sola cuenta, y algunos gratis.
+    Router,
     OpenAi,
+    /// Los modelos que NVIDIA deja probar.
+    Nvidia,
     /// Otra dirección que hable como OpenAI.
     Other,
     /// En este equipo.
     Ollama,
 }
 impl Who {
-    pub const ALL: [(&'static str, Who); 5] = [
+    pub const ALL: [(&'static str, Who); 7] = [
         ("claude", Who::Claude),
         ("chatgpt", Who::Plan),
+        ("openrouter", Who::Router),
         ("openai", Who::OpenAi),
+        ("nvidia", Who::Nvidia),
         ("compatible", Who::Other),
         ("ollama", Who::Ollama),
     ];
@@ -46,7 +52,9 @@ impl Who {
         match self {
             Who::Claude => "Claude",
             Who::Plan => "ChatGPT",
+            Who::Router => "OpenRouter",
             Who::OpenAi => "OpenAI",
+            Who::Nvidia => "NVIDIA",
             Who::Other => tr!("Tu servicio"),
             Who::Ollama => "Ollama",
         }
@@ -61,6 +69,14 @@ impl Who {
     /// Si busca en internet por su cuenta. Los demás se arreglan con Wikipedia.
     pub fn seeks(self) -> bool {
         matches!(self, Who::Claude | Who::Plan | Who::OpenAi)
+    }
+    /// Se entra en el navegador, sin copiar una clave.
+    pub fn enters(self) -> bool {
+        matches!(self, Who::Plan | Who::Router)
+    }
+    /// Sus condiciones prohíben mandarle datos personales: no lee notas, calendario ni equipo.
+    pub fn trial(self) -> bool {
+        self == Who::Nvidia
     }
 }
 /// Por qué no contestó, en palabras y con qué hacer.
@@ -89,6 +105,10 @@ pub enum Fault {
     Again,
     /// Se terminó lo que incluye el plan por ahora.
     Spent,
+    /// Se terminaron los pedidos gratis del día.
+    Free,
+    /// La cuenta no deja usar a quienes corren ese modelo.
+    Policy,
     /// Esa cuenta no puede usar su plan desde otro programa.
     Plan,
     /// No dio permiso para usar el plan, o no quiso entrar.
@@ -107,6 +127,9 @@ impl Fault {
     pub fn text(&self, who: Who) -> String {
         let name = who.name();
         match self {
+            Fault::NoKey if who == Who::Router => {
+                tr!("Falta conectar OpenRouter en Personalización → Conexiones").into()
+            }
             Fault::NoKey => say!(
                 "Falta la clave de {name}. Se escribe en Personalización → Conexiones",
                 "The {name} key is missing. Add it in Personalization → Connections"
@@ -117,6 +140,9 @@ impl Fault {
             }
             Fault::Key if who == Who::Plan => Fault::Again.text(who),
             Fault::Permit if who == Who::Plan => Fault::Consent.text(who),
+            Fault::Key if who == Who::Router => {
+                tr!("OpenRouter no aceptó la clave. Volvé a conectar la cuenta en Personalización → Conexiones").into()
+            }
             Fault::Key => say!(
                 "{name} no aceptó la clave. Revisá que esté entera y que siga activa",
                 "{name} didn’t accept the key. Check that it’s complete and still active"
@@ -183,6 +209,12 @@ impl Fault {
             Fault::Spent => {
                 tr!("Llegaste al límite de uso de tu plan de ChatGPT. Se comparte con todo lo que usa tu cuenta").into()
             }
+            Fault::Free => {
+                tr!("Se terminaron los pedidos gratis de hoy en OpenRouter. Vuelven mañana; con 10 créditos comprados alguna vez, son 1000 por día").into()
+            }
+            Fault::Policy => {
+                tr!("Con los ajustes de privacidad de tu cuenta, en OpenRouter nadie puede correr ese modelo. Elegí otro, o cambialos en openrouter.ai/settings/privacy").into()
+            }
             Fault::Plan => {
                 tr!("OpenAI no permite usar el plan de esa cuenta desde otro programa. Hace falta ChatGPT Plus o Pro; en una cuenta de trabajo decide quien la administra").into()
             }
@@ -193,12 +225,18 @@ impl Fault {
                 "{name} no deja buscar en internet con esta cuenta o este modelo",
                 "{name} doesn’t allow web searches with this account or model"
             ),
+            Fault::Declined if who == Who::Router => {
+                tr!("No se dio el permiso en la página de OpenRouter").into()
+            }
             Fault::Declined => tr!("No se dio el permiso en la página de OpenAI").into(),
             Fault::Late => tr!("Nadie entró a tiempo en el navegador. Probá de nuevo").into(),
             Fault::Port => {
                 tr!("Windows no dejó esperar la respuesta del navegador. Probá de nuevo").into()
             }
-            Fault::Store => tr!("Windows no pudo guardar la sesión de ChatGPT").into(),
+            Fault::Store => say!(
+                "Windows no pudo guardar la sesión de {name}",
+                "Windows couldn’t save the {name} session"
+            ),
             Fault::Net(e) => e.text(),
         }
     }
@@ -211,6 +249,7 @@ impl Fault {
                 | Fault::NoAddress
                 | Fault::Key
                 | Fault::Model(_)
+                | Fault::Policy
                 | Fault::Login
                 | Fault::Again
                 | Fault::Plan
@@ -221,7 +260,7 @@ impl Fault {
 /// Lo que dijo el servicio, para mostrarlo: corto, en un renglón y sin nada que parezca una clave.
 fn clean(text: &str, key: Option<&str>) -> String {
     let secret = |w: &str| {
-        w.contains("sk-")
+        ["sk-", "nvapi-"].iter().any(|k| w.contains(k))
             || w.contains('*') && w.len() > 8
             || key.is_some_and(|k| {
                 let w = w.trim_matches(|c: char| !c.is_alphanumeric());
@@ -268,6 +307,14 @@ fn fault(service: &Service, status: u16, body: &Value) -> Fault {
             return why;
         }
     }
+    if service.who == Who::Router {
+        if low.contains("free-models-per-day") || low.contains("free model requests per day") {
+            return Fault::Free;
+        }
+        if low.contains("data policy") {
+            return Fault::Policy;
+        }
+    }
     let money = [
         "billing",
         "insufficient_quota",
@@ -294,6 +341,7 @@ fn fault(service: &Service, status: u16, body: &Value) -> Fault {
         401 => Fault::Key,
         403 => Fault::Permit,
         404 if mark("model") || low.contains("model") => model(),
+        404 if matches!(service.who, Who::Router | Who::Nvidia) => model(),
         404 => Fault::Odd,
         408 | 504 => Fault::Net(net::Error::Slow),
         429 => Fault::Busy,
@@ -306,12 +354,54 @@ fn fault(service: &Service, status: u16, body: &Value) -> Fault {
         _ => Fault::Bad(clean(said, service.key.as_deref())),
     }
 }
-#[derive(Clone, Debug, PartialEq)]
+/// Un modelo y lo que su servicio dice de él. Lo que no dice queda en nada: no se inventa.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Model {
     pub id: String,
     pub name: String,
     /// Lo corre otro equipo aunque lo pida un programa de este.
     pub away: bool,
+    pub free: bool,
+    /// Si sabe usar herramientas, y si ve imágenes.
+    pub tools: Option<bool>,
+    pub sees: Option<bool>,
+    /// Cuánto texto le entra, en miles de fichas.
+    pub room: u32,
+}
+impl Model {
+    /// Cómo se muestra: el nombre, o lo que se manda si no tiene uno.
+    pub fn title(&self) -> &str {
+        if self.name.is_empty() {
+            &self.id
+        } else {
+            &self.name
+        }
+    }
+    /// En palabras, lo que se sabe.
+    pub fn about(&self) -> String {
+        let mut out = vec![];
+        if self.free {
+            out.push(tr!("Gratis").to_owned())
+        }
+        if self.away {
+            out.push(tr!("Corre en la nube").into())
+        }
+        match self.tools {
+            Some(true) => out.push(tr!("Puede actuar").into()),
+            Some(false) => out.push(tr!("Solo conversa").into()),
+            None => {}
+        }
+        if self.sees == Some(true) {
+            out.push(tr!("Ve imágenes").into())
+        }
+        match self.room {
+            0 => {}
+            n @ 1000.. => out.push(format!("{} M", n / 1000)),
+            n => out.push(format!("{n} K")),
+        }
+        out.join(" · ")
+    }
 }
 #[derive(Clone)]
 pub struct Service {
@@ -327,11 +417,14 @@ impl Service {
         let base = match who {
             Who::Claude => "https://api.anthropic.com/v1".into(),
             Who::Plan => plan::site().api,
+            Who::Router => format!("{}/api/v1", plan::site().router),
             Who::OpenAi => "https://api.openai.com/v1".into(),
+            Who::Nvidia => "https://integrate.api.nvidia.com/v1".into(),
             Who::Other => root(address)?,
             Who::Ollama => root(address)?,
         };
-        if key.is_none() && matches!(who, Who::Claude | Who::OpenAi) {
+        let own = [Who::Claude, Who::Router, Who::OpenAi, Who::Nvidia];
+        if key.is_none() && own.contains(&who) {
             return Err(Fault::NoKey);
         }
         if who == Who::Plan && plan::account().is_none() {
@@ -416,8 +509,8 @@ impl Service {
                         let id = m["model"].as_str().or(m["name"].as_str())?;
                         Some(Model {
                             id: id.into(),
-                            name: String::new(),
                             away: m["remote_host"].as_str().is_some_and(|h| !h.is_empty()),
+                            ..Default::default()
                         })
                     })
                     .collect()
@@ -432,7 +525,7 @@ impl Service {
                         Some(Model {
                             id: m["slug"].as_str()?.into(),
                             name: m["display_name"].as_str().unwrap_or_default().into(),
-                            away: false,
+                            ..Default::default()
                         })
                     })
                     .collect()
@@ -440,6 +533,29 @@ impl Service {
             Who::Claude => {
                 let v = self.look(&format!("{}/models?limit=100", self.base), halt)?;
                 named(&v, "display_name").ok_or(Fault::Odd)?
+            }
+            Who::Router => {
+                let v = self.look(&format!("{}/models", self.base), halt)?;
+                let all = v["data"].as_array().ok_or(Fault::Odd)?;
+                let mut all: Vec<_> = all.iter().filter_map(routed).collect();
+                // Primero lo gratis, y de eso lo que además puede actuar. El que reparte, arriba.
+                all.sort_by_key(|m| {
+                    let first = m.id != FREE;
+                    (
+                        first,
+                        !m.free,
+                        m.free && m.tools != Some(true),
+                        m.title().to_lowercase(),
+                    )
+                });
+                all
+            }
+            Who::Nvidia => {
+                let v = self.look(&format!("{}/models", self.base), halt)?;
+                let all = v["data"].as_array().ok_or(Fault::Odd)?;
+                let mut all: Vec<_> = all.iter().filter_map(tried).collect();
+                all.sort_by(|a, b| a.id.cmp(&b.id));
+                all
             }
             _ => {
                 let v = self.look(&format!("{}/models", self.base), halt)?;
@@ -455,13 +571,23 @@ impl Service {
         let fine = |s: &str| !s.is_empty() && s.len() <= 200 && !s.contains(char::is_control);
         let mut list: Vec<Model> = list;
         list.retain(|m| fine(&m.id));
-        list.truncate(400);
+        list.truncate(1000);
         for m in &mut list {
             if !fine(&m.name) || m.name == m.id {
                 m.name.clear()
             }
         }
         Ok(list)
+    }
+    /// Los pedidos gratis que quedan hoy y cuántos eran, si el servicio lo dice.
+    pub fn left(&self, halt: &Halt) -> Option<[u32; 2]> {
+        if self.who != Who::Router {
+            return None;
+        }
+        let v = self.look(&format!("{}/key", self.base), halt).ok()?;
+        let own = &v["data"]["free_model_daily_requests"];
+        let get = |k: &str| own[k].as_u64().and_then(|n| u32::try_from(n).ok());
+        Some([get("remaining")?, get("limit")?])
     }
     fn once(
         &self,
@@ -593,6 +719,7 @@ impl Service {
             system: &system,
             before: &[],
             text,
+            pics: &[],
             tools: &[],
         };
         let with = Extras {
@@ -635,11 +762,11 @@ impl Service {
             return Err(Fault::NoModel);
         }
         let mut messages = vec![];
-        for (question, answer) in ask.before {
-            messages.push(wire::user(question));
-            messages.push(wire::own(answer))
+        for old in ask.before {
+            messages.push(wire::shown(kind, &old.ask, &old.pics));
+            messages.push(wire::own(&old.answer))
         }
-        messages.push(wire::user(ask.text));
+        messages.push(wire::shown(kind, ask.text, ask.pics));
         for _ in 0..ROUNDS {
             let round = loop {
                 let body = wire::body(kind, &self.model, ask.system, &messages, ask.tools, with);
@@ -675,6 +802,7 @@ impl Service {
             system: "Answer with one word.",
             before: &[],
             text: "Say OK",
+            pics: &[],
             tools: &[],
         };
         self.talk(&ask, halt, &mut |_| false, &mut |_| None)?;
@@ -684,8 +812,9 @@ impl Service {
 /// Una pregunta con lo que la rodea.
 pub struct Ask<'a> {
     pub system: &'a str,
-    pub before: &'a [(String, String)],
+    pub before: &'a [wire::Old],
     pub text: &'a str,
+    pub pics: &'a [super::pics::Pic],
     pub tools: &'a [Tool],
 }
 /// Qué sacar para que el servicio acepte el pedido. Nada: el problema es otro.
@@ -729,10 +858,74 @@ fn named(v: &Value, name: &str) -> Option<Vec<Model>> {
         Some(Model {
             id: m["id"].as_str()?.into(),
             name: m[name].as_str().unwrap_or_default().into(),
-            away: false,
+            // Los de Claude dicen cuánto entra; los demás, casi nunca.
+            room: thousands(&m["max_input_tokens"]),
+            ..Default::default()
         })
     };
     Some(all.iter().filter_map(one).collect())
+}
+/// El que reparte entre los modelos gratis de OpenRouter.
+pub const FREE: &str = "openrouter/free";
+fn thousands(v: &Value) -> u32 {
+    v.as_u64().unwrap_or(0).div_ceil(1000).min(1 << 20) as u32
+}
+/// Un modelo de la lista de OpenRouter, si escribe.
+fn routed(m: &Value) -> Option<Model> {
+    let has = |list: &Value, what: &str| {
+        let all = list.as_array()?;
+        Some(all.iter().any(|v| v.as_str() == Some(what)))
+    };
+    let shape = &m["architecture"];
+    // También hay modelos que solo hacen música o imágenes.
+    if has(&shape["output_modalities"], "text") == Some(false)
+        || has(&shape["output_modalities"], "audio") == Some(true)
+    {
+        return None;
+    }
+    let costs = |k: &str| m["pricing"][k].as_str().and_then(|s| s.parse::<f64>().ok());
+    Some(Model {
+        id: m["id"].as_str()?.into(),
+        name: m["name"].as_str().unwrap_or_default().into(),
+        away: false,
+        free: costs("prompt") == Some(0.) && costs("completion") == Some(0.),
+        tools: has(&m["supported_parameters"], "tools"),
+        sees: has(&shape["input_modalities"], "image"),
+        room: thousands(&m["context_length"]),
+    })
+}
+/// Uno de NVIDIA. Su lista mezcla de todo y de pocos dice algo: lo que no conversa queda afuera.
+fn tried(m: &Value) -> Option<Model> {
+    const NOT: [&str; 15] = [
+        "embed",
+        "guard",
+        "safety",
+        "clip",
+        "detector",
+        "translate",
+        "starcoder",
+        "gliner",
+        "rerank",
+        "reward",
+        "retriever",
+        "parse",
+        "topic-control",
+        "decision",
+        "calibration",
+    ];
+    let id = m["id"].as_str()?;
+    let ends = m["supported_endpoints"].as_array();
+    let chats = |e: &Value| e.as_str().is_some_and(|e| e.contains("chat"));
+    if NOT.iter().any(|n| id.contains(n)) || ends.is_some_and(|all| !all.iter().any(chats)) {
+        return None;
+    }
+    Some(Model {
+        id: id.into(),
+        tools: m["supports_tools"].as_bool(),
+        sees: (m["model_type"] == "vlm").then_some(true),
+        room: thousands(&m["context_window"]),
+        ..Default::default()
+    })
 }
 /// OpenAI lista todo junto: lo que no conversa queda afuera.
 fn talks(id: &str) -> bool {
@@ -816,11 +1009,16 @@ mod test {
     type Out = (Result<End, Fault>, String, Vec<Call>);
     fn run(s: &Service, tools: &[Tool]) -> Out {
         let (mut said, mut asked) = (String::new(), vec![]);
-        let before = [("antes".to_string(), "sí".to_string())];
+        let before = [wire::Old {
+            ask: "antes".into(),
+            answer: "sí".into(),
+            ..Default::default()
+        }];
         let ask = Ask {
             system: "s",
             before: &before,
             text: "hola",
+            pics: &[],
             tools,
         };
         let end = s.talk(
@@ -975,6 +1173,121 @@ mod test {
             .map(|m| (m.id.as_str(), m.name.as_str()))
             .collect();
         assert_eq!(all, [("b", "Be"), ("a", "")]);
+    }
+    /// OpenRouter dice mucho de cada modelo; NVIDIA, casi nada.
+    #[test]
+    fn what_each_list_says() {
+        let list = json!({"data": [
+            {"id": "acme/caro", "name": "Caro", "context_length": 1_048_576,
+                "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+                "pricing": {"prompt": "0.000001", "completion": "0.000002"},
+                "supported_parameters": ["tools"]},
+            {"id": "acme/charla:free", "name": "Charla", "context_length": 32_000,
+                "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                "pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["top_p"]},
+            {"id": "acme/musica", "architecture": {"output_modalities": ["text", "audio"]}},
+            {"id": "acme/actua:free", "name": "Actúa", "context_length": 128_000,
+                "pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["tools"]},
+            {"id": "openrouter/free", "name": "Free Models Router", "context_length": 200_000,
+                "pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["tools"]},
+            {"id": "openrouter/auto", "name": "Auto", "pricing": {"prompt": "-1", "completion": "-1"}},
+            {"nada": 1},
+        ]});
+        let quota = json!({"data": {"label": "x", "free_model_daily_requests":
+            {"used": 7, "limit": 50, "remaining": 43}}});
+        let ok = |v: &Value| mock::reply(200, "application/json", &v.to_string());
+        let (url, seen) = mock::serve(vec![ok(&list), ok(&quota), ok(&json!({"data": {}}))]);
+        let own = at(Who::Router, &url);
+        let halt = Halt::default();
+        let all = own.models(&halt).unwrap();
+        let ids: Vec<_> = all.iter().map(|m| m.id.as_str()).collect();
+        // Lo gratis primero, y de eso lo que además puede actuar. El que reparte, arriba de todo.
+        let want = [
+            "openrouter/free",
+            "acme/actua:free",
+            "acme/charla:free",
+            "openrouter/auto",
+            "acme/caro",
+        ];
+        assert_eq!(ids, want);
+        assert_eq!(
+            (all[2].free, all[2].tools, all[2].sees),
+            (true, Some(false), Some(false))
+        );
+        assert_eq!(
+            (all[4].free, all[4].sees, all[4].room),
+            (false, Some(true), 1049)
+        );
+        assert!(all[4].about().ends_with("1 M"), "{}", all[4].about());
+        assert_eq!(own.left(&halt), Some([43, 50]));
+        assert_eq!(own.left(&halt), None);
+        assert!(seen.recv().unwrap().starts_with("GET /models "));
+        assert!(seen.recv().unwrap().starts_with("GET /key "));
+        let list = json!({"data": [
+            {"id": "z/charla"}, {"id": "nvidia/nemotron-embed-8b"}, {"id": "nvidia/nvclip"},
+            {"id": "a/actua", "supports_tools": true, "model_type": "vlm", "context_window": 1_048_576},
+            {"id": "a/otra-cosa", "supported_endpoints": ["/v1/decisions"]},
+        ]});
+        let (url, _) = mock::serve(vec![ok(&list)]);
+        let all = at(Who::Nvidia, &url).models(&halt).unwrap();
+        let ids: Vec<_> = all
+            .iter()
+            .map(|m| (m.id.as_str(), m.tools, m.sees))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("a/actua", Some(true), Some(true)),
+                ("z/charla", None, None)
+            ]
+        );
+        assert_eq!(all[1].about(), "", "no se inventa lo que no dijo");
+    }
+    #[test]
+    fn openrouter_has_its_own_words() {
+        let own = at(Who::Router, "http://127.0.0.1:9");
+        let daily = "Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day";
+        let none = "No endpoints found matching your data policy (Free model publication)";
+        for (status, said, want) in [
+            (429, daily, Fault::Free),
+            (429, "Rate limit exceeded: free-models-per-min", Fault::Busy),
+            (404, none, Fault::Policy),
+            (402, "Insufficient credits", Fault::Money),
+            (
+                404,
+                "No endpoints found for acme/nada",
+                Fault::Model("claude-opus-5-6".into()),
+            ),
+            (503, "No provider available", Fault::Down),
+        ] {
+            let body = json!({"error": {"code": status, "message": said}});
+            assert_eq!(fault(&own, status, &body), want, "{said}")
+        }
+        // Un modelo gratis que no usa herramientas contesta igual, sin ellas.
+        let no =
+            json!({"error": {"code": 404, "message": "No endpoints found that support tool use"}});
+        let end = json!({"choices": [{"delta": {"content": "Hola"}, "finish_reason": "stop"}]});
+        let wait = mock::reply(
+            200,
+            "text/event-stream",
+            &format!(": OPENROUTER PROCESSING\n\ndata: {end}\n\ndata: [DONE]\n\n"),
+        );
+        let (url, seen) = mock::serve(vec![
+            mock::reply(404, "application/json", &no.to_string()),
+            wait,
+        ]);
+        let (done, said, _) = run(&at(Who::Router, &url), &timer());
+        assert_eq!((done, said.as_str()), (Ok(End::Done), "Hola"));
+        assert!(seen.recv().unwrap().contains("\"tools\""));
+        assert!(!seen.recv().unwrap().contains("\"tools\""));
+        // Un error con la respuesta empezada no queda como si hubiera terminado.
+        let part = json!({"choices": [{"delta": {"content": "Ho"}}]});
+        let bad = json!({"error": {"code": 502, "message": "Provider disconnected"},
+            "choices": [{"delta": {"content": ""}, "finish_reason": "error"}]});
+        let (url, _) = mock::serve(vec![stream(&[part, bad])]);
+        let (done, said, _) = run(&at(Who::Router, &url), &[]);
+        assert_eq!(said, "Ho");
+        assert!(done.is_err(), "{done:?}");
     }
     #[test]
     fn errors_in_words() {

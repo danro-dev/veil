@@ -9,13 +9,14 @@ use toml::Value;
 
 pub const FILE: &str = "escena.toml";
 pub const PICTURE: &str = "vista.jpg";
-const BYTES: u64 = 200 << 20;
+pub const BYTES: u64 = 200 << 20;
 const FILES: usize = 2000;
 const DEPTH: usize = 8;
-const KINDS: [&str; 34] = [
-    "html", "js", "mjs", "css", "json", "toml", "txt", "md", "png", "jpg", "jpeg", "webp", "gif",
-    "svg", "avif", "bmp", "ico", "mp4", "webm", "ogg", "mp3", "wav", "woff", "woff2", "ttf", "otf",
-    "glsl", "vert", "frag", "wasm", "bin", "csv", "xml", "map",
+const KINDS: [&str; 44] = [
+    "html", "htm", "js", "mjs", "css", "json", "toml", "txt", "md", "png", "jpg", "jpeg", "webp",
+    "gif", "svg", "avif", "bmp", "ico", "cur", "mp4", "m4v", "webm", "ogv", "ogg", "mp3", "m4a",
+    "wav", "woff", "woff2", "ttf", "otf", "glsl", "vert", "frag", "wasm", "bin", "csv", "xml",
+    "map", "glb", "gltf", "obj", "mtl", "hdr",
 ];
 
 /// Lo que una escena puede recibir. Nada más sale de VEIL.
@@ -47,6 +48,50 @@ impl Grant {
             (self, kind),
             (Self::Theme, "tema") | (Self::Media, "musica") | (Self::System, "sistema")
         )
+    }
+}
+/// Cuánto del ratón le llega a una escena. Lo elige la persona, una por una.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Reach {
+    /// Nada.
+    #[default]
+    Still,
+    /// Por dónde va el puntero.
+    Mouse,
+    /// También los clics y la rueda, solo sobre el escritorio vacío.
+    Clicks,
+}
+impl Reach {
+    pub const ALL: [Self; 3] = [Self::Still, Self::Mouse, Self::Clicks];
+    /// Como se escribe en config.toml y en los mensajes.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Still => "still",
+            Self::Mouse => "mouse",
+            Self::Clicks => "clicks",
+        }
+    }
+    /// Lo lee `veil-scene`.
+    #[allow(dead_code)]
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.name() == text)
+    }
+}
+/// Un archivo que la página pidió y no tiene. Sin sitio, es uno de su carpeta.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Miss {
+    pub site: String,
+    pub file: String,
+}
+impl Miss {
+    #[allow(dead_code)]
+    pub fn label(&self) -> String {
+        match (self.file.as_str(), self.site.as_str()) {
+            (file, "") => file.into(),
+            ("", site) => site.into(),
+            (file, site) => say!("{file}, de {site}", "{file}, from {site}"),
+        }
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,6 +220,11 @@ fn short(text: &str, most: usize) -> bool {
     let n = text.chars().count();
     n > 0 && n <= most && !text.chars().any(char::is_control)
 }
+/// Una página, por su extensión.
+pub fn page(path: &Path) -> bool {
+    let kind = path.extension().unwrap_or_default();
+    kind.eq_ignore_ascii_case("html") || kind.eq_ignore_ascii_case("htm")
+}
 /// Una ruta de adentro: sin subir, sin unidad y sin nombres reservados de Windows.
 pub fn inside(path: &str) -> Option<PathBuf> {
     if path.is_empty() || path.contains(['\\', ':', '\0', '*', '?', '"', '<', '>', '|']) {
@@ -212,10 +262,6 @@ impl Scene {
     pub fn parse(text: &str) -> Result<Self, String> {
         let s: Self = toml::from_str(text)
             .map_err(|e| say!("Ficha inválida: {}", "Invalid manifest: {}", e.message()))?;
-        let html = |p: &PathBuf| {
-            p.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("html"))
-        };
         let mut ids: Vec<_> = s.options.iter().map(|o| &o.id).collect();
         ids.sort();
         ids.dedup();
@@ -225,7 +271,7 @@ impl Scene {
             tr!("El identificador lleva minúsculas, números y guiones")
         } else if !short(&s.name, 60) || s.author.chars().count() > 60 || s.version.len() > 20 {
             tr!("El nombre, el autor o la versión son demasiado largos")
-        } else if !inside(&s.entry).is_some_and(|p| html(&p)) {
+        } else if !inside(&s.entry).is_some_and(|p| page(&p)) {
             tr!("La página de entrada tiene que ser un HTML de la carpeta")
         } else if !matches!(s.fps, 15 | 30 | 60) {
             tr!("Los cuadros por segundo pueden ser 15, 30 o 60")
@@ -259,7 +305,7 @@ impl Scene {
     }
 }
 /// Ancho y alto de un JPG, leyendo solo su cabecera.
-fn jpeg(data: &[u8]) -> Option<[u32; 2]> {
+pub fn jpeg(data: &[u8]) -> Option<[u32; 2]> {
     if data.get(..2)? != [0xff, 0xd8] {
         return None;
     }
@@ -276,12 +322,13 @@ fn jpeg(data: &[u8]) -> Option<[u32; 2]> {
         at += 2 + (usize::from(a) << 8 | usize::from(b));
     }
 }
-/// Todo lo que hay en la carpeta, si se puede aceptar. Devuelve las rutas relativas.
-fn survey(dir: &Path) -> Result<Vec<PathBuf>, String> {
+/// Todo lo que hay en la carpeta, si se puede aceptar. Devuelve las rutas relativas. Con `loose` no es
+/// una escena hecha para VEIL: lo que una página no usa se deja afuera en lugar de rechazarla.
+pub fn survey(dir: &Path, loose: bool) -> Result<Vec<PathBuf>, String> {
     fn walk(
         root: &Path,
         at: &Path,
-        depth: usize,
+        (depth, loose): (usize, bool),
         size: &mut u64,
         out: &mut Vec<PathBuf>,
     ) -> Result<(), String> {
@@ -293,6 +340,9 @@ fn survey(dir: &Path) -> Result<Vec<PathBuf>, String> {
         for f in list {
             let f = f.map_err(|_| tr!("No se pudo leer la carpeta").to_owned())?;
             let (path, name) = (f.path(), f.file_name().to_string_lossy().into_owned());
+            if loose && (name.starts_with('.') || name == "__MACOSX") {
+                continue;
+            }
             let m = fs::symlink_metadata(&path)
                 .map_err(|_| say!("No se pudo leer {name}", "Couldn’t read {name}"))?;
             // 0x400: enlaces, uniones y archivos que viven en otro lado.
@@ -303,11 +353,14 @@ fn survey(dir: &Path) -> Result<Vec<PathBuf>, String> {
                 ));
             }
             if m.is_dir() {
-                walk(root, &path, depth + 1, size, out)?;
+                walk(root, &path, (depth + 1, loose), size, out)?;
                 continue;
             }
             let kind = path.extension().unwrap_or_default().to_string_lossy();
             if !KINDS.contains(&kind.to_lowercase().as_str()) {
+                if loose {
+                    continue;
+                }
                 return Err(say!(
                     "«{name}» no es un tipo de archivo admitido",
                     "“{name}” isn’t a supported file type"
@@ -322,7 +375,7 @@ fn survey(dir: &Path) -> Result<Vec<PathBuf>, String> {
         Ok(())
     }
     let mut out = vec![];
-    walk(dir, dir, 0, &mut 0, &mut out)?;
+    walk(dir, dir, (0, loose), &mut 0, &mut out)?;
     Ok(out)
 }
 /// Copia una carpeta elegida a `escenas/`, solo si cumple todo. No toca el original.
@@ -348,15 +401,10 @@ pub fn import(
             "{PICTURE} is missing (640 × 360)"
         ));
     }
-    let files = survey(from)?;
-    let new = into.join(format!(".{}-nueva", s.id));
-    let _ = fs::remove_dir_all(&new);
+    let files = survey(from, false)?;
+    let new = aside(into, &s.id);
     let copy = || -> std::io::Result<()> {
-        for f in &files {
-            let to = new.join(f);
-            fs::create_dir_all(to.parent().unwrap_or(&new))?;
-            fs::copy(from.join(f), to)?;
-        }
+        carry(from, &files, &new)?;
         let place = into.join(&s.id);
         if place.exists() && !retire(&place) {
             return Err(std::io::Error::other(tr!("la que ya tenías está en uso")));
@@ -365,9 +413,26 @@ pub fn import(
     };
     copy().map_err(|e| {
         let _ = fs::remove_dir_all(&new);
-        say!("No se pudo copiar: {e}", "Couldn’t copy: {e}")
+        uncopied(e)
     })?;
     Ok(s)
+}
+pub fn uncopied(e: std::io::Error) -> String {
+    say!("No se pudo copiar: {e}", "Couldn’t copy: {e}")
+}
+/// Carpeta de paso, vacía. Con un punto adelante no se lista: nadie ve una escena a medio copiar.
+pub fn aside(into: &Path, id: &str) -> PathBuf {
+    let new = into.join(format!(".{id}-nueva"));
+    let _ = fs::remove_dir_all(&new);
+    new
+}
+pub fn carry(from: &Path, files: &[PathBuf], to: &Path) -> std::io::Result<()> {
+    for f in files {
+        let to = to.join(f);
+        fs::create_dir_all(to.parent().unwrap_or(&to))?;
+        fs::copy(from.join(f), to)?;
+    }
+    Ok(())
 }
 /// Escenas de una carpeta, por nombre. Las que no se entienden quedan afuera.
 pub fn list(dir: &Path) -> Vec<(PathBuf, Scene)> {

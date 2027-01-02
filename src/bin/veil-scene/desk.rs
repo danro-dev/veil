@@ -1,8 +1,20 @@
 //! Dónde se apoya la ventana de una escena: debajo de los iconos, al fondo o encima de todo.
 use windows::{
     core::{w, BOOL, PCWSTR},
-    Win32::{Foundation::*, Graphics::Gdi::MapWindowPoints, UI::WindowsAndMessaging::*},
+    Win32::{
+        Foundation::*,
+        Graphics::Gdi::MapWindowPoints,
+        System::Variant::VARIANT,
+        UI::{
+            Accessibility::{AccessibleObjectFromPoint, ROLE_SYSTEM_LISTITEM},
+            WindowsAndMessaging::*,
+        },
+    },
 };
+use windows_sys::Win32::UI::Input::KeyboardAndMouse as keys;
+
+/// Está en otra parte de Windows, que VEIL no compila.
+pub const WM_MOUSELEAVE: u32 = 0x02a3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Place {
@@ -117,11 +129,72 @@ pub unsafe fn pin(place: Place, l: LPARAM) {
     };
     (*(l.0 as *mut WINDOWPOS)).hwndInsertAfter = after
 }
-/// Si bajo este punto está el escritorio y no una ventana.
-pub fn bare(p: POINT) -> bool {
-    let h = unsafe { WindowFromPoint(p) };
-    matches!(
-        class(h).as_str(),
-        "SysListView32" | "SHELLDLL_DefView" | "WorkerW" | "Progman" | "VeilScene"
-    )
+/// Si bajo este punto está el escritorio, o la escena, y no otra cosa. Se mira también la de más afuera:
+/// muchos programas tienen listas de la misma clase que la de los iconos, y otros cuelgan lo suyo del
+/// escritorio.
+pub fn bare(p: POINT, own: impl Fn(HWND) -> bool) -> bool {
+    let (at, root) = unsafe {
+        let at = WindowFromPoint(p);
+        (at, GetAncestor(at, GA_ROOT))
+    };
+    own(root)
+        || matches!(class(root).as_str(), "WorkerW" | "Progman")
+            && matches!(
+                class(at).as_str(),
+                "SysListView32" | "SHELLDLL_DefView" | "WorkerW" | "Progman" | "VeilScene"
+            )
+}
+/// Si en este punto del escritorio hay un icono. Lo contesta la lista de iconos por accesibilidad, sin
+/// entrar en la memoria de Explorer. Cuesta más que mirar la ventana: solo se pregunta al hacer clic.
+pub fn icon(p: POINT) -> bool {
+    if class(unsafe { WindowFromPoint(p) }) != "SysListView32" {
+        return false;
+    }
+    let (mut list, mut child) = (None, VARIANT::default());
+    unsafe {
+        let found = AccessibleObjectFromPoint(p, &mut list, &mut child).is_ok();
+        let role = list
+            .filter(|_| found)
+            .and_then(|l| l.get_accRole(&child).ok());
+        role.and_then(|r| i32::try_from(&r).ok()) == Some(ROLE_SYSTEM_LISTITEM as i32)
+    }
+}
+/// Un clic le daría el teclado al navegador: lo que la persona escriba después iría a la página. Una
+/// ventana desactivada no lo puede tomar, y el ratón no lo necesita porque llega por otro lado.
+pub fn mute(h: HWND) {
+    unsafe extern "system" fn off(child: HWND, _: LPARAM) -> BOOL {
+        keys::EnableWindow(child.0.cast(), 0);
+        true.into()
+    }
+    unsafe {
+        let _ = EnumChildWindows(Some(h), Some(off), LPARAM(0));
+    }
+}
+pub fn control() -> bool {
+    unsafe { keys::GetAsyncKeyState(i32::from(keys::VK_CONTROL)) < 0 }
+}
+/// Un punto de la pantalla, contado desde la esquina de la ventana.
+pub fn within(h: HWND, p: POINT) -> POINT {
+    let mut at = [p];
+    unsafe {
+        MapWindowPoints(None, Some(h), &mut at);
+    }
+    at[0]
+}
+/// Pide el aviso de que el puntero salió y, con un botón apretado, también lo que pase afuera.
+pub fn follow(h: HWND, held: bool) {
+    unsafe {
+        let mut track = keys::TRACKMOUSEEVENT {
+            cbSize: size_of::<keys::TRACKMOUSEEVENT>() as u32,
+            dwFlags: keys::TME_LEAVE,
+            hwndTrack: h.0.cast(),
+            dwHoverTime: 0,
+        };
+        keys::TrackMouseEvent(&mut track);
+        if held {
+            keys::SetCapture(h.0.cast());
+        } else if keys::GetCapture() == h.0.cast() {
+            keys::ReleaseCapture();
+        }
+    }
 }

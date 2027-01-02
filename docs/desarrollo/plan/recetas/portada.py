@@ -176,7 +176,7 @@ def shots():
         "reposo": ("reposo", (360, 200, 1200, 750)),
         "widgets": ("escritorio", (0, 0, 960, 600)),
     }
-    whole = ("buscador", "calendario", "claro", "escritorio", "isla", "musica", "personalizacion", "reposo")
+    whole = ("asistente", "buscador", "calendario", "claro", "escritorio", "isla", "musica", "personalizacion", "reposo")
     for name in whole:
         Image.open(SHOTS / f"{name}.png").convert("RGB").save(OUT / f"{name}.webp", quality=92, method=6)
     for name, (source, (x, y, w, h)) in details.items():
@@ -184,11 +184,25 @@ def shots():
         part.save(OUT / f"{name}-detalle.webp", quality=90, method=6)
 
 
+def pets():
+    """Vel y Tul saludando, cada uno en su panel."""
+    views = [Image.open(SHOTS / f"{name}.png").convert("RGB").crop((8, 740, 1372, 1380)) for name in ("charla-hola", "charla-hola-gato")]
+    w, h, gap = 794, 372, 12
+    sheet = Image.new("RGBA", (w * 2 + gap, h))
+    for i, view in enumerate(views):
+        view = view.resize((w, h), Image.LANCZOS).convert("RGBA")
+        view.putalpha(rounded((w, h), 20))
+        sheet.paste(view, (i * (w + gap), 0))
+    sheet.save(OUT / "mascotas.webp", quality=92, method=6)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     shots()
     cover()
     scenes(Path(__file__).resolve().parents[4] / "assets" / "escenas")
+    if (SHOTS / "charla-hola.png").exists():
+        pets()
     if LANGUAGE == "en" and (SHOTS / "tema-noche.png").exists():
         themes()
         dock()

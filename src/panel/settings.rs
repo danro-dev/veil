@@ -437,6 +437,12 @@ pub(super) enum Kind {
     State(crate::hooks::Mood),
     /// Icono de una automatización.
     Glyphs(usize),
+    /// Una voz: cuál de la lista, si es la elegida y si está diciendo su ejemplo.
+    Tone {
+        i: usize,
+        on: bool,
+        trying: bool,
+    },
 }
 pub(super) struct Door {
     pub(super) icon: &'static str,
@@ -581,6 +587,7 @@ impl Row {
                 | Kind::Hero
                 | Kind::Calendar { .. }
                 | Kind::State(_)
+                | Kind::Tone { .. }
         )
     }
 }
@@ -622,7 +629,7 @@ const BANNER: i32 = 58;
 
 impl Panel {
     /// Alto de la parte que se desplaza.
-    fn room(&self) -> i32 {
+    pub(super) fn room(&self) -> i32 {
         self.tall - 110
     }
     fn rows(&self, section: usize, c: &Config, t: &Theme) -> Vec<Row> {
@@ -1438,7 +1445,13 @@ impl Panel {
             Pick::Widget => out.extend(self.widget_choices(c)),
             Pick::RestScene => out.extend(self.known_scenes()),
             Pick::Rule(i) => out.extend(self.rule_choices(i, c)),
-            Pick::Model => out.extend(self.model_choices()),
+            Pick::Model => {
+                let all = models::matching(&self.web.models, &self.find);
+                return all
+                    .into_iter()
+                    .map(|m| (m.id.clone(), m.title().into(), ""))
+                    .collect();
+            }
             Pick::Quiet => {
                 let free = self.apps.iter().filter(|a| !c.quiet.apps.contains(&a.0));
                 out.extend(free.map(|a| (a.0.clone(), a.1.clone(), "")))
@@ -1683,6 +1696,7 @@ impl Painter<'_> {
                 | Kind::Poster
                 | Kind::Calendar { .. }
                 | Kind::State(_)
+                | Kind::Tone { .. }
         );
         if let Kind::Switch(a, on) = &row.kind {
             let area = [self.l.left + 24, y, self.l.edge - self.l.left - 24, h];
@@ -1865,6 +1879,9 @@ impl Painter<'_> {
                     )
                 }
             }
+            Kind::Tone { i, on, trying } => {
+                self.tone_line([y, h], &row.label, i, [on, trying, visible])
+            }
             Kind::Glyphs(i) => {
                 let now = c.hooks.list.get(i).map_or("", |f| f.icon.as_str());
                 self.glyphs(y, i, now)
@@ -1872,7 +1889,7 @@ impl Painter<'_> {
             Kind::Images(_) => self.images(y),
             Kind::Scenes => self.scenes(y, c),
             Kind::Shot => self.shot(y, c),
-            Kind::Poster => self.poster(y),
+            Kind::Poster => self.poster(y, c),
             Kind::Reel => self.reel(y, c),
             Kind::Films(_) => self.films(y, c),
             Kind::Moment(i) => self.moment(i, y, h, c, visible),
@@ -2621,16 +2638,31 @@ impl Painter<'_> {
         self.headed(&title, if l.slim { 230 } else { 0 });
         if l.slim {
             self.search([l.edge - 220, TOP, 220, 34], c)
-        } else if self.p.of_zones(pick, c) && self.p.find.is_empty() {
-            let after = self.l.left + 42 + self.b.measure(&title, 14, true) + 14;
+        } else if self.p.find.is_empty() {
+            // Mientras la lista no vino, eso se cuenta abajo y no se invita a buscar.
+            let told = matches!(
+                self.p.web.mind.mood,
+                crate::hooks::Mood::Busy | crate::hooks::Mood::Bad
+            );
+            let hint = if self.p.of_zones(pick, c) {
+                tr!("Escribí un país, una ciudad o +2")
+            } else if pick == Pick::Model && !told {
+                tr!("Escribí un nombre, «gratis» o «imágenes»")
+            } else {
+                ""
+            };
+            let after = l.left + 42 + self.b.measure(&title, 14, true) + 14;
             self.b.text(
-                tr!("Escribí un país, una ciudad o +2"),
-                [after, TOP, self.l.edge - after - 4, 34],
+                hint,
+                [after, TOP, l.edge - after - 4, 34],
                 12,
                 self.t.muted,
                 false,
                 false,
             )
+        }
+        if pick == Pick::Model {
+            return self.models(c);
         }
         let list = self.p.choices(pick, c);
         let top = TOP + 42;

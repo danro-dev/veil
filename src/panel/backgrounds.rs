@@ -3,8 +3,8 @@ use super::{settings::*, *};
 use crate::{
     backdrop, films,
     library::{self, About, Library},
-    scene::{self, Opt},
-    stage::{self, VIDEO},
+    scene::{self, Grant, Miss, Opt, Reach},
+    stage::{self, Scenes, VIDEO},
     wallpaper,
 };
 use std::{collections::HashMap, path::Path};
@@ -62,7 +62,13 @@ pub enum Wall {
     Edit,
     Reveal,
     Delete,
-    Import,
+    /// Agrega una página: una carpeta o, con `false`, un archivo suelto.
+    AddHtml(bool),
+    /// Cuánto del ratón le llega a la que se está mirando, y si también sobre las ventanas.
+    Reach(Reach),
+    Beyond,
+    /// Prende o apaga los clics en la que está de fondo.
+    Clicks,
     Create,
     Option(String, Value),
     Nudge(String, i32),
@@ -108,6 +114,8 @@ pub struct Back {
     pub clip: Option<stage::Clip>,
     pub last: Option<String>,
     pub skips: std::collections::BTreeMap<String, String>,
+    /// Lo que le falta a cada escena.
+    pub missing: std::collections::BTreeMap<String, Vec<Miss>>,
     /// Ningún video se pudo ver y VEIL dejó de intentar.
     pub stuck: bool,
     pub tune: bool,
@@ -139,6 +147,7 @@ impl Default for Back {
             clip: None,
             last: None,
             skips: Default::default(),
+            missing: Default::default(),
             stuck: false,
             tune: false,
             cards: HashMap::new(),
@@ -195,10 +204,18 @@ fn stem(path: &str) -> String {
     let name = Path::new(path).file_stem().unwrap_or_default();
     name.to_string_lossy().into_owned()
 }
-fn permissions(s: &scene::Scene) -> String {
-    let list: Vec<_> = s.permissions.iter().map(|g| g.label()).collect();
+/// Lo que recibe: lo que pide su ficha y, del ratón, lo que eligió la persona.
+fn receives(s: &scene::Scene, c: &Config) -> String {
+    let reach = c.scenes.reach(s);
+    let mouse = [(Grant::Mouse, Reach::Mouse), (Grant::Clicks, Reach::Clicks)];
+    let given = mouse.iter().filter(|m| reach >= m.1).map(|m| m.0);
+    let rest = s.permissions.iter().copied();
+    let list: Vec<_> = given
+        .chain(rest.filter(|g| mouse.iter().all(|m| m.0 != *g)))
+        .map(Grant::label)
+        .collect();
     if list.is_empty() {
-        "nada".into()
+        tr!("nada").into()
     } else {
         list.join(", ")
     }
@@ -640,17 +657,27 @@ impl Panel {
             if !text.is_empty() {
                 rows.push(Row::note(&text.join(" · "), 1))
             }
+            if let Some(list) = b.missing.get(&c.scenes.active) {
+                let text = match list.len() {
+                    1 => tr!("Le falta un archivo: en Opciones dice cuál.").to_owned(),
+                    n => say!(
+                        "Le faltan {n} archivos: en Opciones dice cuáles.",
+                        "It’s missing {n} files: Options says which."
+                    ),
+                };
+                rows.push(Row::note(&text, 1))
+            }
         }
+        rows.push(Row::pair(
+            tr!("Agregar un HTML"),
+            (tr!("Un archivo…"), Action::Wall(Wall::AddHtml(false))),
+            (tr!("Una carpeta…"), Action::Wall(Wall::AddHtml(true))),
+        ));
         rows.push(Row::new("", "", Kind::Scenes));
-        rows.push(Row::new(
-            tr!("Tus escenas"),
-            "",
-            Kind::Pair(
-                tr!("Traer una carpeta…").into(),
-                Action::Wall(Wall::Import),
-                tr!("Crear una").into(),
-                Action::Wall(Wall::Create),
-            ),
+        rows.push(Row::button(
+            tr!("Escribir una propia"),
+            tr!("Crear una"),
+            Action::Wall(Wall::Create),
         ));
         rows.push(Row::title(tr!("Cómo se muestran")));
         let place = |v| c.scenes.place == v;
@@ -672,8 +699,8 @@ impl Panel {
         ));
         if place("bottom") {
             rows.push(Row::note(
-                tr!("La escena tapa los iconos del escritorio mientras está encendida."),
-                1,
+                tr!("La escena tapa los iconos del escritorio mientras está encendida, y ahí el clic derecho no abre el menú de Windows."),
+                2,
             ))
         }
         let power = [
@@ -691,12 +718,81 @@ impl Panel {
             ),
         ));
         rows.extend(self.screen_rows(c));
-        rows.push(Row::toggle(Toggle::SceneClicks, c));
         rows.push(Row::toggle(Toggle::Spectrum, c));
         rows.push(Row::note(
-            tr!("Los clics también los reciben los iconos. Para el ritmo se mide el sonido que sale por los parlantes en 32 barras y se descarta: no se guarda ni sale del equipo."),
+            tr!("Para el ritmo se mide el sonido que sale por los parlantes en 32 barras y se descarta: no se guarda ni sale del equipo."),
             2,
         ));
+        rows
+    }
+    /// Qué archivos pidió la página y no tiene, con qué hacer.
+    fn missing_rows(&self, s: &scene::Scene) -> Vec<Row> {
+        let Some(list) = self.back.missing.get(&s.id) else {
+            return vec![];
+        };
+        let all: Vec<_> = list.iter().map(Miss::label).collect();
+        let text = all.join(" · ");
+        let lines = (text.chars().count() as i32 / 90 + 1).min(5);
+        let mut rows = vec![Row::title(tr!("Lo que le falta")), Row::note(&text, lines)];
+        if list.iter().any(|m| !m.site.is_empty()) {
+            rows.push(Row::note(
+                tr!("Las escenas no tienen internet. Bajá ese archivo, guardalo en la carpeta de la escena y cambiá en la página la dirección por su nombre."),
+                2,
+            ))
+        }
+        if list.iter().any(|m| m.site.is_empty()) {
+            rows.push(Row::note(
+                tr!("Lo que no dice de qué sitio es tendría que estar en su carpeta. Si agregaste solo la página, agregá la carpeta entera."),
+                2,
+            ))
+        }
+        rows
+    }
+    /// Cuánto del ratón le llega, y qué quiere decir.
+    fn reach_rows(&self, c: &Config, s: &scene::Scene) -> Vec<Row> {
+        let (now, most) = (c.scenes.reach(s), Scenes::most(s));
+        if most == Reach::Still {
+            return vec![];
+        }
+        let names = [
+            tr!("Quieto"),
+            tr!("Sigue al ratón"),
+            tr!("Con clics y rueda"),
+        ];
+        let all = Reach::ALL.into_iter().zip(names);
+        let items = all
+            .filter(|r| r.0 <= most)
+            .map(|(r, name)| (name, Action::Wall(Wall::Reach(r)), r == now));
+        let mut rows = vec![
+            Row::new(tr!("Interactivo"), "", Kind::Choice(items.collect())).unless(
+                !crate::motion::allowed(c),
+                tr!("Con las animaciones apagadas se muestra una foto quieta"),
+            ),
+        ];
+        if now > Reach::Still {
+            rows.push(Row::new(
+                tr!("Mirar también sobre las ventanas"),
+                "",
+                Kind::Switch(Action::Wall(Wall::Beyond), c.scenes.far(s)),
+            ))
+        }
+        rows.push(match now {
+            Reach::Still => Row::note(tr!("La página no se entera del ratón."), 1),
+            Reach::Mouse => Row::note(
+                tr!("La página sabe por dónde va el puntero sobre el escritorio. Los clics, la rueda y el menú de Windows siguen igual."),
+                2,
+            ),
+            Reach::Clicks => Row::note(
+                tr!("Recibe los clics y la rueda que hagas en el escritorio vacío; los iconos, los widgets y las ventanas siguen igual. El clic derecho le llega y también abre el menú de Windows."),
+                2,
+            ),
+        });
+        if now > Reach::Still {
+            rows.push(Row::note(
+                tr!("Sobre una ventana sabe dónde está el puntero y nada más: ni qué hay debajo ni tus clics."),
+                1,
+            ))
+        }
         rows
     }
     fn detail_rows(&self, c: &Config) -> Vec<Row> {
@@ -706,6 +802,8 @@ impl Panel {
         let s = &k.scene;
         let mut rows = self.trial_rows();
         rows.push(Row::new("", "", Kind::Poster));
+        rows.extend(self.reach_rows(c, s));
+        rows.extend(self.missing_rows(s));
         let window = Action::Wall(Wall::Window);
         rows.push(Row::button(
             tr!("Mirarla sin tocar el escritorio"),
@@ -1130,7 +1228,7 @@ impl Painter<'_> {
                 "Escena {}. Recibe {}",
                 "Scene {}. Receives {}",
                 k.scene.name,
-                permissions(&k.scene)
+                receives(&k.scene, c)
             );
             self.push(area, &name, Action::Wall(Wall::Scene(i)));
             self.option(true, on)
@@ -1192,7 +1290,7 @@ impl Painter<'_> {
             self.dots(x, y + 4 + SHOT[1] - 12, n * 18 - 6, &s.colors)
         }
     }
-    pub(super) fn poster(&mut self, y: i32) {
+    pub(super) fn poster(&mut self, y: i32, c: &Config) {
         self.fresh();
         let Some(k) = self.p.back.known().cloned() else {
             return;
@@ -1213,6 +1311,7 @@ impl Painter<'_> {
         }
         let s = &k.scene;
         let author = match (s.author.as_str(), s.version.as_str()) {
+            ("", "") => tr!("La agregaste vos").into(),
             ("", v) => say!("Versión {v}", "Version {v}"),
             (a, "") => say!("De {a}", "By {a}"),
             (a, v) => say!("De {a} · {v}", "By {a} · {v}"),
@@ -1230,7 +1329,7 @@ impl Painter<'_> {
                     say!(
                         "Recibe: {}. Nunca el teclado ni la red.",
                         "Receives: {}. Never the keyboard or the network.",
-                        permissions(s)
+                        receives(s, c)
                     ),
                     false,
                 ),

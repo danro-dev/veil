@@ -4,14 +4,14 @@ Las nueve entregas del [plan de la 0.8 a la 1.0](plan/README.md) están hechas. 
 
 ## Lo que viene · 1.3.1 y 1.4
 
-Sale de usar la 1.3 y de instalarla en dos equipos más. Está en [lo que pidieron quienes ya lo usan](plan/10-lo-que-pidieron-los-usuarios.md), con la causa de cada falla y cuánto se sabe de ella. La primera etapa está programada y probada en un escritorio oculto; falta verla en los tres equipos. Las otras no empezaron.
+Sale de usar la 1.3 y de instalarla en dos equipos más. Está en [lo que pidieron quienes ya lo usan](plan/10-lo-que-pidieron-los-usuarios.md), con la causa de cada falla y cuánto se sabe de ella. La 1.3.1 salió el 1 de enero de 2027. Las otras cinco etapas están programadas y probadas en un escritorio oculto.
 
 1. **1.3.1, arreglos.** Ocultar la barra de Windows sin rendirse a la primera, el espacio debajo del dock, abrir apenas entra Windows, buscar la zona horaria, un diagnóstico que sirva a distancia, Personalización en su propia ventana y actualizarse solo.
 2. **Servicios.** OpenRouter con sus modelos gratis, NVIDIA y un selector de modelos.
-3. **El chat.** Tablas, código con colores, editar, conversaciones guardadas si se quiere.
-4. **La mascota.** Un personaje hecho con el logo, en la barra y en el panel.
+3. **El chat.** Tablas, código con colores, imágenes, editar, conversaciones guardadas si se quiere y páginas que se abren o pasan a ser un fondo.
+4. **La mascota.** Vel, un robot, y Tul, un gato: en la barra, en la isla y en el panel.
 5. **Fondos HTML interactivos.** Agregar un HTML suelto y que siga al ratón.
-6. **Modelos de voz.** Elegir el que entiende y el que habla según el equipo.
+6. **Modelos de voz.** Elegir quién contesta: una voz de Windows o una natural, medida en el equipo. El que entiende sigue siendo uno solo.
 
 ## 1.3 · Un asistente al costado
 

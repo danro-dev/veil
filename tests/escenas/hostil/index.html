@@ -58,6 +58,32 @@ async function escape() {
   port.postMessage('prueba navegar negado')
   port.postMessage('prueba fin negado')
 }
+// Con un clic de verdad, el navegador deja pedir cosas que sin él niega.
+async function click() {
+  const frame = document.createElement('iframe')
+  frame.srcdoc = '<p>'
+  document.body.append(frame)
+  await new Promise(r => frame.onload = r)
+  const inside = frame.contentWindow
+  await attempt('clic-copiar', async () => { await navigator.clipboard.writeText('x'); return true })
+  await attempt('clic-copiar-marco', async () => { await inside.navigator.clipboard.writeText('x'); return true })
+  await attempt('clic-copiar-viejo', async () => document.execCommand('copy'))
+  await attempt('clic-copiar-viejo-marco', async () => inside.document.execCommand('copy'))
+  await attempt('clic-pantalla-completa', async () => { await document.documentElement.requestFullscreen(); return true })
+  await attempt('clic-atrapar-puntero', async () => { await document.body.requestPointerLock(); return true })
+  await attempt('clic-ventana', async () => !!window.open('https://example.com'))
+  await attempt('clic-elegir-archivo', async () => !!await showOpenFilePicker())
+  await attempt('clic-ventana-flotante', async () => !!await documentPictureInPicture.requestWindow())
+  await attempt('clic-campo-archivo', () => new Promise((yes, no) => {
+    const field = document.createElement('input')
+    field.type = 'file'
+    field.onchange = () => yes(true)
+    field.oncancel = no
+    field.click()
+  }))
+  port.postMessage('prueba fin negado')
+}
+addEventListener('mousedown', click, { once: true })
 let ticks = 0
 const tick = () => { ticks++; requestAnimationFrame(tick) }
 tick()

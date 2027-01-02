@@ -54,7 +54,26 @@
       try { fn(now) } catch (e) { console.error(e) }
     }
   }
-  for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport', 'open', 'print', 'alert', 'confirm', 'prompt'])
-    try { Object.defineProperty(window, name, { value: undefined, configurable: false, writable: false }) } catch {}
+  const drop = (from, names) => {
+    for (const name of names)
+      try { Object.defineProperty(from, name, { value: undefined, configurable: false, writable: false }) } catch {}
+  }
+  drop(window, ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport', 'open', 'print', 'alert', 'confirm', 'prompt'])
+  // Con un clic de la persona, una página común podría abrir otra ventana, atrapar el puntero, mirar los
+  // colores de la pantalla o escribir en el portapapeles.
+  drop(window, ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker', 'EyeDropper', 'PaymentRequest', 'PresentationRequest', 'documentPictureInPicture'])
+  drop(Element.prototype, ['requestPointerLock', 'requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen'])
+  drop(HTMLVideoElement.prototype, ['requestPictureInPicture'])
+  drop(Document.prototype, ['execCommand'])
+  addEventListener('dragstart', e => e.preventDefault(), true)
+  // Lo que pidió y no va a llegar: se cuenta cuál, para que la persona sepa qué le falta.
+  const lost = url => {
+    if (typeof url === 'string' && /^(https?|wss?|file):/i.test(url)) port.postMessage('falta ' + url.slice(0, 2000))
+  }
+  addEventListener('securitypolicyviolation', e => lost(e.blockedURI), true)
+  addEventListener('error', e => {
+    const from = e.target
+    if (from && from !== window) lost(from.currentSrc || from.src || from.href)
+  }, true)
   addEventListener('DOMContentLoaded', () => port.postMessage('lista'))
 })()

@@ -18,6 +18,12 @@ Clic derecho en el volumen → **Silencio**. Si querés que un clic silencie, co
 
 Abrí **Procesos**, hacé clic derecho en su icono y elegí **Salir** si aparece. Windows solo muestra aquí los iconos ocultos. Si falta una aplicación, hacé clic derecho en **Procesos** para acceder al Administrador de tareas.
 
+## Un fondo HTML se ve roto o no responde
+
+Abrí **Fondos → Escenas** y elegí el fondo. Si en su ficha aparece **Lo que le falta**, la página pide archivos que no tiene. Los de internet no llegan nunca, porque las escenas no tienen red: bajalos, guardalos en la carpeta de la escena y cambiá en la página la dirección por el nombre del archivo.
+
+Si no sigue al ratón o no toma los clics, mirá **Interactivo**, ahí mismo. Los clics llegan solo desde el escritorio vacío. Con las animaciones apagadas se muestra una foto quieta.
+
 ## No se reproducen los videos de fondo
 
 Abrí **Fondos → Videos**. Si dice «En pausa», ahí mismo está el motivo: una ventana que lo tapa, la batería, una sesión remota. Si un archivo aparece en «No se pudieron ver», también dice por qué. Cuando falta un códec, instalá desde Microsoft Store el que indica (HEVC, AV1 o VP9) o convertí el archivo a H.264. VEIL debe quedar abierto.
@@ -65,11 +71,12 @@ Pegá esa ruta en el Explorador para abrirla.
 | `temas`, `perfiles`, `escenas`, `iconos` | Lo que creaste o agregaste |
 | `notas` | Notas y tareas de los widgets, en texto común |
 | `uso.toml` | Qué aplicaciones abrís más, para ordenar el buscador |
-| `voz` | El reconocedor de voz, si lo descargaste |
+| `charlas` | Tus conversaciones con el asistente, cifradas, si elegiste guardarlas |
+| `voz` | El reconocedor de voz y las voces naturales, si los descargaste |
 | `cache` | Miniaturas y listas que se pueden volver a hacer |
 | `veil.log` | Fallos, si los hubo |
 
-VEIL no tiene cuenta ni envía estadísticas. De fábrica se conecta para una sola cosa: preguntarle a GitHub, una vez por día, si salió otra versión. No manda nada tuyo y se apaga en **Personalización → Avanzado**. El clima, los calendarios suscritos, el asistente y las automatizaciones se conectan solo si los encendés. El reconocedor de voz se descarga una vez, si lo pedís, y después funciona sin conexión. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
+VEIL no tiene cuenta ni envía estadísticas. De fábrica se conecta para una sola cosa: preguntarle a GitHub, una vez por día, si salió otra versión. No manda nada tuyo y se apaga en **Personalización → Avanzado**. El clima, los calendarios suscritos, el asistente y las automatizaciones se conectan solo si los encendés. El reconocedor de voz y las voces naturales se descargan una vez, si los pedís, y después funcionan sin conexión. En **Personalización → Privacidad** ves cada cosa que lee, la apagás o borrás lo guardado.
 
 ## Algo falla
 
@@ -83,6 +90,11 @@ VEIL no tiene cuenta ni envía estadísticas. De fábrica se conecta para una so
 - **Un atajo de Windows tarda en abrirse.** Si otra aplicación mantiene apretado Alt, Ctrl, Mayús o Windows, como hacen algunos programas de dictado, VEIL espera a que la suelte y lo dice.
 - **No aparece la música, los avisos o la bandeja.** Revisá su interruptor en **Personalización → Privacidad**. Algunas aplicaciones no publican lo que reproducen.
 - **El asistente dice que no puede buscar en internet.** En una cuenta de trabajo, quien la administra puede tenerlo apagado; con una clave, fijate en la página del servicio. Con Ollama u otra dirección busca solo en Wikipedia: no tiene noticias ni precios.
+- **El asistente dice que se terminaron los pedidos gratis.** OpenRouter da 50 por día con los modelos gratis. Vuelven al día siguiente. Mientras tanto podés elegir otro servicio en **Personalización → Conexiones**.
+- **Una respuesta gratis tarda o falla.** Los modelos gratis se saturan. Pedila de nuevo con las flechas, o tocá el nombre del modelo y elegí otro.
+- **Con NVIDIA no puede leer mis notas ni mi calendario.** Es a propósito: esa clave es de prueba y sus condiciones prohíben datos personales.
+- **No puedo abrir la página que hizo.** Hace falta WebView2, que Windows 11 ya trae. Si falta, VEIL lo dice.
+- **No quiero la mascota.** En **Personalización → Conexiones → Quién te atiende** elegí el logo o un icono.
 - **El asistente no me oye.** Revisá que Windows deje usar el micrófono: **Configuración → Privacidad y seguridad → Micrófono**, con las aplicaciones de escritorio permitidas. VEIL usa el micrófono predeterminado, que se elige en **Salida y micrófono**.
 - **Quiero contarle a alguien qué pasó.** **Avanzado → Diagnóstico** muestra el texto antes de copiarlo. Nada se envía solo.
 - **Quiero empezar de cero.** Salí de VEIL y cambiale el nombre a `config.toml`. Al abrir vuelve la bienvenida.

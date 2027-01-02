@@ -2,7 +2,12 @@
 //! `--preview --aislado <carpeta> --capturas --promo [--pieza temas,isla,…]`. Quedan en `<carpeta>\capturas`.
 //! El texto va en inglés, la hora es siempre la misma y las aplicaciones llevan dibujos propios.
 use super::*;
-use crate::{panel, plates};
+use crate::{
+    mascot::{cast, stage, Mood, Puppet, Who},
+    panel::{self, Pick},
+    plates,
+};
+use std::io::Write;
 
 /// Escritorio entero y su escala.
 const DESK: ([i32; 2], f32) = ([3840, 2160], 2.);
@@ -176,7 +181,7 @@ impl Ui {
         let base = Config::parse(include_str!("../../config.example.toml")).unwrap();
         self.c = panel::dressed(&base, id, true);
         self.c.mode = if dark { "dark" } else { "light" }.into();
-        self.c.language = "en".into();
+        self.c.language = crate::lang::pick("es", "en").into();
         if self.c.icon_style == "original" {
             self.c.icon_style = "gradient".into()
         }
@@ -185,8 +190,8 @@ impl Ui {
         self.soften(clear)
     }
     pub fn take_promo(&mut self) {
-        crate::lang::set("en");
-        self.panel.factory.language = "en".into();
+        let own = crate::lang::pick("es", "en");
+        self.panel.factory.language = own.into();
         crate::ambient::hold(10, 8, 0);
         let what = asked("--pieza").unwrap_or("todo".into());
         let see = |name: &str| what == "todo" || what.split(',').any(|v| v == name);
@@ -234,6 +239,24 @@ impl Ui {
         }
         if see("paginas") {
             self.promo_pages()
+        }
+        if see("charla") {
+            self.promo_chat()
+        }
+        if see("barra") {
+            // La barra de cerca, con la mascota en su lugar.
+            self.stage(([7680, 4320], 6.));
+            stage::pick("robot", false);
+            stage::pose(Mood::Joy);
+            self.topbar();
+            keep(&part(&self.bar, [0, 0, 2400, self.bar.h]), "barra-vel");
+            self.stage(CLOSE)
+        }
+        if see("mascotas") {
+            self.promo_pets()
+        }
+        if what == "actuar" {
+            self.promo_act()
         }
     }
     /// El mismo escritorio con ocho temas: cambia la piel y nada se mueve.
@@ -433,6 +456,114 @@ impl Ui {
             keep(&trim(&self.view.canvas), name)
         }
         self.view.close()
+    }
+    /// Lo nuevo de la conversación: vacía, con una tabla, con una página hecha y eligiendo el modelo.
+    fn promo_chat(&mut self) {
+        for (pet, mood, case, name) in [
+            ("robot", Mood::Hello, 28, "charla-hola"),
+            ("cat", Mood::Hello, 28, "charla-hola-gato"),
+            ("robot", Mood::Glad, 21, "charla-tabla"),
+            ("robot", Mood::Joy, 30, "charla-pagina"),
+            ("robot", Mood::Write, 22, "charla-escribe"),
+            ("robot", Mood::Hello, 0, "charla-empezar"),
+            ("robot", Mood::Glad, 10, "charla-agenda"),
+            ("robot", Mood::Idle, 11, "charla-permiso"),
+            ("robot", Mood::Glad, 27, "charla-27"),
+        ] {
+            stage::pick(pet, false);
+            stage::pose(mood);
+            self.panel.talk.pet.away();
+            self.panel.open(Page::Mind);
+            self.panel.sample_mind(case);
+            self.panel.talk.who = "OpenRouter";
+            self.panel.talk.place = "openrouter.ai".into();
+            self.panel.talk.model = "openrouter/free".into();
+            for card in &mut self.panel.talk.cards {
+                card.text = card.text.replace("api.anthropic.com", "openrouter.ai")
+            }
+            self.promo_card(name)
+        }
+        stage::pick("robot", false);
+        self.panel.open(Page::Settings);
+        self.panel.section = section::LINKS;
+        self.panel.view = View::Pick(Pick::Model);
+        self.panel.show_links(&mut self.c, false);
+        self.panel.show_models(&mut self.c, 4);
+        self.promo_card("modelos");
+        self.panel.view = View::Rows
+    }
+    /// La mascota actuando un guion: `actuacion.txt` trae, por cuadro, quién es, su estado, cuánto
+    /// abre la boca y hacia dónde mira. Deja los cuadros crudos en `actuacion.raw`.
+    fn promo_act(&mut self) {
+        let root = paths::root().join("capturas");
+        let text = std::fs::read_to_string(root.join("actuacion.txt")).unwrap();
+        let raw = std::fs::File::create(root.join("actuacion.raw")).unwrap();
+        let mut raw = std::io::BufWriter::new(raw);
+        let mut cast = [Puppet::new(Who::Robot), Puppet::new(Who::Cat)];
+        let b = Canvas::new(720, 1000);
+        for line in text.lines() {
+            let v: Vec<_> = line.split(' ').collect();
+            let n: usize = v[0].parse().unwrap();
+            let mood = crate::mascot::MOODS
+                .into_iter()
+                .find(|m| format!("{m:?}") == v[1])
+                .expect("estado desconocido");
+            let p = &mut cast[n];
+            if p.mood != mood {
+                p.set(mood)
+            }
+            p.level = v[2].parse().unwrap();
+            let [x, y] = [v[3], v[4]].map(|x| x.parse::<f32>().unwrap());
+            p.pointer = (x != 0. || y != 0.).then_some([x, y]);
+            p.step(1. / 60.);
+            b.clear();
+            cast::paint(&b, p, &self.t, [360., 940.], 620.);
+            raw.write_all(&b.snapshot()).unwrap()
+        }
+        println!("Actuación: {} cuadros", text.lines().count())
+    }
+    /// Cada mascota en marcha y sin fondo, un cuadro cada sesentavo de segundo.
+    fn promo_pets(&mut self) {
+        const ACT: [(Mood, u32); 9] = [
+            (Mood::Idle, 40),
+            (Mood::Hello, 110),
+            (Mood::Idle, 40),
+            (Mood::Listen, 70),
+            (Mood::Think, 100),
+            (Mood::Write, 70),
+            (Mood::Talk, 110),
+            (Mood::Joy, 110),
+            (Mood::Glad, 60),
+        ];
+        let folder = paths::root().join("capturas").join("mascotas");
+        std::fs::create_dir_all(&folder).unwrap();
+        for (who, name) in [(Who::Robot, "vel"), (Who::Cat, "tul")] {
+            let mut p = Puppet::new(who);
+            let mut raw = std::fs::File::create(folder.join(format!("{name}.raw"))).unwrap();
+            let (mut n, mut list) = (0, String::new());
+            for (mood, frames) in ACT {
+                p.set(mood);
+                list += &format!("{n} {mood:?}\n");
+                for i in 0..frames {
+                    // Una voz que sube y baja, como al hablar de verdad.
+                    let t = i as f32 / 60.;
+                    p.level = if mood == Mood::Talk {
+                        (0.5 + 0.5 * (t * 19.).sin()) * (0.6 + 0.4 * (t * 5.3).sin())
+                    } else {
+                        0.
+                    };
+                    p.step(1. / 60.);
+                    let b = Canvas::new(720, 1000);
+                    b.clear();
+                    cast::paint(&b, &p, &self.t, [360., 940.], 620.);
+                    // Crudo: pasarlos a PNG de a uno tarda más que dibujarlos.
+                    raw.write_all(&b.snapshot()).unwrap();
+                    n += 1
+                }
+            }
+            std::fs::write(folder.join(format!("{name}.txt")), list).unwrap();
+            println!("Mascota: {name}, {n} cuadros")
+        }
     }
     /// La conversación que se ve en el video: son tres cosas que VEIL hace de verdad.
     fn promo_talk(&mut self) {

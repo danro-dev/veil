@@ -162,6 +162,10 @@ impl State {
     }
 }
 impl Ui {
+    /// Un permiso que quedó de otro servicio no vale con uno que no puede recibir esto.
+    fn barred(&self, what: Private) -> bool {
+        self.c.mind.who().trial() && what != Private::Web
+    }
     fn allowed(&self, what: Private) -> bool {
         match what {
             Private::Notes => self.c.mind.notes,
@@ -172,6 +176,10 @@ impl Ui {
     }
     /// Un pedido revisado: se hace, espera un permiso o espera un sí.
     pub(super) fn mind_want(&mut self, call: String, want: Want) {
+        if want.private().is_some_and(|p| self.barred(p)) {
+            let why = "This service's terms don't allow sending it personal data, so VEIL can't read that here. Tell the user they can switch to another service in Personalization → Connections.";
+            return self.mind_answer(call, Err(why.into()));
+        }
         let permit = want.private().filter(|p| !self.allowed(*p));
         let asks = want.asks() || self.mind.foreign && want.leaves();
         if permit.is_none() && !asks {
@@ -730,7 +738,7 @@ impl Ui {
     pub(super) fn mind_take_back(&mut self, (turn, n): (usize, usize)) -> Option<(String, bool)> {
         let own = self.mind.chat.get(turn)?;
         let what = own.undo.iter().find(|u| u.0 == n)?.1.clone();
-        let name = own.did.get(n).cloned().unwrap_or_default();
+        let name = own.did.get(n).map_or(String::new(), |d| d.text.clone());
         let done = match &what {
             Undo::Page(w) => {
                 self.desk_save();
@@ -765,7 +773,9 @@ impl Ui {
         if let Some(t) = self.mind.chat.get_mut(turn) {
             t.undo.retain(|u| u.0 != n);
             if let Some(did) = t.did.get_mut(n).filter(|_| done) {
-                *did = say!("Deshecho: {did}", "Undone: {did}")
+                let text = &did.text;
+                did.text = say!("Deshecho: {text}", "Undone: {text}");
+                did.glyph = '\u{e7a7}'
             }
         }
         Some((name, done))

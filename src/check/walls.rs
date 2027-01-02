@@ -6,7 +6,14 @@ use crate::{
     panel::{Wall, FILMS},
     paths, stage,
 };
-use std::time::{Duration, Instant};
+use crate::{
+    scene::{self, Reach},
+    wide,
+};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 impl Ui {
     /// Atiende a los hilos hasta que se cumpla `done`.
@@ -56,6 +63,8 @@ impl Ui {
         self.check_images(&photos);
         self.check_moments(&photos);
         self.check_scenes();
+        self.check_html();
+        self.check_live();
         self.check_films();
         POINTER.set(None);
         self.shut()
@@ -223,5 +232,190 @@ impl Ui {
         self.wall_button(Wall::Off);
         assert!(!self.stage.running() && self.c.scenes.active.is_empty());
         self.stage.wait()
+    }
+    /// Páginas que no se escribieron para VEIL: se agregan, reciben del ratón lo que se eligió y dicen
+    /// qué les falta. El puntero es inventado.
+    fn check_html(&mut self) {
+        if stage::browser().is_none() {
+            return println!("Sin WebView2: no se agrega ninguna página");
+        }
+        let from = paths::root().join("bajados");
+        macro_rules! page {
+            ($($name:literal)*) => {$({
+                let to = from.join($name);
+                std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+                std::fs::write(to, include_str!(concat!("../../tests/escenas/", $name))).unwrap()
+            })*};
+        }
+        page! {
+            "ojo.html" "botones/LivelyInfo.json" "botones/LivelyProperties.json" "botones/otra.html"
+            "botones/tablero.html" "botones/arte/estilo.css" "biblioteca/index.html"
+        }
+        self.stage.probe = true;
+        let eye = self.add_html(false, &from.join("ojo.html"), "Ojo & puntero");
+        assert!(!self.stage.missing.contains_key(&eye));
+        self.check_eye(&eye);
+        let board = self.add_html(true, &from.join("botones"), "Botones y rueda");
+        self.check_board(&board);
+        // Le faltan tres cosas: se sabe desde que se agrega.
+        let broken = self.add_html(true, &from.join("biblioteca"), "biblioteca");
+        let lost = self.stage.missing[&broken].clone();
+        for (site, file) in [
+            ("cdn.jsdelivr.net", "three.min.js"),
+            ("fonts.googleapis.com", "css2"),
+            ("", "texturas/estrellas.png"),
+        ] {
+            let known = lost.iter().any(|m| (&*m.site, &*m.file) == (site, file));
+            assert!(known, "{site} {file}: {lost:?}")
+        }
+        // Se arregla y VEIL lo olvida.
+        let page = stage::own_folder().join(&broken).join("index.html");
+        std::fs::write(&page, "<title>x</title><p>x").unwrap();
+        self.wall_button(Wall::On(broken.clone()));
+        self.until("Ya no le falta nada", 20, |ui| {
+            !ui.stage.missing.contains_key(&broken)
+        });
+        // Y si al abrirla falta algo nuevo, se avisa.
+        self.wall_button(Wall::Off);
+        self.stage.wait();
+        std::fs::write(&page, "<img src=https://ejemplo.com/a/foto.png?yo=1>").unwrap();
+        self.panel.status.clear();
+        self.wall(Wall::On(broken.clone()));
+        self.until("Aviso de lo que falta", 20, |ui| {
+            ui.panel.status.contains("foto.png, de ejemplo.com")
+        });
+        assert!(!self.panel.status.contains("yo=1"));
+        self.wall(Wall::Off);
+        self.stage.wait();
+        self.stage.probe = false
+    }
+    /// Agrega una página y espera a que se abra su ficha.
+    fn add_html(&mut self, folder: bool, from: &Path, name: &str) -> String {
+        self.open(Page::Backgrounds);
+        self.wall_file(Purpose::SceneHtml(folder), from);
+        self.until("Página agregada", 60, |ui| {
+            let known = ui.panel.back.known();
+            known.is_some_and(|k| k.scene.name == name)
+        });
+        let k = self.panel.back.known().unwrap().clone();
+        let seen = std::fs::read(k.dir.join(scene::PICTURE)).unwrap();
+        assert_eq!(scene::jpeg(&seen), Some([640, 360]));
+        let blank = include_bytes!("../../assets/escenas/plantilla/vista.jpg");
+        assert!(seen != blank, "{name}: sin foto propia");
+        assert_eq!(self.c.scenes.reach(&k.scene), Reach::Mouse);
+        k.scene.id
+    }
+    /// Deja esa escena encendida y dibujada.
+    fn light(&mut self, id: &str) {
+        self.stage.heard.clear();
+        self.wall_button(Wall::On(id.into()));
+        self.until("Página encendida", 20, |ui| ui.stage.ready())
+    }
+    /// Hace algo con el ratón inventado y espera a que la página lo cuente. Con `None`, comprueba que
+    /// no cuente nada.
+    fn touch(&mut self, at: [i32; 2], acts: &[(&str, i32)], hears: Option<&str>) {
+        // Un movimiento muy seguido de otro se junta con el que sigue.
+        std::thread::sleep(Duration::from_millis(60));
+        self.stage.heard.clear();
+        for (act, turn) in acts {
+            self.stage.poke(at, act, *turn)
+        }
+        match hears {
+            Some(text) => self.until(&format!("{acts:?} {at:?}: {text}"), 5, |ui| {
+                ui.stage.heard.iter().any(|t| t.contains(text))
+            }),
+            None => {
+                let start = Instant::now();
+                self.until(&format!("{acts:?} {at:?}: nada"), 5, |_| {
+                    start.elapsed().as_millis() > 400
+                });
+                let heard = &self.stage.heard;
+                let other = heard.iter().find(|t| !t.contains("salió"));
+                assert!(other.is_none(), "{acts:?}: {heard:?}")
+            }
+        }
+    }
+    /// Un ojo que sigue al ratón, en las tres posiciones y con una ventana encima.
+    fn check_eye(&mut self, id: &str) {
+        const MOVE: &[(&str, i32)] = &[("mueve", 0)];
+        const CLICK: &[(&str, i32)] = &[("aprieta", 0), ("suelta", 0)];
+        self.light(id);
+        self.touch([600, 300], MOVE, Some("mira "));
+        self.touch([600, 300], CLICK, None);
+        self.wall(Wall::Scene(self.place_of(id)));
+        self.wall_button(Wall::Reach(Reach::Still));
+        self.touch([640, 300], MOVE, None);
+        self.touch([640, 300], CLICK, None);
+        self.wall_button(Wall::Reach(Reach::Clicks));
+        self.touch([660, 300], MOVE, Some("mira "));
+        self.touch([660, 300], CLICK, Some("clic"));
+        assert!(self.stage.running(), "cambiarlo no la vuelve a abrir");
+        // Una ventana cualquiera sobre parte de la escena, que está fuera de la pantalla.
+        let (class, none) = (wide("STATIC"), std::ptr::null_mut());
+        let over = unsafe {
+            CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                class.as_ptr(),
+                class.as_ptr(),
+                WS_POPUP | WS_VISIBLE,
+                -12000,
+                0,
+                400,
+                400,
+                none,
+                none,
+                none,
+                std::ptr::null(),
+            )
+        };
+        assert!(!over.is_null());
+        self.touch([200, 200], MOVE, Some("salió"));
+        self.touch([210, 200], MOVE, None);
+        self.touch([210, 200], CLICK, None);
+        self.wall_button(Wall::Beyond);
+        assert_eq!(self.c.scenes.beyond, [id]);
+        self.touch([220, 200], MOVE, Some("mira "));
+        self.touch([220, 200], CLICK, None);
+        unsafe { DestroyWindow(over) };
+        self.touch([230, 200], CLICK, Some("clic"));
+        // Con un atajo se apagan y se prenden.
+        self.wall(Wall::Clicks);
+        self.touch([240, 200], CLICK, Some("mira "));
+        assert!(!self.stage.heard.iter().any(|t| t.contains("clic")));
+        self.wall(Wall::Off);
+        self.stage.wait()
+    }
+    /// Botones, rueda y botón derecho.
+    fn check_board(&mut self, id: &str) {
+        self.wall_button(Wall::Reach(Reach::Clicks));
+        self.light(id);
+        self.until("Dónde está el botón", 10, |ui| {
+            ui.stage.heard.iter().any(|t| t.contains("lugar "))
+        });
+        let text = self.stage.heard.iter().find_map(|t| t.split_once("lugar "));
+        let at: Vec<i32> = text
+            .unwrap()
+            .1
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        let at = [at[0], at[1]];
+        self.touch(at, &[("aprieta", 0), ("suelta", 0)], Some("más 1"));
+        self.touch(at, &[("rueda", 120)], Some("rueda 11"));
+        self.touch(at, &[("rueda", -120)], Some("rueda 1\""));
+        let right = [("aprieta-derecho", 0), ("suelta-derecho", 0)];
+        self.touch(at, &right, Some("derecho"));
+        // Borrarla se lleva lo que se había elegido.
+        self.wall(Wall::Off);
+        self.stage.wait();
+        assert!(self.c.scenes.interactive.contains_key(id));
+        let mut c = self.c.clone();
+        c.scenes.forget(id);
+        self.save(c);
+        self.open(Page::Backgrounds)
+    }
+    fn place_of(&self, id: &str) -> usize {
+        let mut list = self.panel.back.scenes.iter();
+        list.position(|k| k.scene.id == id).unwrap()
     }
 }

@@ -1,6 +1,6 @@
 //! Une la página Fondos con el fondo de Windows, la biblioteca de imágenes y la escena.
 use crate::{
-    active, ambient,
+    active, adopt, ambient,
     compat::Part,
     dialogs::Purpose,
     displays, draw, files, films,
@@ -8,9 +8,9 @@ use crate::{
     monitor_key, motion,
     panel::{Page, Wall, FILMS},
     paths,
-    scene::{self, Grant},
+    scene::{self, Grant, Miss, Reach},
     shell,
-    stage::{self, Known, Situation, Spec, VIDEO},
+    stage::{self, Known, Scenes, Situation, Spec, VIDEO},
     themes, wallpaper,
     wallpaper::Order,
     Config, Ui,
@@ -30,14 +30,23 @@ pub struct Work {
     scan: Option<std::sync::mpsc::Receiver<Scan>>,
     desk: Option<wallpaper::Desk>,
     scenes: Option<std::sync::mpsc::Receiver<Vec<Known>>>,
-    /// Una escena que se copia o se borra: qué decirle a la persona al terminar.
-    moving: Option<std::sync::mpsc::Receiver<String>>,
+    /// Una escena que se copia o se borra.
+    moving: Option<std::sync::mpsc::Receiver<Moved>>,
+    /// La que se acaba de agregar: se muestra en cuanto aparezca en la lista.
+    added: Option<String>,
+    /// Y se pone de fondo apenas está.
+    wear: bool,
     /// La persona pidió este cambio. Con `true`, VEIL pasa a usar los colores de la imagen.
     asked: Option<bool>,
     /// Lo que se está aplicando se tiene que ver: la escena o el video que lo tapa se apaga.
     over: bool,
     /// Momento del día ya aplicado.
     moment: Option<String>,
+}
+/// Cómo terminó: qué decirle a la persona y, si es una nueva, cuál es y qué le falta.
+struct Moved {
+    text: String,
+    added: Option<(String, Vec<Miss>)>,
 }
 /// Para qué se mira qué trae una carpeta.
 #[derive(Clone, Copy, PartialEq)]
@@ -608,21 +617,51 @@ impl Ui {
                 if c.scenes.active == k.scene.id {
                     c.scenes.active.clear()
                 }
-                c.scenes.options.remove(&k.scene.id);
+                c.scenes.forget(&k.scene.id);
+                self.stage.missing.remove(&k.scene.id);
                 if c != self.c {
                     self.save(c)
                 }
                 self.stage_now();
                 self.back_to_list();
-                self.move_scene(move || {
-                    if files::recycle(&k.dir) {
+                self.move_scene(move || Moved {
+                    text: if files::recycle(&k.dir) {
                         tr!("La mandé a la Papelera").into()
                     } else {
                         tr!("Windows no la pudo mandar a la Papelera").into()
-                    }
+                    },
+                    added: None,
                 })
             }
-            Wall::Import => self.ask_file(Purpose::SceneFolder),
+            Wall::AddHtml(folder) => self.ask_file(Purpose::SceneHtml(folder)),
+            Wall::Reach(r) => {
+                if let Some(k) = self.panel.back.known() {
+                    c.scenes.set_reach(&k.scene, r);
+                    self.save(c)
+                }
+            }
+            Wall::Beyond => {
+                if let Some(k) = self.panel.back.known() {
+                    c.scenes.flip_far(&k.scene.id);
+                    self.save(c)
+                }
+            }
+            Wall::Clicks => {
+                let mut list = self.panel.back.scenes.iter();
+                let on = list.find(|k| k.scene.id == c.scenes.active);
+                let Some(k) = on.filter(|k| Scenes::most(&k.scene) == Reach::Clicks) else {
+                    return self.say(tr!("El fondo de ahora no usa los clics"));
+                };
+                let clicks = c.scenes.reach(&k.scene) != Reach::Clicks;
+                let to = if clicks { Reach::Clicks } else { Reach::Mouse };
+                c.scenes.set_reach(&k.scene, to);
+                self.save(c);
+                self.say(if clicks {
+                    tr!("La escena recibe los clics")
+                } else {
+                    tr!("La escena ya no recibe los clics")
+                })
+            }
             Wall::Create => match stage::create(&stage::own_folder()) {
                 Ok(k) => {
                     let back = &mut self.panel.back;
@@ -678,7 +717,10 @@ impl Ui {
     pub fn tell_options(&self, before: &stage::Scenes) {
         let open = self.stage.open();
         for k in &self.panel.back.scenes {
-            let id = &k.scene.id;
+            let (id, s, now) = (&k.scene.id, &k.scene, &self.c.scenes);
+            if (now.reach(s), now.far(s)) != (before.reach(s), before.far(s)) {
+                self.stage.reach(id, now, s)
+            }
             for o in k
                 .scene
                 .options
@@ -720,6 +762,15 @@ impl Ui {
         if !self.panel.back.browser {
             return self.say(tr!("Falta WebView2 para abrir escenas"));
         }
+        let mut spec = self.spec(&k, "window");
+        spec.zones = vec![(self.stall(), self.scale)];
+        spec.develop = edit || !stage::factory(&k.scene.id);
+        self.feed();
+        let options = stage::options(&self.c.scenes, &k.scene);
+        self.stage.look(spec, options)
+    }
+    /// Dónde se abre una ventana suelta.
+    fn stall(&self) -> [i32; 4] {
         let work = self.work;
         let (w, h) = (work.right - work.left, work.bottom - work.top);
         let size = [w * 3 / 5, w * 3 / 5 * 9 / 16];
@@ -728,12 +779,47 @@ impl Ui {
         } else {
             [work.left + (w - size[0]) / 2, work.top + (h - size[1]) / 2]
         };
+        [at[0], at[1], size[0], size[1]]
+    }
+    /// Una página que escribió el asistente, en su ventana: sin internet, pero con teclado.
+    pub fn see_page(&mut self, html: &str) {
+        self.need_scenes();
+        if !self.panel.back.browser {
+            return self.say(tr!("Falta WebView2 para abrir escenas"));
+        }
+        let dir = paths::root().join("cache").join("pagina");
+        let scene = match adopt::draft(html, &dir) {
+            Ok(s) => s,
+            Err(text) => return self.say(text),
+        };
+        let k = Known { scene, dir };
         let mut spec = self.spec(&k, "window");
-        spec.zones = vec![([at[0], at[1], size[0], size[1]], self.scale)];
-        spec.develop = edit || !stage::factory(&k.scene.id);
-        self.feed();
-        let options = stage::options(&self.c.scenes, &k.scene);
-        self.stage.look(spec, options)
+        spec.zones = vec![(self.stall(), self.scale)];
+        (spec.keys, spec.quiet, spec.rhythm) = (true, false, false);
+        self.stage.missing.remove(&k.scene.id);
+        self.stage
+            .look(spec, vec![stage::reached(Reach::Clicks, false)])
+    }
+    /// La misma página, entre las escenas de la persona y puesta de fondo.
+    pub fn wear_page(&mut self, html: &str) {
+        self.need_scenes();
+        if !self.panel.back.browser {
+            return self.say(tr!("Falta WebView2 para abrir escenas"));
+        }
+        if self.work_on.moving.is_some() {
+            return self.say(tr!("Esperá a que termine la anterior"));
+        }
+        // El nombre del archivo es el de la escena si la página no dice otro.
+        let name = crate::lang::pick("Página del asistente", "Page from the assistant");
+        let dir = paths::root().join("cache").join("fondo");
+        let page = dir.join(format!("{name}.html"));
+        let wrote = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&page, html));
+        if let Err(e) = wrote {
+            return self.say(scene::uncopied(e));
+        }
+        self.work_on.wear = true;
+        self.say(tr!("Copiando la página y sacándole una foto…"));
+        self.bring(&page)
     }
     /// Quince segundos detrás de los iconos, y se saca sola si nadie dice que está bien.
     fn try_scene(&mut self, id: String) {
@@ -775,11 +861,11 @@ impl Ui {
             under: 0,
             folder: place.into(),
             zones: vec![],
-            clicks: c.clicks && k.scene.may(Grant::Clicks),
             rhythm: c.spectrum && k.scene.may(Grant::Spectrum),
             quiet: !motion::allowed(&self.c),
             english: !crate::lang::spanish(),
-            develop: false,
+            develop: self.stage.probe,
+            keys: false,
         }
     }
     /// La escena que tendría que estar abierta y dónde.
@@ -801,7 +887,7 @@ impl Ui {
         }
         let place = match self.c.scenes.place.as_str() {
             // Una prueba aislada la abre fuera de la pantalla.
-            _ if paths::isolated() => "over",
+            _ if paths::isolated() && !crate::measure::on_screen() => "over",
             _ if trying.is_some() => "icons",
             "icons" => "icons",
             "ask" if stage::factory(&id) => "icons",
@@ -935,7 +1021,8 @@ impl Ui {
         let same = back.why == self.stage.why
             && back.used == self.stage.used
             && back.clip == self.stage.clip
-            && back.skips == self.stage.skips;
+            && back.skips == self.stage.skips
+            && back.missing == self.stage.missing;
         if same && back.trial == left {
             return;
         }
@@ -946,6 +1033,7 @@ impl Ui {
             back.last = Some(clip.file.clone())
         }
         back.skips.clone_from(&self.stage.skips);
+        back.missing.clone_from(&self.stage.missing);
         back.stuck = self.stage.broken(VIDEO);
         back.asked = self.stage.trial.as_ref().map(|t| t.0.clone());
         back.trial = left;
@@ -1060,12 +1148,22 @@ impl Ui {
             } else {
                 self.stage_now()
             }
+            self.show_added();
             dirty = true
         }
         if let Some(done) = self.work_on.moving.as_ref().and_then(|r| r.try_recv().ok()) {
             self.work_on.moving = None;
+            self.work_on.wear &= done.added.is_some();
+            if let Some((id, lost)) = done.added {
+                self.work_on.added = Some(id.clone());
+                if !lost.is_empty() {
+                    self.stage.missing.insert(id, lost);
+                }
+            }
+            // Una lista pedida antes no la tiene.
+            self.work_on.scenes = None;
             self.find_scenes();
-            self.panel.status = done;
+            self.panel.status = done.text;
             dirty = true
         }
         if let Some(answer) = self.work_on.desk.as_ref().and_then(|d| d.answer()) {
@@ -1172,11 +1270,6 @@ impl Ui {
                     w.files.insert(0, text)
                 }
             }
-            Purpose::SceneFolder if !path.join("escena.toml").is_file() => {
-                tab = 2;
-                self.scan_folder(text.clone(), Intent::Inspect);
-                w.slides = text
-            }
             Purpose::SlidesFolder => {
                 tab = 2;
                 self.scan_folder(text.clone(), Intent::Inspect);
@@ -1196,10 +1289,14 @@ impl Ui {
                     w.schedule = true
                 }
             }
-            Purpose::SceneFolder => {
+            Purpose::SceneHtml(_) => {
                 tab = 1;
-                status = tr!("Copiando la escena…").into();
-                self.bring(path)
+                status = if self.work_on.moving.is_some() {
+                    tr!("Esperá a que termine la anterior").into()
+                } else {
+                    self.bring(path);
+                    tr!("Copiando la página y sacándole una foto…").into()
+                }
             }
             Purpose::SceneFile(id, option, _) => {
                 tab = 1;
@@ -1224,7 +1321,7 @@ impl Ui {
         self.panel()
     }
     /// Copiar o borrar una carpeta puede tardar: va en otro hilo.
-    fn move_scene(&mut self, work: impl FnOnce() -> String + Send + 'static) {
+    fn move_scene(&mut self, work: impl FnOnce() -> Moved + Send + 'static) {
         let (tx, rx) = channel();
         self.work_on.moving = Some(rx);
         let dock = self.dock as isize;
@@ -1233,25 +1330,78 @@ impl Ui {
             crate::events::ready(dock)
         });
     }
+    /// Agrega una escena a las de la persona: una ya armada, o cualquier página.
     fn bring(&mut self, from: &Path) {
         let from = from.to_owned();
         self.move_scene(move || {
-            // La que tenía el mismo identificador puede ser trabajo de la persona: a la Papelera.
-            let done = scene::import(
-                &from,
-                &stage::own_folder(),
-                &stage::reserved(),
-                files::recycle,
-            );
-            match done {
-                Ok(s) => say!(
-                    "«{}» ya está entre tus escenas",
-                    "“{}” is already one of your scenes",
-                    s.name
-                ),
-                Err(e) => e,
+            let (into, taken) = (stage::own_folder(), stage::reserved());
+            let done = if from.join(scene::FILE).is_file() {
+                // La que tenía el mismo identificador puede ser trabajo de la persona: a la Papelera.
+                let done = scene::import(&from, &into, &taken, files::recycle);
+                done.map(|s| adopt::Done {
+                    id: s.id,
+                    name: s.name,
+                    lost: vec![],
+                    seen: true,
+                })
+            } else {
+                adopt::adopt(&from, &into, &taken, stage::shoot)
+            };
+            let s = match done {
+                Ok(s) => s,
+                Err(text) => return Moved { text, added: None },
+            };
+            let name = &s.name;
+            let text = if !s.lost.is_empty() {
+                say!(
+                    "«{name}» ya está entre tus escenas, pero le faltan archivos",
+                    "“{name}” is now one of your scenes, but it’s missing files"
+                )
+            } else if !s.seen {
+                say!(
+                    "«{name}» ya está entre tus escenas. No pude sacarle una foto",
+                    "“{name}” is now one of your scenes. I couldn’t take its picture"
+                )
+            } else {
+                say!(
+                    "«{name}» ya está entre tus escenas",
+                    "“{name}” is already one of your scenes"
+                )
+            };
+            Moved {
+                text,
+                added: Some((s.id, s.lost)),
             }
         })
+    }
+    /// Abre la ficha de la que se acaba de agregar, si la persona sigue en la lista.
+    fn show_added(&mut self) {
+        let Some(id) = self.work_on.added.take() else {
+            return;
+        };
+        let mut all = self.panel.back.scenes.iter();
+        let Some(i) = all.position(|k| k.scene.id == id) else {
+            return;
+        };
+        // Con el interruptor viejo encendido recibiría los clics sin que nadie lo haya elegido.
+        if self.c.scenes.interactive.contains_key(stage::EVERY) {
+            let mut c = self.c.clone();
+            c.scenes
+                .set_reach(&self.panel.back.scenes[i].scene, Reach::Mouse);
+            if c != self.c {
+                self.save(c)
+            }
+        }
+        if std::mem::take(&mut self.work_on.wear) {
+            return self.wall(Wall::On(id));
+        }
+        self.show_stage();
+        let back = &mut self.panel.back;
+        if back.tab == 1 && back.scene.is_none() {
+            back.scene = Some(i);
+            self.panel.scroll = 0;
+            self.panel.keyboard = None
+        }
     }
     /// Datos inventados para dibujar la página sin mirar el equipo.
     pub fn sample_walls(&mut self) {

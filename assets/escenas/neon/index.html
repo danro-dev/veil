@@ -154,7 +154,7 @@ let time = 8, travel = 3, beat = 0, heard = -1e4, last = 0, queued = false
 const lean = [0, 0], goal = [0, 0], bands = new Float32Array(16), want = new Float32Array(16)
 addEventListener('pointermove', e => { goal[0] = e.clientX / innerWidth - .5; goal[1] = .5 - e.clientY / innerHeight })
 function size() {
-  const k = Math.min(devicePixelRatio, Math.sqrt(2.1e6 / Math.max(1, innerWidth * innerHeight)))
+  const k = Math.min(devicePixelRatio, Math.sqrt(1.3e6 / Math.max(1, innerWidth * innerHeight)))
   canvas.width = innerWidth * k; canvas.height = innerHeight * k; gl.viewport(0, 0, canvas.width, canvas.height); wake()
 }
 const wake = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }

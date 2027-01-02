@@ -133,7 +133,7 @@ const o = { cielo: 'hora', flor: 'rosa', petalos: 45, viento: 35 }
 // ---- Pintar: todo sale de acá, sin una sola imagen.
 let seed = 7
 const r = (a = 1, b) => { seed = seed * 16807 % 2147483647; const v = seed / 2147483647; return b === undefined ? v * a : a + v * (b - a) }
-const paper = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return [c, c.getContext('2d')] }
+const paper = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return [c, c.getContext('2d', { willReadFrequently: true })] }
 const TONES = {
   rosa: ['#c9477c', '#ec86ad', '#f9c3d8', '#ffeaf2'], blanca: ['#c86a86', '#f0b9c8', '#fbe9ee', '#ffffff'], intensa: ['#9c1f5c', '#d84f8c', '#f28fb8', '#ffd0e2']
 }

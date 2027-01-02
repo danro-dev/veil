@@ -837,9 +837,13 @@ impl Ui {
         match name {
             "n8n" => self.flows_start(),
             "ntfy" => self.topic_start(),
-            "claude" | "openai" | "compatible" => {
+            "claude" | "openrouter" | "openai" | "nvidia" | "compatible" => {
                 self.mind.health = Health::default();
-                self.fill_mind()
+                self.fill_mind();
+                // Con la clave puesta ya se puede elegir: la lista se busca sola.
+                if !own.is_empty() && self.c.mind.who().id() == name {
+                    return self.think(crate::mind::Do::Models);
+                }
             }
             _ => {}
         }
@@ -859,8 +863,9 @@ impl Ui {
     pub fn fill_links(&mut self) {
         self.fill_voice();
         let list = self.c.hooks.list.iter();
-        let keys = ["claude", "openai", "compatible", "n8n", "ntfy"].map(str::to_owned);
-        let keys: Vec<_> = keys.into_iter().chain(list.map(Flow::vault)).collect();
+        let keys = ["claude", "openrouter", "openai", "nvidia", "compatible"];
+        let keys = keys.into_iter().chain(["n8n", "ntfy"]).map(str::to_owned);
+        let keys: Vec<_> = keys.chain(list.map(Flow::vault)).collect();
         let web = &mut self.panel.web;
         web.keys = keys
             .into_iter()
@@ -873,6 +878,7 @@ impl Ui {
         web.ended = crate::mind::plan::ended().is_some();
         web.account = own.map(|a| a.email);
         web.entering = self.mind.entering;
+        web.left = self.mind.left;
         web.mail = self.hooks.mail.clone();
         web.last = self.hooks.last.clone();
         web.flows = self.hooks.flows.clone();

@@ -60,7 +60,8 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `mind/side.rs`, `mind/style.rs` | Dónde se abre el panel del asistente y cuándo se corre; y qué puede cambiar del aspecto |
 | `mind/web.rs`, `mind/machine.rs` | Las fuentes y la búsqueda en Wikipedia; y la foto del equipo que lee el asistente |
 | `mind/hands.rs`, `desk/pages.rs` | Lo que el asistente hace con las notas, las tareas y el calendario: permisos, pedidos y deshacer; y los archivos de notas y listas sin su widget |
-| `voice.rs`, `voice/` | Hablarle: `pack.rs` baja el reconocedor, `helper.rs` es el proceso que escucha y habla, `mic.rs` el micrófono y `mouth.rs` las voces de Windows |
+| `voice.rs`, `voice/` | Hablarle: `pack.rs` baja el reconocedor, `helper.rs` es el proceso que escucha y habla, `mic.rs` el micrófono, `mouth.rs` las voces de Windows y `choose.rs` quién contesta |
+| `voice/natural.rs`, `voice/natural/` | Las voces que se bajan: `pack.rs` la descarga, `runtime.rs` ONNX Runtime, `text.rs` del texto a números, `model.rs` las cuatro redes y `sound.rs` los parlantes |
 | `vendor/tinyasr/` | El reconocedor de voz, copiado sin cambios |
 | `seal.rs` | Azar, SHA-256, firma RSA y base64 para direcciones, con lo que trae Windows |
 | `hooks.rs`, `hooks/` | Automatizaciones, flujos de n8n, temas de ntfy y buzón local |
@@ -71,6 +72,7 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `library.rs` | Imágenes de la persona: recorrido, miniaturas, colores y copias desenfocadas, en dos hilos |
 | `wallpaper.rs` | Fondo de Windows con `IDesktopWallpaper`, en su hilo: leer, cambiar, guardar el original y volver |
 | `scene.rs` | Ficha de una escena: validación, permisos, opciones e importación. La comparten los dos ejecutables |
+| `adopt.rs` | Agrega una página que no se escribió para VEIL: busca cuál abrir, la copia, le escribe la ficha y pide su vista |
 | `stage.rs` | Proceso de la escena visto desde VEIL: cuándo abre, se detiene o cierra, mensajes, fallos y consumo |
 | `job.rs` | Encierro del proceso con cierre automático y tope de memoria |
 | `backdrop.rs` | Une la página Fondos con lo anterior: prueba de colores, momentos del día y prueba de 15 s |
@@ -120,6 +122,64 @@ La [separación del dock de end-4](https://github.com/end-4/dots-hyprland/tree/m
 | `monitor.rs` | Hilo COM con canales acotados para el estado de audio, energía, conectividad y ventanas |
 | `wifi.rs` | Redes visibles y solicitud de conexión con un perfil guardado, mediante Native Wi-Fi |
 | `taskbar.rs` | Auxiliar de ocultamiento, vigilancia del proceso principal, copia del estado y restauración |
+
+## Decisión 036 · Medir lo que gasta un fondo
+
+Quien prueba VEIL notó que con fondos y widgets la computadora trabaja más. Se midió con `recetas/consumo.py`, que suma VEIL, el fondo y Windows por separado, en el equipo de desarrollo (Ryzen 5 4600H, GTX 1650, 1920×1080).
+
+| Fondo | Memoria, 1.3.1 | Memoria, 1.4 | Placa, 1.3.1 | Placa, 1.4 |
+|---|---:|---:|---:|---:|
+| Luciérnagas | 1078 MB | 330 MB | 12,4 % | 10,6 % |
+| Nieve | 680 MB | 274 MB | 12,0 % | 9,2 % |
+| Neón | 189 MB | 149 MB | 23,1 % | 18,3 % |
+| Sakura | 219 MB | 173 MB | 11,2 % | 11,4 % |
+| Seda | 120 MB | 98 MB | 17,4 % | 13,1 % |
+
+Es una corrida de siete segundos por caso; la placa varía un par de puntos entre corridas. Con Constelación y ocho widgets en la pantalla, el procesador de los tres sumados pasó de 4,5 a 3,3 %.
+
+- **La memoria se iba en lienzos.** Una escena que lee los píxeles de un lienzo cada cuadro los trae de la placa: con `willReadFrequently` quedan en la memoria común. Y ninguna dibuja más puntos que los que se ven.
+- **El dock tapado no trabaja.** Con una ventana encima deja de mirar y de repintar: de 0,15 a 0,05 % del procesador.
+- **El cristal no es el gasto.** Con `glass` y con `plain` Windows usa la misma placa (11,1 %) sobre un fondo en marcha. Por eso no se apaga: no ganaría nada y se vería distinto. Lo que cuesta es componer una pantalla que cambia entera.
+
+## Decisión 035 · Más servicios, y el modelo de una lista
+
+- **OpenRouter entra por su página.** Usa PKCE con una vuelta a un puerto local que se abre para eso y se cierra al terminar. La clave que devuelve va al Administrador de credenciales. Nadie copia nada.
+- **NVIDIA, con freno.** Sus condiciones son de prueba y prohíben datos personales. El permiso de leer lo de la persona no se puede encender mientras ese sea el servicio.
+- **La lista la da el servicio.** Cada uno la publica distinto; `mind/shelf.rs` los lleva a una misma forma. Lo que no dice, no se inventa: un modelo del que no se sabe si ve imágenes no lleva la marca.
+- **Nada se cambia solo.** Si un modelo gratis está lleno se dice y se ofrece otro. Pasar la pregunta a otra empresa sin avisar no es un arreglo.
+
+## Decisión 034 · Una mascota dibujada con el código
+
+Dos personajes, Vel y Tul, en lugar de un icono. Sin imágenes ni videos: son curvas con resortes, así sirven a cualquier tamaño, toman el acento del tema y pesan lo que pesa su código.
+
+- **Un muñeco, dos cuerpos.** `mascot.rs` tiene el estado, los resortes y los gestos que los dos comparten: respirar, parpadear, mirar, saludar, pensar, hablar, festejar, dormir. `mascot/cast.rs` dibuja a cada uno con esas medidas. Un estado nuevo se escribe una vez.
+- **Uno solo en marcha.** `mascot/stage.rs` guarda el personaje del hilo. Lo muestran la barra, la isla y el panel, y nunca se contradicen: los tres miran el mismo.
+- **Se repinta ella, no la ventana.** Al dibujar el panel se guarda lo que queda detrás. Cada cuadro devuelve ese pedazo, la dibuja y presenta solo esas filas. En el panel un cuadro lleva unos 7 ms en una compilación de desarrollo; en la barra, 0,7.
+- **Quieta no cuesta.** Sin nada que contar baja a unos pocos cuadros cada tanto, para parpadear, y a ninguno con las animaciones apagadas, con No molestar o sin nadie mirando. `--check-pet` cuenta los cuadros.
+- **No mira el escritorio.** El puntero le llega solo cuando ya está sobre el panel.
+
+## Decisión 033 · Mostrar lo que el modelo crea, encerrado igual que un fondo
+
+Una página que escribe el modelo es código de nadie: puede estar mal o querer salir. VEIL ya tenía dónde abrir algo así. `veil-scene.exe` no tiene red, no abre ventanas ni descargas, niega los permisos y corre con un tope de memoria.
+
+- **El mismo encierro.** La página se escribe en `cache/pagina` con una ficha y se abre en una ventana. Nada de lo que `tests/escena.rs` prueba contra una escena hostil cambia.
+- **Con teclado, y solo ahí.** Una escena nunca lo recibe, porque lo que se escribe en el escritorio no es para ella. Esta la abrió la persona, tiene título y está adelante: `--teclado` se lo da. `Spec::arguments` no lo pasa si el lugar no es una ventana.
+- **Sin archivos de afuera.** El modelo lo sabe de entrada. Si igual pide uno, VEIL dice cuál falta.
+- **De fondo, por el camino de siempre.** «Usar como fondo» pasa por `adopt.rs`, igual que un HTML que alguien bajó: le saca la vista y, si es la primera vez, pregunta si tapa los iconos.
+
+## Decisión 032 · Voces naturales, aparte y a pedido
+
+Las voces de Windows se entienden, pero suenan a máquina. [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) habla 31 idiomas con diez voces, sin internet y con el procesador de cualquier equipo de estos años. Entregarla con VEIL multiplicaría por muchas veces lo que pesa para algo que no todos quieren.
+
+- **Se baja, no viene.** Son 498 MB: el modelo desde Hugging Face y `onnxruntime.dll` del [`.zip` de Microsoft](https://github.com/microsoft/onnxruntime/releases/tag/v1.32.0), las dos cosas de versiones fijas. Cada archivo se escribe a medida que llega, con `.parte` al final, y toma su nombre recién con la suma SHA-256 comprobada. Un corte sigue desde donde quedó; un archivo que no coincide se borra. Quedan 417 MB en `voz/natural`.
+- **Sin bibliotecas nuevas.** ONNX Runtime se abre a mano, con la tabla de funciones de su interfaz en C, que solo crece al final: por eso sirve la misma declaración para versiones distintas. Se pide la 17. No manda datos de uso: se apagan al abrirla.
+- **En el proceso que se va.** Solo lo carga `veil.exe --escuchar`. Usa unos 500 MB mientras habla y los suelta al minuto de no hacerlo; el proceso se cierra solo a los 90 segundos. Trabaja con cuatro hilos a lo sumo. Cuando se le habla a VEIL y va a contestar con una natural, se abre mientras la persona habla.
+- **De a una frase.** La primera suena mientras se preparan las demás. Callarla vacía lo que iba a sonar y corta la cuenta a mitad de camino: 6 ms en la prueba.
+- **Siempre hay quien conteste.** Si falta un archivo, no abre o el proceso se cae, lo que quedaba por decir lo dice la voz de Windows, el motivo aparece una vez y en esa sesión no se vuelve a intentar hasta que la persona la elija de nuevo.
+- **Medir, no prometer.** Al terminar la descarga prepara tres frases sin que suenen y guarda en `medida.toml` lo que tardó la mejor. Si demora más que lo que dura la voz, avisa que el equipo es lento y aconseja una de Windows. No cambia la elegida.
+- **Igual que el original.** `referencia.json` tiene frases y los números que les da el programa de sus autores. Con `VOZ_NATURAL` en la carpeta del modelo, una prueba compara además el sonido muestra por muestra, con el mismo ruido de partida, y con `VOZ_MODELO` lo hace entender por el reconocedor. En la computadora de desarrollo (Ryzen 5 4600H) un segundo de voz lleva entre 0,37 y 0,56 segundos; con una compilación al lado llegó a 1,3.
+- **La licencia.** El modelo es [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE): gratis, también para trabajar, con una lista de usos prohibidos en su anexo A, como hacerse pasar por alguien sin su permiso. Los ajustes llevan a esa página antes y después de bajarlo. ONNX Runtime es MIT. Su biblioteca necesita Microsoft Visual C++; si no está, los ajustes lo dicen y llevan a su página.
+- **Kokoro quedó afuera.** Su ficha solo declara inglés, y el español necesita código GPL, que no se puede combinar con VEIL.
 
 ## Decisión 031 · Actualizarse solo, sin servidor propio y con vuelta atrás
 
@@ -187,8 +247,8 @@ Hablarle al asistente no puede costar que un audio salga de la casa ni que VEIL 
 - **El fin de la frase.** Lo decide el modelo, con un respaldo por silencio. Una pregunta dura hasta un minuto y, si nadie habla en nueve segundos, termina sola.
 - **Copiado, no bajado de crates.io.** La versión publicada ahí, 0.1.0, es anterior y tiene licencia GPL 3, que no se puede combinar con la de VEIL. La del repositorio es Apache 2.0 desde el 29/12/2026: `vendor/tinyasr` tiene ese código, fijo en un commit. Para actualizarlo se copia `src/` de nuevo y se revisa la licencia.
 - **El modelo no se entrega.** Se baja de una versión fija de Hugging Face, comprobando el largo y la suma SHA-256 antes de escribirlo.
-- **La voz la pone Windows.** Se usa SAPI con las voces nuevas (OneCore) y las de siempre. Las interfaces están escritas a mano, como en `output.rs`: sumar esa parte de la biblioteca de Windows obliga a compilarla entera.
-- **Pruebas mudas.** `--check-voz` dice frases en archivos, se las hace oír al reconocedor y recorre todo hasta la respuesta, sin micrófono ni parlantes. `VOZ_MODELO` es la carpeta con el modelo, o `bajar` para probar la descarga, con `VEIL_RED=1`.
+- **La voz la pone Windows**, salvo que se baje una natural (decisión 032). Se usa SAPI con las voces nuevas (OneCore) y las de siempre. Las interfaces están escritas a mano, como en `output.rs`: sumar esa parte de la biblioteca de Windows obliga a compilarla entera.
+- **Pruebas mudas.** `--check-voz` dice frases en archivos, se las hace oír al reconocedor y recorre todo hasta la respuesta, sin micrófono ni parlantes. `VOZ_MODELO` es la carpeta con el modelo, o `bajar` para probar la descarga, con `VEIL_RED=1`. `VOZ_NATURAL` es la de las voces naturales.
 
 ## Decisión 025 · Leer lo de la persona es un permiso, cambiarlo se deshace
 
@@ -323,7 +383,10 @@ Cada widget es una ventana por capas propia al fondo del orden (`HWND_BOTTOM`), 
 
 - **Archivos.** No se usa `SetVirtualHostNameToFolderMapping`: todo pedido lo contesta un manejador propio, que sirve la carpeta de la escena y responde 403 al resto. Así un solo lugar decide qué sale y agrega la política de contenido a cada respuesta. Cada escena tiene su propio sitio (`https://<id>.escena.veil/`), para que una no lea lo que guardó otra.
 - **Red.** Tres capas: el filtro de pedidos, la política de contenido y la quita de WebRTC y WebTransport antes de que cargue la página. `tests/escena.rs` abre una escena hostil y comprueba cada intento.
-- **Ratón.** Entrada cruda con `RIDEV_INPUTSINK`, reenviada solo si debajo del puntero está el escritorio y hasta 60 veces por segundo. Sin ganchos globales.
+- **Ratón.** Entrada cruda con `RIDEV_INPUTSINK`, sin ganchos globales: VEIL mira lo que pasa y no le quita nada a Explorer, así que el menú del escritorio y la selección de iconos siguen igual. `mouse.rs` decide qué pasa a la página según lo que eligió la persona y lo que haya debajo; son reglas puras, con su prueba. El movimiento va hasta 60 veces por segundo sobre el escritorio y 30 sobre una ventana, y siempre se cuenta dónde se detuvo. Un clic se descarta si cae en un icono, y eso lo contesta la lista de iconos por accesibilidad, solo al hacer clic. Lo que se apretó en la página se suelta en la página, aunque el puntero haya salido. Con la escena detenida, tapada o en «quieto» se cancela el registro: no llega ni un aviso.
+- **Clics sin teclado.** Un clic en WebView2 le daría el foco, y lo que la persona escriba después iría a la página. Por eso la ventana del navegador queda desactivada: recibe el ratón por composición y Windows no la deja tomar el teclado. Con los clics, una página común también podría abrir un diálogo de archivos, copiar al portapapeles, ponerse a pantalla completa o atrapar el puntero: se le quitan esas funciones, se niegan por `Permissions-Policy` y el diálogo se intercepta con `Page.setInterceptFileChooserDialog`.
+- **Lo que falta.** La política de contenido frena un pedido a internet antes de que llegue al manejador. Por eso `veil.js` escucha `securitypolicyviolation` y los errores de carga, y `lost.rs` los junta con los 404 de la carpeta y las navegaciones canceladas. Sale un solo mensaje con la lista entera, hasta doce, con el sitio y el nombre del archivo.
+- **Páginas agregadas.** La vista se saca con el mismo `veil-scene.exe --vista`, en su propio encierro, con una carpeta de navegador que se borra al terminar. La página queda en una carpeta con punto adelante hasta que está completa, así nunca se lista a medias.
 - **Detrás de los iconos.** Ventana hija de `Progman`, justo debajo de `SHELLDLL_DefView`, o del `WorkerW` de las versiones anteriores. Windows no lo documenta: por eso la primera vez se prueba 15 s y decide la persona. **Falta probarlo en el escritorio real**, con LiveWall cerrado.
 - **Consumo**, con una pantalla de 1920 × 1080 a 30 cuadros en compilación de desarrollo, todos los procesos juntos: Aurora 0,9 % de CPU, 10 % de GPU y 137 MB; Constelación 1,1 %, 11 % y 135 MB; Lluvia 1,0 %, 14 % y 183 MB; Ondas 1,1 %, 11 % y 266 MB. Reloj, Vinilo, Profundidad y Video sin archivo quedan en 0 % entre cambios, con 121 a 159 MB. Abrir tarda entre 0,5 y 1,2 s.
 - **Cerrar antes que suspender.** Suspender casi no libera memoria: por eso al minuto tapada se cierra.

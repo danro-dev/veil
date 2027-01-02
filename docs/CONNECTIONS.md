@@ -17,6 +17,35 @@ The assistant can use the ChatGPT you already pay for, without creating a key or
 - **What VEIL keeps.** The permission OpenAI gives and your email, to show which account you're on. The permission renews itself; after a month without using it, you sign in again.
 - **How to leave.** **Disconnect** deletes it from this computer and tells OpenAI. You can also remove VEIL in ChatGPT's settings.
 
+## OpenRouter, with free models
+
+A free account is enough to start. OpenRouter brings together models from many companies, and some cost nothing.
+
+1. In **Service**, choose **OpenRouter** and press **Continue with OpenRouter**. The button is on the assistant page too.
+2. Sign in or create your account on their page and accept. There’s no key to copy.
+3. Go back to VEIL. **Free Models Router** is already chosen: it uses whichever free model is available. **Choose the model** switches to another one.
+
+- **How much is free.** Up to 20 requests a minute and 50 a day; 1000 a day if you’ve ever bought 10 credits. When they run out, VEIL says so. [OpenRouter’s limits](https://openrouter.ai/docs/api-reference/limits).
+- **What happens to what you write.** The company behind each model handles it, and the free ones may keep it for training. For anything private, use another service.
+- **Paid models** use your OpenRouter balance.
+
+## NVIDIA
+
+NVIDIA lets you try its models with a free key. Create it at [build.nvidia.com](https://build.nvidia.com) and paste it in **Personalization → Connections**.
+
+It’s a trial: its terms allow evaluation only, forbid personal data, and say that what you write is used to improve its products. That’s why, with NVIDIA, the assistant can’t read your notes, your calendar or your computer.
+
+## Choose the model
+
+Press the model’s name at the top of the conversation, or go to **Personalization → Connections → Choose the model**. The list comes from the service. Type “free” or “images” to see only those, or the exact name of one that isn’t listed.
+
+## What the conversation keeps
+
+- **Out of the box, nothing.** It’s gone when VEIL closes.
+- **If you turn on Save conversations**, the last hundred stay in the `charlas` folder of your data, encrypted: they only open with your Windows account. Turning it off deletes them.
+- **Pictures** travel to the service smaller, and without the place or date they were taken.
+- **The pages it writes** open without internet, in a separate process. They need WebView2, which Windows 11 already includes.
+
 ## Search the internet and check the computer
 
 These are two separate permissions, both off by default. The assistant asks the first time it needs them, or you can turn them on in **Personalization → Connections**. If you switch to another internet service, it asks again.
@@ -48,8 +77,19 @@ It needs the assistant turned on, a microphone and the speech recognizer, which 
 - **When it hears.** Only from the moment you press the microphone or `Ctrl + Alt + H` until you finish the sentence, and you can always see it on screen. Closing the page or the island, or locking the computer, cuts the microphone. There is no wake word. With **Listen again after answering**, it also hears after each answer; if you say nothing, it closes.
 - **Answering a request by voice.** If it has to ask you something and spoken answers are on, it reads it and you can say “yes” or “no”. Anything else accepts nothing.
 - **The download.** 34 MB from Hugging Face, from a fixed version that VEIL checks before saving. It takes 39 MB in the `voz` folder of your data, and you can delete it from the same place.
-- **The voice that answers** comes from Windows. If there is none in your language, add one in **Settings → Time & language → Speech**.
+- **The voice that answers** is the one you choose under **Who answers you**, with a button to listen to each. Out of the box it’s the first Windows voice in your language; if there is none, add one in **Settings → Time & language → Speech**.
 - **If it doesn’t hear you**, check that Windows allows the microphone: **Settings → Privacy & security → Microphone → Let desktop apps access your microphone**.
+
+### Natural voices
+
+Ten voices that sound more like a person, five female and five male. They don’t come with VEIL: download them from **Personalization → Connections → Natural voices**.
+
+- **What’s downloaded.** 498 MB, only once: [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), by Supertone, from Hugging Face, and [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases/tag/v1.32.0), by Microsoft, from GitHub. They take 417 MB in the `voz` folder of your data. VEIL checks every file. You can cancel and continue another day from where it stopped.
+- **How they work.** On your computer and offline: what they say never leaves it. They speak English, Spanish, Italian, Portuguese and 27 more languages. They use about 500 MB of memory while they speak, and release it afterwards.
+- **Whether your computer is fast enough.** When the download ends, VEIL prepares a few sentences silently and tells you whether they suit this computer. If it’s slow, a Windows voice is a better fit. **Measure again** repeats the test.
+- **If something fails**, the Windows voice answers and you see why. To try again, choose the natural one once more. They need Microsoft Visual C++, which almost every computer has; if it’s missing, a button takes you to its page.
+- **The license.** They’re free, also for work, with [prohibited uses](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE) listed in Attachment A: for example, impersonating someone without their consent or spreading lies to harm others.
+- **Deleting them.** With **Delete**, in the same place.
 
 ## n8n
 
