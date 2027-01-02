@@ -360,6 +360,14 @@ mod test {
     use std::sync::mpsc::{channel, Receiver};
 
     const TOKEN: &str = "veil_prueba";
+    /// Espera a que pase, no un rato fijo: un equipo cargado tarda más.
+    fn until(what: &str, mut done: impl FnMut() -> bool) {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed().as_secs() < 4, "{what}");
+            std::thread::sleep(Duration::from_millis(20))
+        }
+    }
     fn open() -> (Server, Receiver<Post>) {
         let (tx, rx) = channel();
         let s = Server::start(0, TOKEN.into(), move |p| {
@@ -525,11 +533,9 @@ mod test {
         let quiet: Vec<_> = (0..CROWD)
             .map(|_| TcpStream::connect(("127.0.0.1", s.port)).unwrap())
             .collect();
-        std::thread::sleep(Duration::from_millis(200));
-        assert_eq!(ask(&s, "GET /v1/ping", "", ""), 503);
+        until("no se llenó", || ask(&s, "GET /v1/ping", "", "") == 503);
         drop(quiet);
-        std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(ask(&s, "GET /v1/ping", "", ""), 200);
+        until("no hizo lugar", || ask(&s, "GET /v1/ping", "", "") == 200);
         let pace = Pace::default();
         let now = Instant::now();
         assert!(pace.allow(1, now) && !pace.allow(1, now));
@@ -541,8 +547,12 @@ mod test {
         let port = s.port;
         assert!(Server::start(port, TOKEN.into(), |_| {}).is_err());
         drop(s);
-        std::thread::sleep(Duration::from_millis(200));
-        let again = Server::start(port, TOKEN.into(), |_| {}).unwrap();
+        let mut again = None;
+        until("no soltó el puerto", || {
+            again = Server::start(port, TOKEN.into(), |_| {}).ok();
+            again.is_some()
+        });
+        let again = again.unwrap();
         assert_eq!(ask(&again, "GET /v1/ping", "", ""), 200);
     }
     #[test]

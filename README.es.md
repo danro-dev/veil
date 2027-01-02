@@ -212,7 +212,7 @@ Seis funciones usan partes de Windows sin contrato público: ocultar su barra, l
 
 ## Estado
 
-La 1.4 pasa 605 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador, juegos en pantalla completa exclusiva, hablarle con un micrófono de verdad, hacer clic en un fondo con un mouse de verdad, bajar las voces naturales, y la búsqueda en internet, las cuentas de OpenRouter, NVIDIA, Claude y OpenAI, las automatizaciones y los calendarios suscritos contra los servicios reales: se probaron con sustitutos. ChatGPT con un plan se probó con una cuenta real. [La lista entera](docs/desarrollo/ROADMAP.md).
+La 1.4 pasa 606 pruebas automáticas. Es una versión nueva y se probó en un solo equipo. **Falta comprobar** la instalación en una cuenta limpia, dos monitores con escalas distintas, un recorrido completo con Narrador, juegos en pantalla completa exclusiva, hablarle con un micrófono de verdad, hacer clic en un fondo con un mouse de verdad, bajar las voces naturales, y la búsqueda en internet, las cuentas de OpenRouter, NVIDIA, Claude y OpenAI, las automatizaciones y los calendarios suscritos contra los servicios reales: se probaron con sustitutos. ChatGPT con un plan se probó con una cuenta real. [La lista entera](docs/desarrollo/ROADMAP.md).
 
 ¿Encontraste un fallo? [Abrí un aviso](https://github.com/danro-dev/veil/issues) con el texto de **Personalización → Avanzado → Diagnóstico**: no incluye títulos de ventanas ni rutas.
 

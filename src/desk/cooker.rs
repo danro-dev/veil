@@ -310,7 +310,27 @@ mod tests {
         c.touch(Touch::Up, at(0.14));
         assert!(c.count.running());
         c.wheel(-1);
-        assert!(c.count.running() && c.count.left_now().as_secs() / 60 == left)
+        assert!(c.count.running(), "la rueda no la detiene")
+    }
+    /// Quieta, para que el resultado no dependa de cuánto corra el reloj entre dos líneas.
+    #[test]
+    fn the_wheel_goes_to_whole_minutes() {
+        let mut c = Cooker::default();
+        for (from, by, to) in [
+            (14., -1, 900),
+            (14., 1, 780),
+            (14.5, -1, 900),
+            (14.5, 1, 840),
+            // Recién arrancada ya le falta un pelo: igual cuenta como el minuto entero.
+            (13.9999, -1, 900),
+            (60., -1, 3600),
+            (0., 1, 0),
+        ] {
+            c.count.wind(from);
+            c.wheel(by);
+            assert_eq!(c.count.left_now().as_secs(), to, "{from} {by}");
+            assert!(!c.count.running())
+        }
     }
     #[test]
     fn a_plain_click_on_the_ring_changes_nothing() {

@@ -283,7 +283,8 @@ mod test {
         let start = Instant::now();
         line.stop();
         let out = work.join().unwrap();
-        assert!(start.elapsed() < Duration::from_millis(200));
+        // Son 30 s de sonido: lo que se mide es que no espera a terminarlo.
+        assert!(start.elapsed() < Duration::from_secs(2));
         assert!(out.cut && out.heard.len() <= 200 && line.stopped());
         // También si todavía no había empezado a sonar.
         let line = Arc::new(Line::default());
